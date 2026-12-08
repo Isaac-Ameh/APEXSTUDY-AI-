@@ -1,0 +1,6 @@
+{
+  "name": "ApexStudy AI",
+  "description": "Guided university study workspace with prepared courses, personal material uploads, sequential AI tutoring, timed practice exams, and diagnostic AI review.",
+  "requestFramePermissions": ["microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,436 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>MTH 212 — Linear Algebra · ApexStudy AI</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config" data-stitch-original-src="b84c1808d0739134===../../tailwind.config.js">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'accent': '#C87D32',
+        'success': '#1B6B4A',
+        'warning': '#9A5B13',
+        'light-primary': '#003629',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#1B4D3E',
+        'light-on-primary-container': '#FFFFFF',
+        'light-secondary': '#8E4E00',
+        'light-on-secondary': '#FFFFFF',
+        'light-secondary-container': '#FFEEE2',
+        'light-on-secondary-container': '#4C2700',
+        'light-tertiary': '#4C221C',
+        'light-on-tertiary': '#FFFFFF',
+        'light-tertiary-container': '#673831',
+        'light-on-tertiary-container': '#FFFFFF',
+        'light-error': '#BA1A1A',
+        'light-on-error': '#FFFFFF',
+        'light-error-container': '#FFDAD6',
+        'light-on-error-container': '#93000A',
+        'light-background': '#FBF9F5',
+        'light-on-background': '#1B1C1A',
+        'light-surface': '#FBF9F5',
+        'light-surface-dim': '#DBDAD6',
+        'light-surface-bright': '#FBF9F5',
+        'light-surface-container-lowest': '#FFFFFF',
+        'light-surface-container-low': '#F5F3EF',
+        'light-surface-container': '#EFEEEA',
+        'light-surface-container-high': '#EAE8E4',
+        'light-surface-container-highest': '#E4E2DE',
+        'light-on-surface': '#1B1C1A',
+        'light-surface-variant': '#DCE5DF',
+        'light-on-surface-variant': '#404945',
+        'light-outline': '#707974',
+        'light-outline-variant': '#C0C9C3',
+        'light-inverse-surface': '#30312E',
+        'light-inverse-on-surface': '#F2F0ED',
+        'light-inverse-primary': '#9ED1BD',
+        'dark-primary': '#9ED1BD',
+        'dark-on-primary': '#00382A',
+        'dark-primary-container': '#1B4D3E',
+        'dark-on-primary-container': '#C8FCE7',
+        'dark-secondary': '#FFB778',
+        'dark-on-secondary': '#4C2700',
+        'dark-secondary-container': '#8E4E00',
+        'dark-on-secondary-container': '#FFEEE2',
+        'dark-tertiary': '#FAB6AC',
+        'dark-on-tertiary': '#4E241E',
+        'dark-tertiary-container': '#673831',
+        'dark-on-tertiary-container': '#FFEDEA',
+        'dark-error': '#FFB4AB',
+        'dark-on-error': '#690005',
+        'dark-error-container': '#93000A',
+        'dark-on-error-container': '#FFDAD6',
+        'dark-background': '#131412',
+        'dark-on-background': '#E4E2DE',
+        'dark-surface': '#131412',
+        'dark-surface-dim': '#131412',
+        'dark-surface-bright': '#393937',
+        'dark-surface-container-lowest': '#0E0E0C',
+        'dark-surface-container-low': '#1B1C1A',
+        'dark-surface-container': '#1F201E',
+        'dark-surface-container-high': '#2A2A28',
+        'dark-surface-container-highest': '#343532',
+        'dark-on-surface': '#E4E2DE',
+        'dark-surface-variant': '#404945',
+        'dark-on-surface-variant': '#C0C9C3',
+        'dark-outline': '#8A938E',
+        'dark-outline-variant': '#404945',
+        'dark-inverse-surface': '#E4E2DE',
+        'dark-inverse-on-surface': '#30312E',
+        'dark-inverse-primary': '#376757',
+      },
+      borderRadius: {
+        'sm': '8px',
+        'DEFAULT': '12px',
+        'md': '16px',
+        'lg': '20px',
+        'xl': '24px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'section': '40px',
+        'page-margin': '24px',
+      },
+      fontFamily: {
+        'display': ['"Space Grotesk"', 'sans-serif'],
+        'headline': ['"Space Grotesk"', 'sans-serif'],
+        'body': ['"Instrument Sans"', 'sans-serif'],
+        'label': ['"Instrument Sans"', 'sans-serif'],
+        'mono': ['"Space Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['40px', { lineHeight: '46px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['30px', { lineHeight: '36px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-lg': ['28px', { lineHeight: '34px', letterSpacing: '-0.25px', fontWeight: '600' }],
+        'headline-md': ['22px', { lineHeight: '28px', letterSpacing: '-0.15px', fontWeight: '600' }],
+        'headline-sm': ['18px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['17px', { lineHeight: '28px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['15px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['13px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0.1px', fontWeight: '600' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '600' }],
+        'label-sm': ['11px', { lineHeight: '14px', letterSpacing: '0.3px', fontWeight: '500' }],
+        'mono-md': ['14px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '400' }],
+        'mono-sm': ['12px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '400' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'surface-enter': '240ms',
+        'surface-exit': '160ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&amp;family=Space+Grotesk:wght@500;600;700&amp;family=Space+Mono:wght@400;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>.material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }</style>
+</head>
+<body class="bg-light-surface text-light-on-surface font-body antialiased selection:bg-light-surface-variant selection:text-light-on-surface">
+  <div class="min-h-screen flex flex-col bg-light-surface">
+
+    <!-- Discreet Top Header -->
+    <header class="sticky top-0 z-30 bg-light-surface border-b border-light-outline-variant">
+      <div class="max-w-6xl mx-auto px-6 h-16 flex items-center justify-between gap-4">
+        <div class="flex items-center gap-3 min-w-0">
+          <!-- COMPONENT: button-icon -->
+          <button data-component-id="button-icon" data-component-type="button" data-component-variant="icon" type="button" aria-label="Back to workspaces" class="inline-flex items-center justify-center w-10 h-10 rounded-full text-light-on-surface-variant transition-colors duration-state-change ease-state-change hover:bg-light-surface-container focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary">
+            <span class="material-symbols-outlined text-[20px]" aria-hidden="true">arrow_back</span>
+          </button>
+
+          <div class="flex items-center gap-2 min-w-0">
+            <h1 class="font-headline text-headline-sm text-light-on-surface truncate">
+              <span data-design-text-token="headline-sm">MTH 212 — Linear Algebra</span>
+            </h1>
+            <button type="button" aria-label="Rename workspace" class="inline-flex items-center justify-center w-7 h-7 rounded-full text-light-outline transition-colors duration-state-change ease-state-change hover:bg-light-surface-container hover:text-light-on-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary">
+              <span class="material-symbols-outlined text-[16px]" aria-hidden="true">edit</span>
+            </button>
+          </div>
+        </div>
+
+        <nav aria-label="Workspace tools" class="flex items-center gap-2">
+          <!-- COMPONENT: button-secondary -->
+          <button data-component-id="button-secondary" data-component-type="button" data-component-variant="secondary" type="button" class="inline-flex items-center justify-center gap-2 rounded-full border border-light-outline-variant bg-light-surface-container-lowest text-light-on-surface px-4 py-1.5 font-label text-label-lg transition-colors duration-state-change ease-state-change hover:bg-light-surface-container-low focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary">
+            <span class="material-symbols-outlined text-[18px] text-light-on-surface-variant" aria-hidden="true">list_alt</span>
+            <span data-design-text-token="label-lg">Outline</span>
+          </button>
+
+          <button type="button" class="inline-flex items-center justify-center gap-2 rounded-full border border-light-outline-variant bg-light-surface-container-lowest text-light-on-surface px-4 py-1.5 font-label text-label-lg transition-colors duration-state-change ease-state-change hover:bg-light-surface-container-low focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary">
+            <span class="material-symbols-outlined text-[18px] text-light-on-surface-variant" aria-hidden="true">folder_open</span>
+            <span data-design-text-token="label-lg">Materials</span>
+            <!-- COMPONENT: badge-numeric -->
+            <span data-component-id="badge-numeric" data-component-type="badge" data-component-variant="numeric" role="status" class="inline-flex items-center justify-center min-w-[20px] h-[20px] rounded-full bg-light-surface-container-high text-light-on-surface px-1.5 font-label text-label-sm tabular-nums">
+              <span data-design-text-token="label-sm">3</span>
+            </span>
+          </button>
+
+          <!-- COMPONENT: button-with-icon -->
+          <button data-component-id="button-with-icon" data-component-type="button" data-component-variant="with-icon" type="button" class="inline-flex items-center justify-center gap-2 rounded-full border border-light-outline-variant bg-light-surface-container-lowest text-light-on-surface px-4 py-1.5 font-label text-label-lg transition-colors duration-state-change ease-state-change hover:bg-light-surface-container-low focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary">
+            <span class="material-symbols-outlined text-[18px] text-light-primary" aria-hidden="true">quiz</span>
+            <span data-design-text-token="label-lg">Practice Exam</span>
+          </button>
+
+          <button type="button" aria-label="Workspace settings" class="inline-flex items-center justify-center w-9 h-9 rounded-full text-light-on-surface-variant transition-colors duration-state-change ease-state-change hover:bg-light-surface-container focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary">
+            <span class="material-symbols-outlined text-[20px]" aria-hidden="true">tune</span>
+          </button>
+        </nav>
+      </div>
+    </header>
+
+    <!-- Single Continuous Learning Conversation -->
+    <main class="flex-1 w-full max-w-[780px] mx-auto px-6 pt-8 pb-44 flex flex-col gap-10">
+
+      <!-- Topic & Grounding Context Pill -->
+      <div class="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-light-outline-variant">
+        <div class="flex items-center gap-2.5">
+          <!-- COMPONENT: badge-dot -->
+          <span data-component-id="badge-dot" data-component-type="badge" data-component-variant="dot" role="status" aria-label="Active topic" class="inline-block w-2 h-2 rounded-full bg-accent"></span>
+          <span data-component-id="typography-label" data-component-type="typography" data-component-variant="label" data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface tabular-nums">Topic 3 of 6 · Eigenvalues &amp; Eigenvectors</span>
+        </div>
+        <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant">
+          Grounded in <span class="font-medium text-light-on-surface">MTH 212 Lecture Notes (Ch. 5)</span>
+        </span>
+      </div>
+
+      <!-- Student Prompt -->
+      <div class="flex justify-end">
+        <div class="max-w-[560px] rounded-lg bg-light-surface-container-low border border-light-outline-variant px-5 py-3.5">
+          <p data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface text-pretty">
+            I&#39;m ready for Topic 3. Can we focus on how to actually compute eigenvalues and why they matter?
+          </p>
+        </div>
+      </div>
+
+      <!-- AI Tutor Full-Topic Lesson -->
+      <article class="flex flex-col gap-8">
+
+        <!-- Lesson Header -->
+        <header class="flex flex-col gap-2">
+          <!-- COMPONENT: typography-display -->
+          <h2 data-component-id="typography-display" data-component-type="typography" data-component-variant="display" data-design-text-token="headline-lg" class="font-headline text-headline-lg text-light-on-surface text-balance">Eigenvalues &amp; Eigenvectors</h2>
+          <p data-design-text-token="body-lg" class="font-body text-body-lg text-light-on-surface-variant text-pretty">
+            How to find the invariant directions of a linear transformation and compute their scaling factors step by step.
+          </p>
+        </header>
+
+        <!-- 1. Motivation & Intuition -->
+        <section class="flex flex-col gap-3">
+          <!-- COMPONENT: typography-headline -->
+          <h3 data-component-id="typography-headline" data-component-type="typography" data-component-variant="headline" data-design-text-token="headline-md" class="font-headline text-headline-md text-light-on-surface text-balance">1. Why they matter: directions that only stretch</h3>
+          <!-- COMPONENT: typography-body -->
+          <p data-component-id="typography-body" data-component-type="typography" data-component-variant="body" data-design-text-token="body-lg" class="font-body text-body-lg text-light-on-surface text-pretty max-w-prose">
+            When an <span class="font-mono text-mono-md">n × n</span> matrix <span class="font-mono text-mono-md font-bold">A</span> acts on vectors in space, most vectors are knocked off their original line—they both rotate and stretch. However, certain special nonzero vectors stay on their exact same line; the matrix only scales them.
+          </p>
+          <p data-design-text-token="body-lg" class="font-body text-body-lg text-light-on-surface text-pretty max-w-prose">
+            That stability makes eigenvectors essential in differential equations, principal component analysis (PCA), and vibration analysis, where you want to decouple a complex coupled system into independent axes.
+          </p>
+        </section>
+
+        <!-- 2. Formal Definition & Characteristic Equation -->
+        <section class="flex flex-col gap-4">
+          <h3 data-design-text-token="headline-md" class="font-headline text-headline-md text-light-on-surface text-balance">
+            2. Formal definition &amp; characteristic equation
+          </h3>
+          <p data-design-text-token="body-lg" class="font-body text-body-lg text-light-on-surface text-pretty max-w-prose">
+            A scalar <span class="font-mono text-mono-md">λ</span> is an <strong class="font-semibold">eigenvalue</strong> of <span class="font-mono text-mono-md font-bold">A</span> if there exists a nonzero vector <span class="font-mono text-mono-md font-bold">v ≠ 0</span> (its <strong class="font-semibold">eigenvector</strong>) such that:
+          </p>
+
+          <!-- Math Derivation Card -->
+          <div class="rounded-md bg-light-surface-container-lowest border border-light-outline-variant p-6 flex flex-col gap-4">
+            <div class="flex flex-col gap-2 font-mono text-mono-md text-light-on-surface tabular-nums">
+              <div class="flex items-center justify-between gap-4 py-1">
+                <span>A<span class="font-bold">v</span> = λ<span class="font-bold">v</span></span>
+                <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant">Definition</span>
+              </div>
+              <div class="flex items-center justify-between gap-4 py-1 border-t border-light-surface-container">
+                <span>(A − λI)<span class="font-bold">v</span> = <span class="font-bold">0</span></span>
+                <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant">Rewrite as homogeneous system</span>
+              </div>
+              <div class="flex items-center justify-between gap-4 py-1 border-t border-light-surface-container">
+                <span class="text-light-primary font-bold">det(A − λI) = 0</span>
+                <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant">Characteristic equation</span>
+              </div>
+            </div>
+            <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant text-pretty">
+              Because <span class="font-mono text-mono-sm">v</span> must be nonzero, the matrix <span class="font-mono text-mono-sm">(A − λI)</span> cannot be invertible—which forces its determinant to be zero.
+            </p>
+          </div>
+        </section>
+
+        <!-- 3. Worked Example -->
+        <section class="flex flex-col gap-4">
+          <h3 data-design-text-token="headline-md" class="font-headline text-headline-md text-light-on-surface text-balance">
+            3. Worked example: computing eigenvalues of a 2 × 2 matrix
+          </h3>
+          <p data-design-text-token="body-lg" class="font-body text-body-lg text-light-on-surface text-pretty max-w-prose">
+            Let&#39;s find the eigenvalues and the first eigenvector for:
+          </p>
+
+          <div class="rounded-md bg-light-surface-container-lowest border border-light-outline-variant p-6 flex flex-col gap-5">
+            <!-- Matrix Display -->
+            <div class="flex flex-wrap items-center gap-6 font-mono text-mono-md text-light-on-surface tabular-nums">
+              <div class="flex items-center gap-3">
+                <span class="font-bold">A =</span>
+                <div class="inline-grid grid-cols-2 gap-x-4 gap-y-1 px-3 py-1.5 border-l-2 border-r-2 border-light-on-surface rounded-sm text-center">
+                  <span>4</span><span>1</span>
+                  <span>2</span><span>3</span>
+                </div>
+              </div>
+              <span class="text-light-on-surface-variant">→</span>
+              <div class="flex items-center gap-3">
+                <span>A − λI =</span>
+                <div class="inline-grid grid-cols-2 gap-x-4 gap-y-1 px-3 py-1.5 border-l-2 border-r-2 border-light-on-surface rounded-sm text-center">
+                  <span>4 − λ</span><span>1</span>
+                  <span>2</span><span>3 − λ</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- Step-by-step derivation -->
+            <ol class="flex flex-col gap-2.5 font-body text-body-md text-light-on-surface list-decimal list-inside">
+              <li>
+                <span class="font-medium">Expand the determinant:</span>
+                <span class="font-mono text-mono-sm ml-1">(4 − λ)(3 − λ) − (1)(2) = λ² − 7λ + 10 = 0</span>
+              </li>
+              <li>
+                <span class="font-medium">Factor the characteristic polynomial:</span>
+                <span class="font-mono text-mono-sm ml-1">(λ − 5)(λ − 2) = 0</span>
+                <span class="ml-1">giving eigenvalues <span class="font-mono text-mono-sm font-bold text-light-primary">λ₁ = 5</span> and <span class="font-mono text-mono-sm font-bold text-light-primary">λ₂ = 2</span>.</span>
+              </li>
+              <li>
+                <span class="font-medium">Find an eigenvector for λ₁ = 5:</span>
+                <span class="font-mono text-mono-sm ml-1">(A − 5I)v = 0</span> gives <span class="font-mono text-mono-sm">−v₁ + v₂ = 0</span>, so <span class="font-mono text-mono-sm font-bold">v₁ = [1, 1]ᵀ</span>.
+              </li>
+            </ol>
+          </div>
+        </section>
+
+        <!-- Topic Recap Card -->
+        <!-- COMPONENT: card-elevated -->
+        <article data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="rounded-md bg-light-surface-container-lowest border border-light-outline-variant p-6 flex flex-col gap-4">
+          <header class="flex items-center justify-between gap-4">
+            <h3 data-design-text-token="headline-sm" class="font-headline text-headline-sm text-light-on-surface">
+              Topic recap: Three rules to remember
+            </h3>
+            <span data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface-variant tabular-nums">MTH 212 · §5.1</span>
+          </header>
+          <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse">
+              <thead>
+                <tr class="border-b border-light-outline-variant">
+                  <th class="py-2 pr-4 font-label text-label-md text-light-on-surface-variant">Concept</th>
+                  <th class="py-2 font-label text-label-md text-light-on-surface-variant">Key takeaway</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-light-surface-container font-body text-body-md text-light-on-surface">
+                <tr>
+                  <td class="py-2.5 pr-4 font-medium">Eigenvalue equation</td>
+                  <td class="py-2.5 font-mono text-mono-sm">det(A − λI) = 0</td>
+                </tr>
+                <tr>
+                  <td class="py-2.5 pr-4 font-medium">Trace check</td>
+                  <td class="py-2.5">Sum of eigenvalues equals the trace of A (<span class="font-mono text-mono-sm tabular-nums">5 + 2 = 4 + 3 = 7</span>)</td>
+                </tr>
+                <tr>
+                  <td class="py-2.5 pr-4 font-medium">Determinant check</td>
+                  <td class="py-2.5">Product of eigenvalues equals <span class="font-mono text-mono-sm">det(A)</span> (<span class="font-mono text-mono-sm tabular-nums">5 × 2 = 10</span>)</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </article>
+
+        <!-- Visually Distinct In-Chat Learning Assessment -->
+        <!-- COMPONENT: card-action -->
+        <article data-component-id="card-action" data-component-type="card" data-component-variant="action" class="rounded-md bg-light-surface-container-low border border-light-outline-variant p-6 flex flex-col gap-5">
+          <header class="flex flex-wrap items-center justify-between gap-3">
+            <div class="flex items-center gap-2.5">
+              <!-- COMPONENT: badge-status -->
+              <span data-component-id="badge-status" data-component-type="badge" data-component-variant="status" role="status" class="inline-flex items-center gap-1.5 rounded-full bg-light-secondary-container text-light-on-secondary-container px-3 py-1 font-label text-label-md">
+                <span data-design-text-token="label-md">Understanding check</span>
+              </span>
+              <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant">
+                Theory &amp; calculation · 2 questions
+              </span>
+            </div>
+          </header>
+
+          <div class="flex flex-col gap-4">
+            <div class="flex flex-col gap-1">
+              <p data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface">
+                1. Why must we require <span class="font-mono text-mono-sm">v ≠ 0</span> in the definition <span class="font-mono text-mono-sm">Av = λv</span>?
+              </p>
+            </div>
+            <div class="flex flex-col gap-1">
+              <p data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface">
+                2. Using our worked matrix <span class="font-mono text-mono-sm">A</span> above, find an eigenvector corresponding to <span class="font-mono text-mono-sm">λ₂ = 2</span>.
+              </p>
+            </div>
+          </div>
+
+          <footer class="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-light-outline-variant">
+            <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant">
+              Reply below in your own words, or upload a photo of your steps.
+            </span>
+            <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-full border border-light-outline-variant bg-light-surface-container-lowest text-light-on-surface px-4 py-1.5 font-label text-label-md transition-colors duration-state-change ease-state-change hover:bg-light-surface-container focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary">
+              <span class="material-symbols-outlined text-[16px] text-light-secondary" aria-hidden="true">lightbulb</span>
+              <span data-design-text-token="label-md">Request a hint</span>
+            </button>
+          </footer>
+        </article>
+
+      </article>
+    </main>
+
+    <!-- Floating Modern Composer -->
+    <div class="fixed bottom-0 inset-x-0 z-30 pointer-events-none pb-6 px-6">
+      <div class="max-w-[780px] mx-auto pointer-events-auto">
+        <form class="rounded-xl bg-light-surface-container-lowest border border-light-outline-variant shadow-lg px-4 py-3 flex flex-col gap-2">
+          <label for="tutor-composer" class="sr-only">Reply to ApexStudy tutor</label>
+          <textarea id="tutor-composer" rows="2" placeholder="Answer the understanding check or ask a follow-up question..." class="w-full resize-none border-0 bg-transparent p-1 font-body text-body-md text-light-on-surface placeholder:text-light-outline focus:ring-0 focus:outline-none"></textarea>
+          <div class="flex items-center justify-between gap-3 pt-1">
+            <div class="flex items-center gap-1">
+              <button type="button" aria-label="Attach course material" class="inline-flex items-center justify-center w-9 h-9 rounded-full text-light-on-surface-variant transition-colors duration-state-change ease-state-change hover:bg-light-surface-container focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary">
+                <span class="material-symbols-outlined text-[20px]" aria-hidden="true">attach_file</span>
+              </button>
+              <button type="button" aria-label="Upload handwritten work image" class="inline-flex items-center justify-center w-9 h-9 rounded-full text-light-on-surface-variant transition-colors duration-state-change ease-state-change hover:bg-light-surface-container focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary">
+                <span class="material-symbols-outlined text-[20px]" aria-hidden="true">image</span>
+              </button>
+              <button type="button" aria-label="Dictate answer" class="inline-flex items-center justify-center w-9 h-9 rounded-full text-light-on-surface-variant transition-colors duration-state-change ease-state-change hover:bg-light-surface-container focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary">
+                <span class="material-symbols-outlined text-[20px]" aria-hidden="true">mic</span>
+              </button>
+            </div>
+
+            <!-- COMPONENT: button-primary -->
+            <button data-component-id="button-primary" data-component-type="button" data-component-variant="primary" type="submit" aria-label="Send response" class="inline-flex items-center justify-center gap-2 rounded-full bg-light-primary text-light-on-primary px-5 py-2 font-label text-label-lg transition-colors duration-state-change ease-state-change hover:bg-light-primary-container focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary">
+              <span data-design-text-token="label-lg">Send</span>
+              <span class="material-symbols-outlined text-[18px]" aria-hidden="true">arrow_upward</span>
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+  </div>
+
+
+</body></html>

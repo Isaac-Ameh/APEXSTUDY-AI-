@@ -1,0 +1,335 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Welcome to ApexStudy · ApexStudy AI</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config" data-stitch-original-src="b84c1808d0739134===../../tailwind.config.js">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'accent': '#C87D32',
+        'success': '#1B6B4A',
+        'warning': '#9A5B13',
+        'light-primary': '#003629',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#1B4D3E',
+        'light-on-primary-container': '#FFFFFF',
+        'light-secondary': '#8E4E00',
+        'light-on-secondary': '#FFFFFF',
+        'light-secondary-container': '#FFEEE2',
+        'light-on-secondary-container': '#4C2700',
+        'light-tertiary': '#4C221C',
+        'light-on-tertiary': '#FFFFFF',
+        'light-tertiary-container': '#673831',
+        'light-on-tertiary-container': '#FFFFFF',
+        'light-error': '#BA1A1A',
+        'light-on-error': '#FFFFFF',
+        'light-error-container': '#FFDAD6',
+        'light-on-error-container': '#93000A',
+        'light-background': '#FBF9F5',
+        'light-on-background': '#1B1C1A',
+        'light-surface': '#FBF9F5',
+        'light-surface-dim': '#DBDAD6',
+        'light-surface-bright': '#FBF9F5',
+        'light-surface-container-lowest': '#FFFFFF',
+        'light-surface-container-low': '#F5F3EF',
+        'light-surface-container': '#EFEEEA',
+        'light-surface-container-high': '#EAE8E4',
+        'light-surface-container-highest': '#E4E2DE',
+        'light-on-surface': '#1B1C1A',
+        'light-surface-variant': '#DCE5DF',
+        'light-on-surface-variant': '#404945',
+        'light-outline': '#707974',
+        'light-outline-variant': '#C0C9C3',
+        'light-inverse-surface': '#30312E',
+        'light-inverse-on-surface': '#F2F0ED',
+        'light-inverse-primary': '#9ED1BD',
+        'dark-primary': '#9ED1BD',
+        'dark-on-primary': '#00382A',
+        'dark-primary-container': '#1B4D3E',
+        'dark-on-primary-container': '#C8FCE7',
+        'dark-secondary': '#FFB778',
+        'dark-on-secondary': '#4C2700',
+        'dark-secondary-container': '#8E4E00',
+        'dark-on-secondary-container': '#FFEEE2',
+        'dark-tertiary': '#FAB6AC',
+        'dark-on-tertiary': '#4E241E',
+        'dark-tertiary-container': '#673831',
+        'dark-on-tertiary-container': '#FFEDEA',
+        'dark-error': '#FFB4AB',
+        'dark-on-error': '#690005',
+        'dark-error-container': '#93000A',
+        'dark-on-error-container': '#FFDAD6',
+        'dark-background': '#131412',
+        'dark-on-background': '#E4E2DE',
+        'dark-surface': '#131412',
+        'dark-surface-dim': '#131412',
+        'dark-surface-bright': '#393937',
+        'dark-surface-container-lowest': '#0E0E0C',
+        'dark-surface-container-low': '#1B1C1A',
+        'dark-surface-container': '#1F201E',
+        'dark-surface-container-high': '#2A2A28',
+        'dark-surface-container-highest': '#343532',
+        'dark-on-surface': '#E4E2DE',
+        'dark-surface-variant': '#404945',
+        'dark-on-surface-variant': '#C0C9C3',
+        'dark-outline': '#8A938E',
+        'dark-outline-variant': '#404945',
+        'dark-inverse-surface': '#E4E2DE',
+        'dark-inverse-on-surface': '#30312E',
+        'dark-inverse-primary': '#376757',
+      },
+      borderRadius: {
+        'sm': '8px',
+        'DEFAULT': '12px',
+        'md': '16px',
+        'lg': '20px',
+        'xl': '24px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'section': '40px',
+        'page-margin': '24px',
+      },
+      fontFamily: {
+        'display': ['"Space Grotesk"', 'sans-serif'],
+        'headline': ['"Space Grotesk"', 'sans-serif'],
+        'body': ['"Instrument Sans"', 'sans-serif'],
+        'label': ['"Instrument Sans"', 'sans-serif'],
+        'mono': ['"Space Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['40px', { lineHeight: '46px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['30px', { lineHeight: '36px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-lg': ['28px', { lineHeight: '34px', letterSpacing: '-0.25px', fontWeight: '600' }],
+        'headline-md': ['22px', { lineHeight: '28px', letterSpacing: '-0.15px', fontWeight: '600' }],
+        'headline-sm': ['18px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['17px', { lineHeight: '28px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['15px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['13px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0.1px', fontWeight: '600' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '600' }],
+        'label-sm': ['11px', { lineHeight: '14px', letterSpacing: '0.3px', fontWeight: '500' }],
+        'mono-md': ['14px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '400' }],
+        'mono-sm': ['12px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '400' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'surface-enter': '240ms',
+        'surface-exit': '160ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&amp;family=Space+Grotesk:wght@500;600;700&amp;family=Space+Mono:wght@400;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>.material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }</style>
+</head>
+<body class="bg-light-surface text-light-on-surface font-body antialiased selection:bg-light-surface-variant selection:text-light-on-surface">
+  <div class="min-h-screen flex flex-col bg-light-surface">
+
+    <!-- Shared App Shell Header (verbatim parity with Home) -->
+    <header class="sticky top-0 z-30 bg-light-surface border-b border-light-outline-variant">
+      <div class="max-w-6xl mx-auto px-6 h-16 flex items-center justify-between gap-6">
+        <div class="flex items-center gap-8">
+          <a href="#home" class="flex items-center gap-2.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary rounded-sm">
+            <span class="inline-flex items-center justify-center w-8 h-8 rounded-full bg-light-primary text-light-on-primary">
+              <span class="material-symbols-outlined text-[18px]" aria-hidden="true">school</span>
+            </span>
+            <span data-design-text-token="headline-sm" class="font-headline text-headline-sm text-light-on-surface">ApexStudy</span>
+          </a>
+
+          <nav aria-label="Primary navigation" class="flex items-center gap-2">
+            <a href="#home" aria-current="page" class="rounded-full bg-light-surface-container px-4 py-1.5 font-label text-label-lg text-light-on-surface">
+              <span data-design-text-token="label-lg">Home</span>
+            </a>
+            <a href="#workspaces" class="rounded-full px-4 py-1.5 font-label text-label-lg text-light-on-surface-variant transition-colors duration-state-change ease-state-change hover:bg-light-surface-container-low hover:text-light-on-surface">
+              <span data-design-text-token="label-lg">My Workspaces</span>
+            </a>
+            <a href="#explore" class="rounded-full px-4 py-1.5 font-label text-label-lg text-light-on-surface-variant transition-colors duration-state-change ease-state-change hover:bg-light-surface-container-low hover:text-light-on-surface">
+              <span data-design-text-token="label-lg">Explore Courses</span>
+            </a>
+          </nav>
+        </div>
+
+        <button type="button" aria-label="Account settings for Adaora Okafor" class="inline-flex items-center justify-center w-9 h-9 rounded-full bg-light-surface-container-high text-light-on-surface font-label text-label-md transition-colors duration-state-change ease-state-change hover:bg-light-surface-variant focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary">
+          <span data-design-text-token="label-md">AO</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Main Content (First-Time User) -->
+    <main class="flex-1 w-full max-w-6xl mx-auto px-6 py-12 flex flex-col gap-12">
+
+      <!-- First-Time Hero -->
+      <section class="flex flex-wrap items-end justify-between gap-6 pb-8 border-b border-light-outline-variant">
+        <div class="flex flex-col gap-2 max-w-xl">
+          <!-- COMPONENT: typography-display -->
+          <h1 data-component-id="typography-display" data-component-type="typography" data-component-variant="display" data-design-text-token="display-lg" class="font-display text-display-lg text-light-on-surface text-balance">Welcome to ApexStudy, Adaora</h1>
+          <!-- COMPONENT: typography-body -->
+          <p data-component-id="typography-body" data-component-type="typography" data-component-variant="body" data-design-text-token="body-lg" class="font-body text-body-lg text-light-on-surface-variant text-pretty">Turn your lecture notes into a guided course workspace, or start learning right away with a research-backed course below.</p>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-3">
+          <!-- COMPONENT: button-primary -->
+          <button data-component-id="button-primary" data-component-type="button" data-component-variant="primary" type="button" class="inline-flex items-center justify-center gap-2 rounded-full bg-light-primary text-light-on-primary px-6 py-2.5 font-label text-label-lg transition-colors duration-state-change ease-state-change hover:bg-light-primary-container focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary focus-visible:ring-offset-2 focus-visible:ring-offset-light-surface">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">add</span>
+            <span data-design-text-token="label-lg">Create your first workspace</span>
+          </button>
+
+          <!-- COMPONENT: button-secondary -->
+          <button data-component-id="button-secondary" data-component-type="button" data-component-variant="secondary" type="button" class="inline-flex items-center justify-center gap-2 rounded-full border border-light-outline-variant bg-light-surface-container-lowest text-light-on-surface px-5 py-2.5 font-label text-label-lg transition-colors duration-state-change ease-state-change hover:bg-light-surface-container-low focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary">
+            <span class="material-symbols-outlined text-[18px] text-light-on-surface-variant" aria-hidden="true">menu_book</span>
+            <span data-design-text-token="label-lg">Explore Courses</span>
+          </button>
+        </div>
+      </section>
+
+      <!-- Empty State: Your Workspaces -->
+      <section class="flex flex-col gap-5">
+        <div class="flex items-center justify-between gap-4">
+          <h2 data-design-text-token="headline-md" class="font-headline text-headline-md text-light-on-surface">
+            Your Workspaces
+          </h2>
+          <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant">
+            0 workspaces yet
+          </span>
+        </div>
+
+        <div class="rounded-md bg-light-surface-container-lowest border border-dashed border-light-outline-variant p-8 flex flex-col gap-6">
+          <div class="flex flex-wrap items-start justify-between gap-6">
+            <div class="flex flex-col gap-1.5 max-w-lg">
+              <h3 data-design-text-token="headline-sm" class="font-headline text-headline-sm text-light-on-surface">
+                Start your first study workspace in three steps
+              </h3>
+              <p data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant text-pretty">
+                Upload your course syllabus, lecture slides, or past questions and ApexStudy builds a structured tutor around your exact exam format.
+              </p>
+            </div>
+
+            <button type="button" class="inline-flex items-center justify-center gap-2 rounded-full bg-light-primary text-light-on-primary px-5 py-2.5 font-label text-label-lg hover:bg-light-primary-container shrink-0">
+              <span class="material-symbols-outlined text-[18px]" aria-hidden="true">upload_file</span>
+              <span data-design-text-token="label-lg">Upload course materials</span>
+            </button>
+          </div>
+
+          <div class="grid grid-cols-3 gap-5 pt-4 border-t border-light-surface-container">
+            <div class="rounded-DEFAULT bg-light-surface-container-low p-4 flex flex-col gap-1.5">
+              <div class="flex items-center gap-2 text-light-primary">
+                <span class="material-symbols-outlined text-[18px]" aria-hidden="true">description</span>
+                <span data-design-text-token="label-lg" class="font-label text-label-lg text-light-on-surface">1. Add your materials</span>
+              </div>
+              <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant text-pretty">
+                PDFs, Word docs, slides, or photos of handwritten notes.
+              </p>
+            </div>
+
+            <div class="rounded-DEFAULT bg-light-surface-container-low p-4 flex flex-col gap-1.5">
+              <div class="flex items-center gap-2 text-light-primary">
+                <span class="material-symbols-outlined text-[18px]" aria-hidden="true">list_alt</span>
+                <span data-design-text-token="label-lg" class="font-label text-label-lg text-light-on-surface">2. Confirm your outline</span>
+              </div>
+              <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant text-pretty">
+                Review and adjust the topic order before your first lesson.
+              </p>
+            </div>
+
+            <div class="rounded-DEFAULT bg-light-surface-container-low p-4 flex flex-col gap-1.5">
+              <div class="flex items-center gap-2 text-light-primary">
+                <span class="material-symbols-outlined text-[18px]" aria-hidden="true">quiz</span>
+                <span data-design-text-token="label-lg" class="font-label text-label-lg text-light-on-surface">3. Learn &amp; practice</span>
+              </div>
+              <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant text-pretty">
+                Interactive lessons, understanding checks, and timed Practice Exams.
+              </p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Prepared & Community Courses Preview -->
+      <section class="flex flex-col gap-5">
+        <div class="flex items-center justify-between gap-4">
+          <div class="flex flex-col gap-0.5">
+            <h2 data-design-text-token="headline-md" class="font-headline text-headline-md text-light-on-surface">
+              Learn something new today
+            </h2>
+            <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant">
+              Simple, research-backed guides to current ideas in AI, science, law, and more.
+            </p>
+          </div>
+          <a href="#explore" class="font-label text-label-lg text-light-primary hover:underline shrink-0">
+            <span data-design-text-token="label-lg">Browse catalogue</span>
+          </a>
+        </div>
+
+        <div class="grid grid-cols-3 gap-6 items-stretch">
+          <a href="#bio-201" class="h-full flex flex-col justify-between rounded-md bg-light-surface-container-low border border-light-outline-variant overflow-hidden transition-colors duration-state-change ease-state-change hover:bg-light-surface-container focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary">
+            <div>
+              <img src="https://lh3.googleusercontent.com/aida/ALJJyrAbtXDMjFfeGo3x9sSEKBM6fg3g-FzVheJNWuQaY6KL9M9qFc3HuCc_8JQmURdTNTJyyLFKFq6WUICHW73eHP5qrNfXcZzFJk3kzFOlJoYfk7VdsM-apEoo_XjJbFEOBovq8Gckf_flQ1aWWWnPTfp5vA2huKdMvzqXfv43OWusoBgS_sS49-KDl98MLm-QxltJNMG2ipouUmpXE4Hb3jAzhnH2FTHs9-uW43yzctbPP7czM8IkB55cxvgz5tQAbuydyh8" alt="Macro view of a DNA double helix in a genetics research lab" class="w-full h-36 object-cover" data-stitch-original-src="ea4b78fff7877735===../../images/course_molecular_biology.jpg">
+              <div class="p-5 pb-3 flex flex-col gap-1.5">
+                <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-primary">BIO 201 · Genetics</span>
+                <h3 data-design-text-token="headline-sm" class="font-headline text-headline-sm text-light-on-surface">Molecular Biology</h3>
+                <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant">8 topics · Research-backed</p>
+              </div>
+            </div>
+            <div class="px-5 pb-4 pt-2">
+              <span data-design-text-token="label-md" class="font-label text-label-md text-light-primary">Open workspace →</span>
+            </div>
+          </a>
+
+          <a href="#neu-310" class="h-full flex flex-col justify-between rounded-md bg-light-surface-container-low border border-light-outline-variant overflow-hidden transition-colors duration-state-change ease-state-change hover:bg-light-surface-container focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary">
+            <div>
+              <img src="https://lh3.googleusercontent.com/aida/ALJJyrCCjFBBDpEXQxKYlq8HIr4IHNA5amrRaSi-55ZhRv7Ra05kz1ON6vv107PB41cTjsw_8jakeSa2GqZxvdFtziTRQvZNvPcEjvrc3fcBhP_6TxfW3U-AGF6xRLpgE5cbe1xfwtAtRixhrz7d6E4wvdOs-DPDC0azCv1OG1arNKFnQmWzagjzVS_tDbtowm-NXixDF9HyoZVlmIuuN5hEFfJ9ndoiBOElXz-bkU-cexI1LDvbbM-XA0B1s-bNbkhl" alt="Fluorescence microscopy of interconnected cortical neurons and synapses" class="w-full h-36 object-cover" data-stitch-original-src="3e127eb00c27d18d===../../images/course_neuroscience.jpg">
+              <div class="p-5 pb-3 flex flex-col gap-1.5">
+                <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-primary">NEU 310 · Brain</span>
+                <h3 data-design-text-token="headline-sm" class="font-headline text-headline-sm text-light-on-surface">Cognitive Neuroscience</h3>
+                <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant">7 topics · Research-backed</p>
+              </div>
+            </div>
+            <div class="px-5 pb-4 pt-2">
+              <span data-design-text-token="label-md" class="font-label text-label-md text-light-primary">Open workspace →</span>
+            </div>
+          </a>
+
+          <a href="#qis-304" class="h-full flex flex-col justify-between rounded-md bg-light-surface-container-low border border-light-outline-variant overflow-hidden transition-colors duration-state-change ease-state-change hover:bg-light-surface-container focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary">
+            <div>
+              <img src="https://lh3.googleusercontent.com/aida/ALJJyrBNQo7Z8HP3gVZ0Gbx4gKGs3vzFhcmzaqCFG3wW5ViWi_bDCNxGL7qd6Y07Hg5tk9M454D53q0BxZVrKD_m-Dx0xD0IVmwCSMMUodiYB_9eOcDUQ3wNunzVAU5Ld5OF8HQafAKSODGj8ijK04fg0Tj3wKaqhG3L6QOo93jGuPf-mzEVKGRqbiN6I0BI-QJofAoo5bzqkZrvG9DP36I5YBwEFXDFlHERwLlkByRWKx_56ya0pviND8GIMUYhIXW5uAaeOXA" alt="Gold-plated quantum processor dilution refrigerator inside a physics lab" class="w-full h-36 object-cover" data-stitch-original-src="b18348b303367cb1===../../images/course_quantum_computing.jpg">
+              <div class="p-5 pb-3 flex flex-col gap-1.5">
+                <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-primary">QIS 304 · Quantum</span>
+                <h3 data-design-text-token="headline-sm" class="font-headline text-headline-sm text-light-on-surface">Quantum Computing</h3>
+                <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant">6 topics · Research-backed</p>
+              </div>
+            </div>
+            <div class="px-5 pb-4 pt-2">
+              <span data-design-text-token="label-md" class="font-label text-label-md text-light-primary">Open workspace →</span>
+            </div>
+          </a>
+        </div>
+      </section>
+
+    </main>
+  </div>
+
+
+</body></html>

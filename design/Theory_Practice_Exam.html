@@ -1,0 +1,367 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>MTH 212 Theory Practice Exam · ApexStudy AI</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config" data-stitch-original-src="b84c1808d0739134===../../tailwind.config.js">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'accent': '#C87D32',
+        'success': '#1B6B4A',
+        'warning': '#9A5B13',
+        'light-primary': '#003629',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#1B4D3E',
+        'light-on-primary-container': '#FFFFFF',
+        'light-secondary': '#8E4E00',
+        'light-on-secondary': '#FFFFFF',
+        'light-secondary-container': '#FFEEE2',
+        'light-on-secondary-container': '#4C2700',
+        'light-tertiary': '#4C221C',
+        'light-on-tertiary': '#FFFFFF',
+        'light-tertiary-container': '#673831',
+        'light-on-tertiary-container': '#FFFFFF',
+        'light-error': '#BA1A1A',
+        'light-on-error': '#FFFFFF',
+        'light-error-container': '#FFDAD6',
+        'light-on-error-container': '#93000A',
+        'light-background': '#FBF9F5',
+        'light-on-background': '#1B1C1A',
+        'light-surface': '#FBF9F5',
+        'light-surface-dim': '#DBDAD6',
+        'light-surface-bright': '#FBF9F5',
+        'light-surface-container-lowest': '#FFFFFF',
+        'light-surface-container-low': '#F5F3EF',
+        'light-surface-container': '#EFEEEA',
+        'light-surface-container-high': '#EAE8E4',
+        'light-surface-container-highest': '#E4E2DE',
+        'light-on-surface': '#1B1C1A',
+        'light-surface-variant': '#DCE5DF',
+        'light-on-surface-variant': '#404945',
+        'light-outline': '#707974',
+        'light-outline-variant': '#C0C9C3',
+        'light-inverse-surface': '#30312E',
+        'light-inverse-on-surface': '#F2F0ED',
+        'light-inverse-primary': '#9ED1BD',
+        'dark-primary': '#9ED1BD',
+        'dark-on-primary': '#00382A',
+        'dark-primary-container': '#1B4D3E',
+        'dark-on-primary-container': '#C8FCE7',
+        'dark-secondary': '#FFB778',
+        'dark-on-secondary': '#4C2700',
+        'dark-secondary-container': '#8E4E00',
+        'dark-on-secondary-container': '#FFEEE2',
+        'dark-tertiary': '#FAB6AC',
+        'dark-on-tertiary': '#4E241E',
+        'dark-tertiary-container': '#673831',
+        'dark-on-tertiary-container': '#FFEDEA',
+        'dark-error': '#FFB4AB',
+        'dark-on-error': '#690005',
+        'dark-error-container': '#93000A',
+        'dark-on-error-container': '#FFDAD6',
+        'dark-background': '#131412',
+        'dark-on-background': '#E4E2DE',
+        'dark-surface': '#131412',
+        'dark-surface-dim': '#131412',
+        'dark-surface-bright': '#393937',
+        'dark-surface-container-lowest': '#0E0E0C',
+        'dark-surface-container-low': '#1B1C1A',
+        'dark-surface-container': '#1F201E',
+        'dark-surface-container-high': '#2A2A28',
+        'dark-surface-container-highest': '#343532',
+        'dark-on-surface': '#E4E2DE',
+        'dark-surface-variant': '#404945',
+        'dark-on-surface-variant': '#C0C9C3',
+        'dark-outline': '#8A938E',
+        'dark-outline-variant': '#404945',
+        'dark-inverse-surface': '#E4E2DE',
+        'dark-inverse-on-surface': '#30312E',
+        'dark-inverse-primary': '#376757',
+      },
+      borderRadius: {
+        'sm': '8px',
+        'DEFAULT': '12px',
+        'md': '16px',
+        'lg': '20px',
+        'xl': '24px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'section': '40px',
+        'page-margin': '24px',
+      },
+      fontFamily: {
+        'display': ['"Space Grotesk"', 'sans-serif'],
+        'headline': ['"Space Grotesk"', 'sans-serif'],
+        'body': ['"Instrument Sans"', 'sans-serif'],
+        'label': ['"Instrument Sans"', 'sans-serif'],
+        'mono': ['"Space Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['40px', { lineHeight: '46px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['30px', { lineHeight: '36px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-lg': ['28px', { lineHeight: '34px', letterSpacing: '-0.25px', fontWeight: '600' }],
+        'headline-md': ['22px', { lineHeight: '28px', letterSpacing: '-0.15px', fontWeight: '600' }],
+        'headline-sm': ['18px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['17px', { lineHeight: '28px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['15px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['13px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0.1px', fontWeight: '600' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '600' }],
+        'label-sm': ['11px', { lineHeight: '14px', letterSpacing: '0.3px', fontWeight: '500' }],
+        'mono-md': ['14px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '400' }],
+        'mono-sm': ['12px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '400' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'surface-enter': '240ms',
+        'surface-exit': '160ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&amp;family=Space+Grotesk:wght@500;600;700&amp;family=Space+Mono:wght@400;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>.material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }</style>
+</head>
+<body class="bg-light-surface text-light-on-surface font-body antialiased selection:bg-light-surface-variant selection:text-light-on-surface">
+  <div class="min-h-screen flex flex-col bg-light-surface">
+
+    <!-- Dedicated Distraction-Free Exam Header -->
+    <header class="sticky top-0 z-30 bg-light-surface-container-lowest border-b border-light-outline-variant">
+      <div class="max-w-6xl mx-auto px-6 h-16 flex items-center justify-between gap-4">
+        <div class="flex items-center gap-3 min-w-0">
+          <h1 data-design-text-token="headline-sm" class="font-headline text-headline-sm text-light-on-surface truncate">
+            MTH 212 — Theory Practice Exam
+          </h1>
+          <!-- COMPONENT: badge-status -->
+          <span data-component-id="badge-status" data-component-type="badge" data-component-variant="status" role="status" class="inline-flex items-center gap-1.5 rounded-full bg-light-surface-container text-light-on-surface-variant px-3 py-1 font-label text-label-md shrink-0">
+            <span data-design-text-token="label-md">AI-generated practice</span>
+          </span>
+        </div>
+
+        <div class="flex items-center gap-5 shrink-0">
+          <div class="flex items-center gap-1.5 text-light-on-surface-variant">
+            <span class="material-symbols-outlined text-[18px] text-light-primary" aria-hidden="true">cloud_done</span>
+            <span data-design-text-token="body-sm" class="font-body text-body-sm">Autosaved</span>
+          </div>
+
+          <div class="inline-flex items-center gap-2 rounded-full bg-light-surface-container-low border border-light-outline-variant px-4 py-1.5">
+            <span class="material-symbols-outlined text-[18px] text-light-on-surface" aria-hidden="true">timer</span>
+            <span data-design-text-token="mono-md" class="font-mono text-mono-md text-light-on-surface tabular-nums">54:12</span>
+          </div>
+
+          <!-- COMPONENT: button-primary -->
+          <button data-component-id="button-primary" data-component-type="button" data-component-variant="primary" type="button" class="inline-flex items-center justify-center gap-2 rounded-full bg-light-primary text-light-on-primary px-5 py-2 font-label text-label-lg transition-colors duration-state-change ease-state-change hover:bg-light-primary-container focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary">
+            <span data-design-text-token="label-lg">Submit exam</span>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Exam Workspace Grid -->
+    <main class="flex-1 w-full max-w-6xl mx-auto px-6 py-8 grid grid-cols-12 gap-8 items-start">
+
+      <!-- Left: Theory Question & Answer Workspace (8 cols) -->
+      <div class="col-span-8 flex flex-col gap-6">
+
+        <!-- Paper Format Header Strip -->
+        <div class="flex items-center justify-between gap-4 pb-4 border-b border-light-outline-variant">
+          <div class="flex items-center gap-3">
+            <span class="rounded-full bg-light-primary text-light-on-primary px-4 py-1.5 font-label text-label-md">
+              <span data-design-text-token="label-md">Theory Paper · 4 Questions</span>
+            </span>
+            <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant tabular-nums">
+              40 marks total
+            </span>
+          </div>
+          <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant tabular-nums">
+            1 unanswered overall
+          </span>
+        </div>
+
+        <!-- Theory Question Card -->
+        <article class="rounded-md bg-light-surface-container-lowest border border-light-outline-variant p-8 flex flex-col gap-6">
+          <header class="flex items-center justify-between gap-4">
+            <div class="flex items-center gap-3">
+              <span data-design-text-token="label-lg" class="font-label text-label-lg text-light-primary tabular-nums">Question 2 of 4</span>
+              <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant tabular-nums">10 marks · Eigenvalues &amp; Diagonalization</span>
+            </div>
+
+            <button type="button" aria-pressed="true" class="inline-flex items-center gap-1.5 rounded-full bg-light-secondary-container text-light-on-secondary-container px-3.5 py-1.5 font-label text-label-md">
+              <span class="material-symbols-outlined text-[16px]" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">flag</span>
+              <span data-design-text-token="label-md">Flagged for review</span>
+            </button>
+          </header>
+
+          <!-- Multi-part Paper Prompt -->
+          <div class="flex flex-col gap-5">
+            <div class="rounded-DEFAULT bg-light-surface-container-low p-5 flex flex-col gap-3">
+              <div class="flex items-baseline justify-between gap-2">
+                <span data-design-text-token="label-lg" class="font-label text-label-lg text-light-on-surface">Part (a)</span>
+                <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-on-surface-variant tabular-nums">[4 marks]</span>
+              </div>
+              <p data-design-text-token="body-lg" class="font-body text-body-lg text-light-on-surface text-pretty">
+                State the condition for an <span class="font-mono text-mono-md">n × n</span> matrix <span class="font-mono text-mono-md">A</span> to be diagonalizable over <span class="font-mono text-mono-md">ℝ</span>, and explain why having <span class="font-mono text-mono-md">n</span> distinct real eigenvalues is sufficient.
+              </p>
+            </div>
+
+            <div class="rounded-DEFAULT bg-light-surface-container-low p-5 flex flex-col gap-3">
+              <div class="flex items-baseline justify-between gap-2">
+                <span data-design-text-token="label-lg" class="font-label text-label-lg text-light-on-surface">Part (b)</span>
+                <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-on-surface-variant tabular-nums">[6 marks]</span>
+              </div>
+              <p data-design-text-token="body-lg" class="font-body text-body-lg text-light-on-surface text-pretty">
+                Given the matrix <span class="font-mono text-mono-md">A = [[4, 1], [2, 3]]</span>, find its eigenvalues, a basis for each eigenspace, and an invertible matrix <span class="font-mono text-mono-md">P</span> such that <span class="font-mono text-mono-md">P⁻¹AP</span> is diagonal.
+              </p>
+            </div>
+          </div>
+
+          <!-- Answer Input Workspace -->
+          <section class="flex flex-col gap-3 pt-2">
+            <div class="flex items-center justify-between gap-4">
+              <label for="theory-answer" data-design-text-token="label-lg" class="font-label text-label-lg text-light-on-surface">
+                Your written response
+              </label>
+
+              <!-- Input Method Actions -->
+              <div class="flex items-center gap-2">
+                <button type="button" class="inline-flex items-center gap-1.5 rounded-full border border-light-outline-variant bg-light-surface-container-lowest text-light-on-surface px-3.5 py-1.5 font-label text-label-md hover:bg-light-surface-container-low">
+                  <span class="material-symbols-outlined text-[16px] text-light-primary" aria-hidden="true">mic</span>
+                  <span data-design-text-token="label-md">Dictate</span>
+                </button>
+                <button type="button" class="inline-flex items-center gap-1.5 rounded-full border border-light-outline-variant bg-light-surface-container-lowest text-light-on-surface px-3.5 py-1.5 font-label text-label-md hover:bg-light-surface-container-low">
+                  <span class="material-symbols-outlined text-[16px] text-light-primary" aria-hidden="true">upload_file</span>
+                  <span data-design-text-token="label-md">Upload handwritten work</span>
+                </button>
+              </div>
+            </div>
+
+            <!-- Symbol Helper Bar -->
+            <div class="flex flex-wrap items-center gap-1.5 rounded-t-DEFAULT border border-b-0 border-light-outline-variant bg-light-surface-container-low px-3 py-2">
+              <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant mr-1">Insert symbol:</span>
+              <button type="button" class="rounded-sm bg-light-surface-container-lowest border border-light-outline-variant px-2 py-0.5 font-mono text-mono-sm text-light-on-surface hover:bg-light-surface-container">λ</button>
+              <button type="button" class="rounded-sm bg-light-surface-container-lowest border border-light-outline-variant px-2 py-0.5 font-mono text-mono-sm text-light-on-surface hover:bg-light-surface-container">ℝ</button>
+              <button type="button" class="rounded-sm bg-light-surface-container-lowest border border-light-outline-variant px-2 py-0.5 font-mono text-mono-sm text-light-on-surface hover:bg-light-surface-container">∈</button>
+              <button type="button" class="rounded-sm bg-light-surface-container-lowest border border-light-outline-variant px-2 py-0.5 font-mono text-mono-sm text-light-on-surface hover:bg-light-surface-container">⁻¹</button>
+              <button type="button" class="rounded-sm bg-light-surface-container-lowest border border-light-outline-variant px-2 py-0.5 font-mono text-mono-sm text-light-on-surface hover:bg-light-surface-container">×</button>
+              <button type="button" class="rounded-sm bg-light-surface-container-lowest border border-light-outline-variant px-2 py-0.5 font-mono text-mono-sm text-light-on-surface hover:bg-light-surface-container">→</button>
+              <button type="button" class="rounded-sm bg-light-surface-container-lowest border border-light-outline-variant px-2 py-0.5 font-mono text-mono-sm text-light-on-surface hover:bg-light-surface-container">≠</button>
+            </div>
+
+            <textarea id="theory-answer" rows="6" class="w-full rounded-b-DEFAULT rounded-t-none border border-light-outline-variant bg-light-surface p-4 font-body text-body-md text-light-on-surface focus:border-light-primary focus:ring-light-primary" placeholder="Write your derivation and explanation step by step...">(a) An n × n matrix A is diagonalizable over ℝ if and only if A has n linearly independent eigenvectors. Because eigenvectors corresponding to distinct eigenvalues are always linearly independent, having n distinct real eigenvalues guarantees a basis of n eigenvectors for ℝⁿ.
+
+(b) Characteristic polynomial: det(A − λI) = (4 − λ)(3 − λ) − 2 = λ² − 7λ + 10 = (λ − 5)(λ − 2) = 0, so λ₁ = 5 and λ₂ = 2.</textarea>
+
+            <!-- Attached Handwritten Derivation -->
+            <div class="flex items-center justify-between gap-3 rounded-DEFAULT border border-light-outline-variant bg-light-surface-container-low px-4 py-3">
+              <div class="flex items-center gap-3 min-w-0">
+                <span class="material-symbols-outlined text-[20px] text-light-primary shrink-0" aria-hidden="true">image</span>
+                <div class="flex flex-col min-w-0">
+                  <span data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface truncate">q2_part_b_eigenvectors.jpg</span>
+                  <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant tabular-nums">Handwritten step sheet · 1.4 MB · Ready for AI grading</span>
+                </div>
+              </div>
+              <button type="button" class="rounded-full border border-light-outline-variant bg-light-surface-container-lowest text-light-on-surface-variant px-3 py-1 font-label text-label-md hover:bg-light-surface-container shrink-0">
+                <span data-design-text-token="label-md">Remove</span>
+              </button>
+            </div>
+          </section>
+
+          <!-- Question Navigation Footer -->
+          <footer class="flex items-center justify-between gap-4 pt-4 border-t border-light-surface-container">
+            <button type="button" class="inline-flex items-center gap-2 rounded-full border border-light-outline-variant bg-light-surface-container-lowest text-light-on-surface px-5 py-2 font-label text-label-lg hover:bg-light-surface-container-low">
+              <span class="material-symbols-outlined text-[18px]" aria-hidden="true">arrow_back</span>
+              <span data-design-text-token="label-lg">Previous</span>
+            </button>
+
+            <button type="button" class="inline-flex items-center gap-2 rounded-full bg-light-primary text-light-on-primary px-5 py-2 font-label text-label-lg hover:bg-light-primary-container">
+              <span data-design-text-token="label-lg">Next question</span>
+              <span class="material-symbols-outlined text-[18px]" aria-hidden="true">arrow_forward</span>
+            </button>
+          </footer>
+        </article>
+      </div>
+
+      <!-- Right: Theory Question Navigator (4 cols) -->
+      <aside class="col-span-4 rounded-md bg-light-surface-container-lowest border border-light-outline-variant p-6 flex flex-col gap-5 sticky top-24">
+        <header class="flex items-center justify-between gap-2">
+          <h2 data-design-text-token="headline-sm" class="font-headline text-headline-sm text-light-on-surface">
+            Question navigator
+          </h2>
+          <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant tabular-nums">3 / 4 done</span>
+        </header>
+
+        <div class="flex flex-col gap-2.5">
+          <span data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface-variant">Theory Paper</span>
+          <div class="grid grid-cols-2 gap-2.5">
+            <button type="button" aria-label="Question 1, answered, 10 marks" class="h-12 rounded-DEFAULT bg-light-surface-variant text-light-on-surface px-3 flex items-center justify-between">
+              <span data-design-text-token="mono-sm" class="font-mono text-mono-sm tabular-nums">Q1 · 10m</span>
+              <span class="material-symbols-outlined text-[16px] text-light-primary" aria-hidden="true">check</span>
+            </button>
+            <button type="button" aria-current="true" aria-label="Question 2, current and flagged, 10 marks" class="h-12 rounded-DEFAULT bg-light-secondary-container text-light-on-secondary-container ring-2 ring-light-primary px-3 flex items-center justify-between">
+              <span data-design-text-token="mono-sm" class="font-mono text-mono-sm tabular-nums">Q2 · 10m</span>
+              <span class="material-symbols-outlined text-[16px]" aria-hidden="true">flag</span>
+            </button>
+            <button type="button" aria-label="Question 3, answered, 10 marks" class="h-12 rounded-DEFAULT bg-light-surface-variant text-light-on-surface px-3 flex items-center justify-between">
+              <span data-design-text-token="mono-sm" class="font-mono text-mono-sm tabular-nums">Q3 · 10m</span>
+              <span class="material-symbols-outlined text-[16px] text-light-primary" aria-hidden="true">check</span>
+            </button>
+            <button type="button" aria-label="Question 4, unanswered, 10 marks" class="h-12 rounded-DEFAULT border border-dashed border-light-outline text-light-on-surface-variant px-3 flex items-center justify-between">
+              <span data-design-text-token="mono-sm" class="font-mono text-mono-sm tabular-nums">Q4 · 10m</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Grading Note -->
+        <div class="rounded-DEFAULT bg-light-surface-container-low p-4 flex items-start gap-2.5">
+          <span class="material-symbols-outlined text-[18px] text-light-primary shrink-0 mt-0.5" aria-hidden="true">auto_awesome</span>
+          <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant text-pretty">
+            AI review grades partial credit across both typed steps and uploaded handwritten derivations.
+          </p>
+        </div>
+
+        <!-- Legend -->
+        <div class="pt-4 border-t border-light-surface-container grid grid-cols-2 gap-2.5">
+          <div class="flex items-center gap-2">
+            <span class="material-symbols-outlined text-[14px] text-light-primary" aria-hidden="true">check</span>
+            <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant">Answered</span>
+          </div>
+          <div class="flex items-center gap-2">
+            <span class="material-symbols-outlined text-[14px] text-light-secondary" aria-hidden="true">flag</span>
+            <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant">Flagged</span>
+          </div>
+          <div class="flex items-center gap-2">
+            <span class="inline-block w-3.5 h-3.5 rounded-sm border border-dashed border-light-outline" aria-hidden="true"></span>
+            <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant">Unanswered</span>
+          </div>
+        </div>
+      </aside>
+
+    </main>
+
+  </div>
+
+
+</body></html>
