@@ -6,7 +6,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
   AppView,
-  ConversationMessage,
   ExamAttempt,
   PreparedCourse,
   UserAccount,
@@ -20,7 +19,6 @@ import {
   setActiveSessionUserId,
   updateStoredUser,
 } from './lib/storage';
-import { sendTutorMessageApi } from './lib/api';
 import { LoadingScreen } from './components/LoadingScreen';
 import { AppHeader } from './components/AppHeader';
 import { AuthView } from './views/AuthView';
@@ -39,6 +37,7 @@ export default function App() {
   const [workspaces, setWorkspaces] = useState<Workspace[]>([]);
   const [activeWorkspaceId, setActiveWorkspaceId] = useState<string | null>(null);
   const [activeAttemptId, setActiveAttemptId] = useState<string | null>(null);
+  const [pendingRevisionPriorities, setPendingRevisionPriorities] = useState<string[] | null>(null);
 
   // Initial app bootstrap matching App_Loading_Screen -> active session or auth
   useEffect(() => {
@@ -128,10 +127,30 @@ export default function App() {
   const handleOpenWorkspace = (workspaceId: string) => {
     setActiveWorkspaceId(workspaceId);
     const target = workspaces.find((w) => w.id === workspaceId);
+    if (target && user) {
+      const currentTopic = target.topics[target.currentTopicIndex] || target.topics[0];
+      const nextSessionCount = (target.learningState?.sessionCount || 1) + 1;
+      const updatedTarget: Workspace = {
+        ...target,
+        learningState: {
+          conceptsTaught: target.learningState?.conceptsTaught || [],
+          demonstratedUnderstanding: target.learningState?.demonstratedUnderstanding || [],
+          misconceptions: target.learningState?.misconceptions || [],
+          conceptsRequiringRevision: target.learningState?.conceptsRequiringRevision || [],
+          lastSessionSummary: target.learningState?.lastSessionSummary,
+          lastActiveTopicId: target.learningState?.lastActiveTopicId || currentTopic?.id,
+          sessionCount: nextSessionCount,
+          lastUpdatedAt: target.learningState?.lastUpdatedAt || target.updatedAt,
+        },
+      };
+      const next = workspaces.map((w) => (w.id === workspaceId ? updatedTarget : w));
+      persistWorkspaces(user.id, next);
+    }
     const inProgress = target?.examAttempts.find((a) => a.status === 'in_progress');
     if (inProgress) {
       setActiveAttemptId(inProgress.id);
     }
+    setPendingRevisionPriorities(null);
     setView('learning');
   };
 
@@ -162,6 +181,15 @@ export default function App() {
       outlineOrigin: 'prepared',
       currentTopicIndex: 0,
       pendingCheckQuestions: [],
+      learningState: {
+        conceptsTaught: [],
+        demonstratedUnderstanding: [],
+        misconceptions: [],
+        conceptsRequiringRevision: [],
+        lastActiveTopicId: firstTopic?.id,
+        sessionCount: 1,
+        lastUpdatedAt: new Date().toISOString(),
+      },
       materials: [
         {
           id: `mat-prep-${course.id}`,
@@ -189,7 +217,7 @@ export default function App() {
           kind: 'orientation',
           timestamp: new Date().toISOString(),
           topicId: firstTopic?.id,
-          text: `Welcome to ${course.code} — ${course.title}. Review and confirm your topic sequence below whenever you're ready to begin Topic 1:`,
+          text: `Glad to have you in ${course.code}. Take a quick look at the topic sequence below—you can reorder or adjust anything in the outline, or jump straight into Topic 1 whenever you're ready.`,
         },
       ],
       examAttempts: [],
@@ -253,53 +281,23 @@ export default function App() {
 
   const handleStartTargetedRevision = async (attempt: ExamAttempt, priorities: string[]) => {
     if (!activeWorkspace) return;
-    const groundingContext = activeWorkspace.materials
-      .filter((m) => m.status === 'extracted' && m.extractedText)
-      .map((m) => `[${m.filename}]: ${m.extractedText}`)
-      .join('\n\n');
+    const updatedWs: Workspace = {
+      ...activeWorkspace,
+      lastActivityLabel: 'Just now',
+      updatedAt: new Date().toISOString(),
+      summaryPreview: `Targeted revision active: ${priorities[0] || 'priority topics'}.`,
+      activeRevisionSession: {
+        id: `rev-${Date.now()}`,
+        sourceAttemptId: attempt.id,
+        targetedTopics: priorities,
+        startedAt: new Date().toISOString(),
+        status: 'active',
+      },
+    };
 
-    const currentTopic =
-      activeWorkspace.topics[activeWorkspace.currentTopicIndex] || activeWorkspace.topics[0];
-
-    const res = await sendTutorMessageApi({
-      mode: 'revision',
-      courseTitle: activeWorkspace.title,
-      topicTitle: currentTopic?.title || activeWorkspace.title,
-      topicIndex: activeWorkspace.currentTopicIndex + 1,
-      totalTopics: activeWorkspace.topics.length,
-      studentMessage: 'Start targeted revision from Practice Exam review.',
-      groundingContext,
-      revisionPriorities: priorities,
-    });
-
-    if (res.kind === 'revision') {
-      const revisionMsg: ConversationMessage = {
-        id: `msg-rev-${Date.now()}`,
-        role: 'tutor',
-        kind: 'revision',
-        timestamp: new Date().toISOString(),
-        topicId: currentTopic?.id,
-        revisionData: res.revision,
-      };
-
-      const updatedWs: Workspace = {
-        ...activeWorkspace,
-        lastActivityLabel: 'Just now',
-        updatedAt: new Date().toISOString(),
-        summaryPreview: `Targeted revision active: ${priorities[0] || 'priority topics'}.`,
-        activeRevisionSession: {
-          id: `rev-${Date.now()}`,
-          sourceAttemptId: attempt.id,
-          targetedTopics: priorities,
-          startedAt: new Date().toISOString(),
-          status: 'active',
-        },
-        messages: [...activeWorkspace.messages, revisionMsg],
-      };
-
-      handleUpdateWorkspace(updatedWs);
-      setView('learning');
-    }
+    handleUpdateWorkspace(updatedWs);
+    setPendingRevisionPriorities(priorities);
+    setView('learning');
   };
 
   if (view === 'loading') {
@@ -347,6 +345,9 @@ export default function App() {
         <LearningWorkspaceView
           workspace={activeWorkspace}
           userSettings={user.settings}
+          studentId={user.id}
+          pendingRevisionPriorities={pendingRevisionPriorities}
+          onConsumePendingRevision={() => setPendingRevisionPriorities(null)}
           onBack={() => setView('home')}
           onUpdateWorkspace={handleUpdateWorkspace}
           onOpenExamSetup={() => setView('exam-setup')}

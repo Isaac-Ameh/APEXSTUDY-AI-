@@ -121,6 +121,211 @@ export interface EvaluationFeedback {
   recheckQuestion?: string;
 }
 
+export type PedagogicalAction =
+  | 'EXPLAIN'
+  | 'SIMPLIFY'
+  | 'GIVE_EXAMPLE'
+  | 'ASK_DIAGNOSTIC'
+  | 'GIVE_HINT'
+  | 'PRACTICE'
+  | 'ASSESS'
+  | 'REVIEW'
+  | 'RETEST'
+  | 'ADVANCE';
+
+export interface LearningState {
+  conceptsTaught: string[];
+  demonstratedUnderstanding: string[];
+  misconceptions: string[];
+  conceptsRequiringRevision: string[];
+  lastSessionSummary?: string;
+  lastActiveTopicId?: string;
+  sessionCount?: number;
+  lastUpdatedAt?: string;
+}
+
+export type TutorLoadingStage =
+  | 'thinking'
+  | 'searching'
+  | 'retrieving'
+  | 'generating_visual'
+  | 'generating_3d'
+  | 'generating';
+
+export interface CalloutPayload {
+  variant?: 'definition' | 'takeaways' | 'warning' | 'note' | 'formula';
+  title: string;
+  body?: string;
+  items?: string[];
+  sourceNote?: string;
+}
+
+export interface TracePayload {
+  title: string;
+  subtitle?: string;
+  pseudocode: string[];
+  variables: string[];
+  steps: Array<{
+    step: number;
+    line: number;
+    values: Record<string, string | number | boolean>;
+    note: string;
+  }>;
+}
+
+export interface ProofPayload {
+  title: string;
+  statement?: string;
+  steps: Array<{
+    title?: string;
+    math?: string;
+    explanation: string;
+  }>;
+  conclusion?: string;
+}
+
+export interface VisualSliderSpec {
+  id: string;
+  label: string;
+  min: number;
+  max: number;
+  step: number;
+  defaultValue: number;
+  unit?: string;
+}
+
+export interface VisualPartSpec {
+  id: string;
+  label: string;
+  description: string;
+  shape?: 'box' | 'circle' | 'diamond' | 'ellipse' | 'pill' | 'pin';
+  x?: number;
+  y?: number;
+  width?: number;
+  height?: number;
+  color?: 'primary' | 'secondary' | 'neutral' | 'accent';
+  sublabel?: string;
+}
+
+export interface VisualEdgeSpec {
+  from: string;
+  to: string;
+  label?: string;
+  dashed?: boolean;
+}
+
+export interface VisualPayload {
+  kind:
+    | 'flowchart'
+    | 'cs_structure'
+    | 'math_plot'
+    | 'physics_circuit'
+    | 'physics_diagram'
+    | 'biology_diagram'
+    | 'chemistry_reaction'
+    | 'annotated_figure';
+  title: string;
+  subtitle?: string;
+  caption?: string;
+  sliders?: VisualSliderSpec[];
+  parts?: VisualPartSpec[];
+  edges?: VisualEdgeSpec[];
+  steps?: Array<{
+    title: string;
+    description: string;
+    highlightIds?: string[];
+    sliderOverrides?: Record<string, number>;
+  }>;
+  mathConfig?: {
+    xMin?: number;
+    xMax?: number;
+    yMin?: number;
+    yMax?: number;
+    xLabel?: string;
+    yLabel?: string;
+    curves: Array<{
+      label: string;
+      expr: string;
+      color?: 'primary' | 'secondary' | 'accent';
+    }>;
+    points?: Array<{
+      x: number;
+      y: number;
+      label: string;
+    }>;
+  };
+  physicsConfig?: {
+    mode?: 'series_circuit' | 'parallel_circuit' | 'wave' | 'vectors' | 'projectile';
+    voltageDefault?: number;
+    resistance1Default?: number;
+    resistance2Default?: number;
+    amplitudeDefault?: number;
+    frequencyDefault?: number;
+    angleDefault?: number;
+  };
+  chemistryConfig?: {
+    mode?: 'reaction_pathway' | 'molecule_2d';
+    reactantsLabel?: string;
+    productsLabel?: string;
+    activationEnergy?: number;
+    enthalpyChange?: number;
+    catalyzed?: boolean;
+    atoms?: Array<{ id: string; symbol: string; x: number; y: number; charge?: string; note?: string }>;
+    bonds?: Array<{ from: string; to: string; order?: 1 | 2 | 3 }>;
+  };
+  biologyConfig?: {
+    mode?: 'cell' | 'pathway';
+  };
+}
+
+export interface Model3DPartSpec {
+  id: string;
+  label: string;
+  description: string;
+  shape: 'sphere' | 'box' | 'cylinder' | 'cone' | 'torus' | 'ring';
+  position: [number, number, number];
+  rotation?: [number, number, number];
+  scale?: [number, number, number];
+  color?: string;
+  opacity?: number;
+}
+
+export interface Model3DPayload {
+  preset:
+    | 'atom_bohr'
+    | 'molecule'
+    | 'crystal_lattice'
+    | 'vector_3d'
+    | 'geometry_solid'
+    | 'cell_3d'
+    | 'solar_orbit'
+    | 'custom';
+  title: string;
+  subtitle?: string;
+  caption?: string;
+  elementOrFormula?: string;
+  solidType?: 'cube' | 'sphere' | 'cylinder' | 'cone' | 'torus' | 'pyramid';
+  vectors?: Array<{ label: string; components: [number, number, number]; color?: string; description?: string }>;
+  parts?: Model3DPartSpec[];
+}
+
+export interface TutorStreamStatePayload {
+  action?: PedagogicalAction;
+  topicCompleted?: boolean;
+  advanceToNextTopic?: boolean;
+  understandingCheckPending?: boolean;
+  checkQuestions?: string[];
+  checkModelAnswers?: string[];
+  conceptsTaught?: string[];
+  demonstratedUnderstanding?: string[];
+  misconceptions?: string[];
+  conceptsRequiringRevision?: string[];
+  citations?: string[];
+  usedGeneralKnowledge?: boolean;
+  sessionSummary?: string;
+  evaluationPassed?: boolean;
+}
+
 export interface ConversationMessage {
   id: string;
   role: 'user' | 'tutor' | 'system';
@@ -128,6 +333,7 @@ export interface ConversationMessage {
     | 'orientation'
     | 'user_text'
     | 'lesson'
+    | 'tutor_stream'
     | 'diagram_followup'
     | 'evaluation'
     | 'hint'
@@ -136,6 +342,22 @@ export interface ConversationMessage {
   timestamp: string;
   topicId?: string;
   text?: string;
+  markdown?: string;
+  streamingStatus?: 'streaming' | 'complete' | 'error' | 'aborted';
+  loadingStage?: TutorLoadingStage;
+  errorText?: string;
+  requestId?: string;
+  retryCount?: number;
+  providerMeta?: { provider: string; model: string };
+  previousVersions?: Array<{ markdown: string; timestamp: string }>;
+  citations?: string[];
+  usedGeneralKnowledge?: boolean;
+  actionUsed?: PedagogicalAction;
+  checkQuestions?: string[];
+  checkModelAnswers?: string[];
+  editedAt?: string;
+  reported?: boolean;
+  reportReason?: string;
   attachedImageName?: string;
   attachedImageUrl?: string;
   lesson?: LessonPayload;
@@ -169,6 +391,7 @@ export interface Workspace {
   outlineOrigin: 'prepared' | 'provided' | 'inferred';
   currentTopicIndex: number; // 0-based index
   pendingCheckQuestions: string[];
+  learningState?: LearningState;
   materials: UploadedMaterial[];
   topics: OutlineTopic[];
   messages: ConversationMessage[];

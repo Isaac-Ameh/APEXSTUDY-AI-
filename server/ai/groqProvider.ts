@@ -1,0 +1,1032 @@
+import { GROQ_CONFIG } from './config';
+import { CredentialManager } from './credentialManager';
+import { ProviderHealthManager } from './healthManager';
+import { selectGroqModel } from './modelRouter';
+import {
+  AIMessageInput,
+  AIProvider,
+  AIProviderGenerateRequest,
+  AIProviderGenerateResponse,
+  AIProviderStreamCallbacks,
+  AIProviderStreamRequest,
+  AIUsageMetrics,
+  ErrorCategory,
+  NormalizedProviderError,
+  RateLimitSnapshot,
+} from './types';
+import { calculateEstimatedCostUsd, UsageTracker } from './usageTracker';
+
+function sanitizeSecrets(raw: string): string {
+  return raw.replace(/\b(gsk_|xai-|sk-|AIza)[A-Za-z0-9_-]{8,}\b/g, '[REDACTED_KEY]');
+}
+
+export function parseDurationToMs(raw: string | null | undefined): number | undefined {
+  if (!raw) return undefined;
+  const trimmed = raw.trim();
+  if (!trimmed) return undefined;
+
+  // Plain numeric seconds (standard Retry-After header)
+  if (/^\d+(\.\d+)?$/.test(trimmed)) {
+    return Math.round(Number(trimmed) * 1000);
+  }
+
+  // Compound Go/Groq durations like "1m30s", "500ms", "2h4m5.5s"
+  let totalMs = 0;
+  let matched = false;
+  const re = /(\d+(?:\.\d+)?)(ms|s|m|h)/gi;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(trimmed)) !== null) {
+    matched = true;
+    const val = Number(m[1]);
+    const unit = m[2].toLowerCase();
+    if (unit === 'ms') totalMs += val;
+    else if (unit === 's') totalMs += val * 1000;
+    else if (unit === 'm') totalMs += val * 60_000;
+    else if (unit === 'h') totalMs += val * 3_600_000;
+  }
+  return matched ? Math.round(totalMs) : undefined;
+}
+
+export function parseGroqRateLimitHeaders(headers: Headers, now = Date.now()): RateLimitSnapshot | undefined {
+  const limitReq = headers.get('x-ratelimit-limit-requests');
+  const limitTok = headers.get('x-ratelimit-limit-tokens');
+  const remReq = headers.get('x-ratelimit-remaining-requests');
+  const remTok = headers.get('x-ratelimit-remaining-tokens');
+  const resetReq = headers.get('x-ratelimit-reset-requests');
+  const resetTok = headers.get('x-ratelimit-reset-tokens');
+  const retryAfter = headers.get('retry-after');
+
+  if (!limitReq && !limitTok && !remReq && !remTok && !resetReq && !resetTok && !retryAfter) {
+    return undefined;
+  }
+
+  const toNum = (v: string | null): number | undefined => {
+    if (v === null || v === '') return undefined;
+    const n = Number(v);
+    return Number.isFinite(n) ? n : undefined;
+  };
+
+  return {
+    limitRequests: toNum(limitReq),
+    limitTokens: toNum(limitTok),
+    remainingRequests: toNum(remReq),
+    remainingTokens: toNum(remTok),
+    resetRequestsMs: parseDurationToMs(resetReq),
+    resetTokensMs: parseDurationToMs(resetTok),
+    retryAfterMs: parseDurationToMs(retryAfter),
+    observedAt: now,
+  };
+}
+
+export function computeJitterBackoffMs(attempt: number, retryAfterMs?: number): number {
+  if (retryAfterMs !== undefined && retryAfterMs > 0) {
+    const jitter = Math.floor(Math.random() * 250);
+    return Math.min(retryAfterMs + jitter, 15_000);
+  }
+  const exp = Math.min(GROQ_CONFIG.baseBackoffMs * Math.pow(2, attempt), GROQ_CONFIG.maxBackoffMs);
+  return Math.floor(exp * 0.5 + Math.random() * exp * 0.5);
+}
+
+function sleep(ms: number, signal?: AbortSignal): Promise<void> {
+  if (ms <= 0) return Promise.resolve();
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) {
+      reject(Object.assign(new Error('Aborted'), { name: 'AbortError' }));
+      return;
+    }
+    const timer = setTimeout(() => {
+      signal?.removeEventListener('abort', onAbort);
+      resolve();
+    }, ms);
+    const onAbort = () => {
+      clearTimeout(timer);
+      reject(Object.assign(new Error('Aborted'), { name: 'AbortError' }));
+    };
+    signal?.addEventListener('abort', onAbort, { once: true });
+  });
+}
+
+function hasImageContent(input: string | AIMessageInput[]): boolean {
+  if (typeof input === 'string') return false;
+  return input.some(
+    (m) => Array.isArray(m.content) && m.content.some((p) => p.type === 'input_image' || p.type === 'input_file')
+  );
+}
+
+function toGroqMessages(
+  instructions: string | undefined,
+  input: string | AIMessageInput[]
+): Array<Record<string, unknown>> {
+  const messages: Array<Record<string, unknown>> = [];
+  if (instructions?.trim()) {
+    messages.push({ role: 'system', content: instructions.trim() });
+  }
+
+  if (typeof input === 'string') {
+    messages.push({ role: 'user', content: input });
+    return messages;
+  }
+
+  for (const msg of input) {
+    if (typeof msg.content === 'string') {
+      messages.push({ role: msg.role, content: msg.content });
+      continue;
+    }
+    const textParts = msg.content
+      .filter((p): p is { type: 'input_text'; text: string } => p.type === 'input_text')
+      .map((p) => p.text)
+      .join('\n\n');
+    messages.push({ role: msg.role, content: textParts });
+  }
+
+  return messages;
+}
+
+export class GroqProvider implements AIProvider {
+  readonly name = 'groq';
+  readonly defaultModel = GROQ_CONFIG.primaryModel;
+
+  constructor(
+    private readonly credentialManager: CredentialManager,
+    private readonly healthManager: ProviderHealthManager,
+    private readonly usageTracker: UsageTracker
+  ) {}
+
+  countUsage(rawUsage: unknown, model = this.defaultModel, credentialId?: string): AIUsageMetrics | null {
+    if (!rawUsage || typeof rawUsage !== 'object') return null;
+    const u = rawUsage as Record<string, unknown>;
+    const inputTokens = Number(u.prompt_tokens ?? u.input_tokens ?? 0);
+    const outputTokens = Number(u.completion_tokens ?? u.output_tokens ?? 0);
+    const totalTokens = Number(u.total_tokens ?? inputTokens + outputTokens);
+    const details = (u.completion_tokens_details as Record<string, unknown> | undefined) || undefined;
+    const reasoningTokens =
+      details && typeof details.reasoning_tokens === 'number' ? details.reasoning_tokens : undefined;
+
+    if (!Number.isFinite(inputTokens) && !Number.isFinite(outputTokens)) return null;
+
+    const cleanIn = Number.isFinite(inputTokens) ? inputTokens : 0;
+    const cleanOut = Number.isFinite(outputTokens) ? outputTokens : 0;
+    const cleanTotal = Number.isFinite(totalTokens) ? totalTokens : cleanIn + cleanOut;
+
+    return {
+      provider: this.name,
+      model,
+      credentialId,
+      inputTokens: cleanIn,
+      outputTokens: cleanOut,
+      totalTokens: cleanTotal,
+      ...(reasoningTokens !== undefined ? { reasoningTokens } : {}),
+      estimatedCostUsd: calculateEstimatedCostUsd(model, cleanIn, cleanOut),
+    };
+  }
+
+  handleProviderError(err: unknown): NormalizedProviderError {
+    if (err instanceof Error && err.name === 'AbortError') {
+      return {
+        status: 499,
+        code: 'aborted',
+        category: 'ABORTED',
+        message: 'Response stopped before completion.',
+        retryable: false,
+        shouldRotateCredential: false,
+        sharedOrgExhausted: false,
+      };
+    }
+
+    const anyErr = err as {
+      status?: number;
+      code?: string;
+      category?: ErrorCategory;
+      message?: string;
+      retryAfterMs?: number;
+      rateLimit?: RateLimitSnapshot;
+      shouldRotateCredential?: boolean;
+      sharedOrgExhausted?: boolean;
+      retryable?: boolean;
+    };
+
+    if (anyErr?.category && typeof anyErr?.status === 'number') {
+      return {
+        status: anyErr.status,
+        code: anyErr.code || anyErr.category.toLowerCase(),
+        category: anyErr.category,
+        message: sanitizeSecrets(anyErr.message || 'Provider error'),
+        retryable: Boolean(anyErr.retryable),
+        shouldRotateCredential: Boolean(anyErr.shouldRotateCredential),
+        sharedOrgExhausted: Boolean(anyErr.sharedOrgExhausted),
+        retryAfterMs: anyErr.retryAfterMs,
+        rateLimit: anyErr.rateLimit,
+      };
+    }
+
+    const explicitStatus = typeof anyErr?.status === 'number' ? anyErr.status : undefined;
+    const status = explicitStatus ?? 500;
+    const rawCode = String(anyErr?.code || '');
+    const rawMsg = sanitizeSecrets(
+      err instanceof Error ? err.message : typeof anyErr?.message === 'string' ? anyErr.message : String(err)
+    );
+    const lower = `${rawCode} ${rawMsg}`.toLowerCase();
+    const rateLimit = anyErr?.rateLimit;
+    const retryAfterMs = anyErr?.retryAfterMs ?? rateLimit?.retryAfterMs;
+
+    if (rawCode === 'missing_api_key' || lower.includes('no groq api credentials')) {
+      return {
+        status: 400,
+        code: 'missing_api_key',
+        category: 'MISSING_CONFIG',
+        message: 'Groq API credentials are not configured. Please add GROQ_API_KEY_1 in Settings > Secrets.',
+        retryable: false,
+        shouldRotateCredential: false,
+        sharedOrgExhausted: false,
+      };
+    }
+
+    if (rawCode === 'unsupported_modality') {
+      return {
+        status: 400,
+        code: 'unsupported_modality',
+        category: 'UNSUPPORTED_MODALITY',
+        message: rawMsg,
+        retryable: false,
+        shouldRotateCredential: false,
+        sharedOrgExhausted: false,
+      };
+    }
+
+    if (rawCode === 'incomplete_stream') {
+      return {
+        status: 502,
+        code: 'incomplete_stream',
+        category: 'INCOMPLETE_STREAM',
+        message: 'The response stream was interrupted before completion. Your partial explanation has been saved.',
+        retryable: true,
+        shouldRotateCredential: false,
+        sharedOrgExhausted: false,
+      };
+    }
+
+    if (status === 401 || lower.includes('invalid_api_key') || lower.includes('invalid api key')) {
+      return {
+        status: 401,
+        code: 'invalid_api_key',
+        category: 'AUTH_ERROR',
+        message: 'A Groq API credential failed authentication. Rotating or verifying credentials is required.',
+        retryable: true,
+        shouldRotateCredential: true,
+        sharedOrgExhausted: false,
+      };
+    }
+
+    if (status === 403 || lower.includes('permission') || lower.includes('access denied') || lower.includes('forbidden')) {
+      return {
+        status: 403,
+        code: 'permission_denied',
+        category: 'PERMISSION_ERROR',
+        message: 'Groq API access was denied for this credential or organization configuration.',
+        retryable: false,
+        shouldRotateCredential: false,
+        sharedOrgExhausted: false,
+      };
+    }
+
+    if (
+      lower.includes('model_not_found') ||
+      lower.includes('invalid model') ||
+      lower.includes('does not exist') ||
+      lower.includes('decommissioned')
+    ) {
+      return {
+        status: 400,
+        code: 'invalid_model',
+        category: 'INVALID_MODEL',
+        message: 'Configured Groq model is unavailable or invalid. Please check backend model settings.',
+        retryable: false,
+        shouldRotateCredential: false,
+        sharedOrgExhausted: false,
+      };
+    }
+
+    if (
+      lower.includes('insufficient_quota') ||
+      lower.includes('insufficient balance') ||
+      lower.includes('billing') ||
+      lower.includes('credits') ||
+      status === 402
+    ) {
+      return {
+        status: 402,
+        code: 'quota_exhausted',
+        category: 'QUOTA_EXHAUSTED',
+        message: 'Groq account capacity or quota is exhausted.',
+        retryable: false,
+        shouldRotateCredential: false,
+        sharedOrgExhausted: true,
+      };
+    }
+
+    if (status === 429 || lower.includes('rate_limit') || lower.includes('rate limit') || lower.includes('too many requests')) {
+      const orgExhausted =
+        lower.includes('organization') ||
+        lower.includes('org') ||
+        lower.includes('tpd') ||
+        lower.includes('rpd') ||
+        rateLimit?.remainingRequests === 0 ||
+        rateLimit?.remainingTokens === 0;
+      return {
+        status: 429,
+        code: 'rate_limit',
+        category: 'RATE_LIMIT',
+        message: 'Groq is currently rate-limiting requests. Please wait a moment and try again.',
+        retryable: true,
+        shouldRotateCredential: !orgExhausted,
+        sharedOrgExhausted: orgExhausted,
+        retryAfterMs,
+        rateLimit,
+      };
+    }
+
+    if (
+      lower.includes('context_length') ||
+      lower.includes('maximum context') ||
+      lower.includes('token limit') ||
+      lower.includes('too many tokens') ||
+      lower.includes('request too large') ||
+      status === 413
+    ) {
+      return {
+        status: 400,
+        code: 'token_limit',
+        category: 'TOKEN_LIMIT',
+        message: 'This prompt exceeded the model context length. Try focusing on a smaller excerpt or shorter question.',
+        retryable: false,
+        shouldRotateCredential: false,
+        sharedOrgExhausted: false,
+      };
+    }
+
+    if (
+      lower.includes('etimedout') ||
+      lower.includes('timeout') ||
+      lower.includes('timed out') ||
+      lower.includes('fetch failed') ||
+      lower.includes('econnreset') ||
+      lower.includes('terminated') ||
+      lower.includes('other side closed') ||
+      lower.includes('premature close') ||
+      lower.includes('network')
+    ) {
+      return {
+        status: 504,
+        code: 'network_timeout',
+        category: 'NETWORK_TIMEOUT',
+        message: 'Network connection was interrupted while communicating with Groq. Please try again.',
+        retryable: true,
+        shouldRotateCredential: false,
+        sharedOrgExhausted: false,
+      };
+    }
+
+    if (
+      explicitStatus === 500 ||
+      explicitStatus === 502 ||
+      explicitStatus === 503 ||
+      explicitStatus === 504 ||
+      lower.includes('overloaded') ||
+      lower.includes('unavailable')
+    ) {
+      return {
+        status: 503,
+        code: `provider_outage_${status}`,
+        category: 'PROVIDER_OUTAGE',
+        message: 'Groq is experiencing a temporary service interruption. Please try again shortly.',
+        retryable: true,
+        shouldRotateCredential: false,
+        sharedOrgExhausted: false,
+      };
+    }
+
+    return {
+      status: status >= 400 && status < 600 ? status : 500,
+      code: rawCode || 'provider_error',
+      category: 'UNKNOWN',
+      message: rawMsg || 'Unexpected error communicating with Groq.',
+      retryable: status >= 500,
+      shouldRotateCredential: false,
+      sharedOrgExhausted: false,
+    };
+  }
+
+  private async parseHttpError(response: Response): Promise<NormalizedProviderError> {
+    const rateLimit = parseGroqRateLimitHeaders(response.headers);
+    let rawText = '';
+    try {
+      rawText = await response.text();
+    } catch {
+      rawText = '';
+    }
+
+    let message = `Groq API error (${response.status})`;
+    let code = `http_${response.status}`;
+    try {
+      const parsed = JSON.parse(rawText) as {
+        error?: { message?: string; code?: string; type?: string } | string;
+      };
+      if (parsed.error && typeof parsed.error === 'object') {
+        message = parsed.error.message || message;
+        code = parsed.error.code || parsed.error.type || code;
+      } else if (typeof parsed.error === 'string') {
+        message = parsed.error;
+      }
+    } catch {
+      if (rawText.trim()) message = rawText.trim().slice(0, 300);
+    }
+
+    return this.handleProviderError({
+      status: response.status,
+      code,
+      message,
+      rateLimit,
+      retryAfterMs: rateLimit?.retryAfterMs,
+    });
+  }
+
+  async generateResponse(request: AIProviderGenerateRequest): Promise<AIProviderGenerateResponse> {
+    const requestId = request.requestId || `req-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    const route = selectGroqModel({
+      endpointTag: request.endpointTag,
+      explicitModel: request.model,
+      preferredTier: request.preferredTier,
+      studentPlan: request.studentPlan,
+      allowModelDowngrade: request.allowModelDowngrade,
+    });
+    const model = route.model;
+
+    if (hasImageContent(request.input)) {
+      const err = this.handleProviderError({
+        status: 400,
+        code: 'unsupported_modality',
+        message: `${model} on Groq is a text/reasoning model and cannot inspect raw image uploads directly without a vision-capable fallback.`,
+      });
+      throw Object.assign(new Error(err.message), err);
+    }
+
+    if (this.healthManager.isCircuitOpen(this.name)) {
+      const err = this.handleProviderError({
+        status: 503,
+        code: 'circuit_open',
+        category: 'PROVIDER_OUTAGE',
+        message: 'Groq circuit breaker is temporarily open after repeated outages. Please try again in a moment.',
+        retryable: true,
+      });
+      throw Object.assign(new Error(err.message), err);
+    }
+
+    const triedCredentialIds = new Set<string>();
+    const maxAttempts = 1 + GROQ_CONFIG.maxRetriesBeforeFirstToken;
+    let lastError: NormalizedProviderError | null = null;
+    let retryCount = 0;
+
+    for (let attempt = 0; attempt < maxAttempts; attempt++) {
+      const startedAt = Date.now();
+      const selection = this.credentialManager.selectCredential(triedCredentialIds);
+      if (!selection.credential) {
+        lastError = this.handleProviderError({
+          status:
+            selection.unavailableCategory === 'MISSING_CONFIG'
+              ? 400
+              : selection.unavailableCategory === 'AUTH_ERROR'
+                ? 401
+                : selection.unavailableCategory === 'RATE_LIMIT'
+                  ? 429
+                  : 503,
+          code: (selection.unavailableCategory || 'PROVIDER_OUTAGE').toLowerCase(),
+          category: selection.unavailableCategory || 'PROVIDER_OUTAGE',
+          message: selection.reasonIfUnavailable || 'No eligible Groq credential available.',
+          retryable: selection.unavailableCategory !== 'MISSING_CONFIG' && selection.unavailableCategory !== 'AUTH_ERROR',
+          retryAfterMs: selection.earliestCooldownUntil ? Math.max(0, selection.earliestCooldownUntil - Date.now()) : undefined,
+        });
+        break;
+      }
+
+      const cred = selection.credential;
+      triedCredentialIds.add(cred.id);
+
+      try {
+        const body: Record<string, unknown> = {
+          model,
+          messages: toGroqMessages(request.instructions, request.input),
+          reasoning_effort: request.reasoningEffort || 'medium',
+          reasoning_format: 'hidden',
+        };
+        if (request.maxOutputTokens) {
+          body.max_completion_tokens = request.maxOutputTokens;
+        }
+        if (request.jsonSchema) {
+          body.response_format = {
+            type: 'json_schema',
+            json_schema: {
+              name: request.jsonSchema.name,
+              strict: request.jsonSchema.strict ?? true,
+              schema: request.jsonSchema.schema,
+            },
+          };
+        }
+
+        const timeoutCtrl = new AbortController();
+        const timer = setTimeout(() => timeoutCtrl.abort(), GROQ_CONFIG.requestTimeoutMs);
+        const signal = request.signal
+          ? AbortSignal.any([request.signal, timeoutCtrl.signal])
+          : timeoutCtrl.signal;
+
+        let res: Response;
+        try {
+          res = await fetch(`${GROQ_CONFIG.baseUrl}/chat/completions`, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${cred.secret}`,
+            },
+            body: JSON.stringify(body),
+            signal,
+          });
+        } finally {
+          clearTimeout(timer);
+        }
+
+        const rateLimit = parseGroqRateLimitHeaders(res.headers);
+
+        if (!res.ok) {
+          const parsedErr = await this.parseHttpError(res);
+          this.credentialManager.recordFailure(cred.id, {
+            category: parsedErr.category,
+            code: parsedErr.code,
+            retryAfterMs: parsedErr.retryAfterMs,
+            rateLimit: parsedErr.rateLimit,
+            sharedOrgExhausted: parsedErr.sharedOrgExhausted,
+          });
+          this.healthManager.recordFailure(this.name, {
+            category: parsedErr.category,
+            latencyMs: Date.now() - startedAt,
+          });
+          lastError = parsedErr;
+
+          if (!parsedErr.retryable || attempt === maxAttempts - 1) {
+            break;
+          }
+
+          if (parsedErr.sharedOrgExhausted && parsedErr.category === 'RATE_LIMIT') {
+            // Do NOT rotate keys to circumvent shared org rate limit; only retry if Retry-After is tiny (<2.5s)
+            if (!parsedErr.retryAfterMs || parsedErr.retryAfterMs > 2500) {
+              break;
+            }
+            triedCredentialIds.delete(cred.id);
+          }
+
+          retryCount += 1;
+          if (parsedErr.category === 'AUTH_ERROR') {
+            // Immediate rotation to next healthy credential
+            continue;
+          }
+          const delayMs = computeJitterBackoffMs(attempt, parsedErr.retryAfterMs);
+          await sleep(delayMs, request.signal);
+          continue;
+        }
+
+        const data = (await res.json()) as {
+          id?: string;
+          choices?: Array<{ message?: { content?: string } }>;
+          usage?: unknown;
+        };
+        const text = data.choices?.[0]?.message?.content || '';
+        const usage = this.countUsage(data.usage, model, cred.id);
+        const durationMs = Date.now() - startedAt;
+
+        this.credentialManager.recordSuccess(cred.id, rateLimit);
+        this.healthManager.recordSuccess(this.name, {
+          latencyMs: durationMs,
+          inputTokens: usage?.inputTokens,
+          outputTokens: usage?.outputTokens,
+          costUsd: usage?.estimatedCostUsd,
+        });
+        this.usageTracker.record({
+          requestId,
+          idempotencyKey: request.idempotencyKey,
+          studentId: request.studentId,
+          workspaceId: request.workspaceId,
+          provider: this.name,
+          model,
+          credentialId: cred.id,
+          endpointTag: request.endpointTag,
+          inputTokens: usage?.inputTokens ?? 0,
+          outputTokens: usage?.outputTokens ?? 0,
+          totalTokens: usage?.totalTokens ?? 0,
+          durationMs,
+          status: 'completed',
+          retryCount,
+        });
+
+        return {
+          text,
+          usage,
+          responseId: data.id,
+          provider: this.name,
+          model,
+          credentialId: cred.id,
+          retryCount,
+        };
+      } catch (err) {
+        const normalized = this.handleProviderError(err);
+        const durationMs = Date.now() - startedAt;
+        this.credentialManager.recordFailure(cred.id, {
+          category: normalized.category,
+          code: normalized.code,
+        });
+        this.healthManager.recordFailure(this.name, {
+          category: normalized.category,
+          latencyMs: durationMs,
+        });
+        lastError = normalized;
+
+        if (!normalized.retryable || attempt === maxAttempts - 1 || normalized.category === 'ABORTED') {
+          break;
+        }
+        retryCount += 1;
+        await sleep(computeJitterBackoffMs(attempt), request.signal);
+      }
+    }
+
+    const finalErr =
+      lastError ||
+      this.handleProviderError({ status: 500, code: 'provider_error', message: 'Groq generation failed.' });
+
+    this.usageTracker.record({
+      requestId,
+      idempotencyKey: request.idempotencyKey,
+      studentId: request.studentId,
+      workspaceId: request.workspaceId,
+      provider: this.name,
+      model,
+      credentialId: Array.from(triedCredentialIds).pop() || 'none',
+      endpointTag: request.endpointTag,
+      inputTokens: 0,
+      outputTokens: 0,
+      totalTokens: 0,
+      durationMs: 0,
+      status: finalErr.category === 'ABORTED' ? 'aborted' : 'failed',
+      retryCount,
+      errorCode: finalErr.code,
+    });
+
+    throw Object.assign(new Error(finalErr.message), finalErr);
+  }
+
+  async streamResponse(
+    request: AIProviderStreamRequest,
+    callbacks: AIProviderStreamCallbacks
+  ): Promise<{
+    fullText: string;
+    usage: AIUsageMetrics | null;
+    completed: boolean;
+    provider: string;
+    model: string;
+    credentialId: string;
+    retryCount: number;
+  }> {
+    const requestId = request.requestId || `req-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    const route = selectGroqModel({
+      endpointTag: request.endpointTag,
+      explicitModel: request.model,
+      preferredTier: request.preferredTier,
+      studentPlan: request.studentPlan,
+      allowModelDowngrade: request.allowModelDowngrade,
+    });
+    const model = route.model;
+
+    if (hasImageContent(request.input)) {
+      const err = this.handleProviderError({
+        status: 400,
+        code: 'unsupported_modality',
+        message: `${model} on Groq is a text/reasoning model and cannot inspect raw image uploads directly without a vision-capable fallback.`,
+      });
+      throw Object.assign(new Error(err.message), err);
+    }
+
+    if (this.healthManager.isCircuitOpen(this.name)) {
+      const err = this.handleProviderError({
+        status: 503,
+        code: 'circuit_open',
+        category: 'PROVIDER_OUTAGE',
+        message: 'Groq circuit breaker is temporarily open after repeated outages. Please try again shortly.',
+        retryable: true,
+      });
+      throw Object.assign(new Error(err.message), err);
+    }
+
+    const triedCredentialIds = new Set<string>();
+    const maxAttempts = 1 + GROQ_CONFIG.maxRetriesBeforeFirstToken;
+    let retryCount = 0;
+    let lastError: NormalizedProviderError | null = null;
+
+    for (let attempt = 0; attempt < maxAttempts; attempt++) {
+      const startedAt = Date.now();
+      const selection = this.credentialManager.selectCredential(triedCredentialIds);
+      if (!selection.credential) {
+        lastError = this.handleProviderError({
+          status:
+            selection.unavailableCategory === 'MISSING_CONFIG'
+              ? 400
+              : selection.unavailableCategory === 'AUTH_ERROR'
+                ? 401
+                : selection.unavailableCategory === 'RATE_LIMIT'
+                  ? 429
+                  : 503,
+          code: (selection.unavailableCategory || 'PROVIDER_OUTAGE').toLowerCase(),
+          category: selection.unavailableCategory || 'PROVIDER_OUTAGE',
+          message: selection.reasonIfUnavailable || 'No eligible Groq credential available.',
+          retryable: selection.unavailableCategory !== 'MISSING_CONFIG' && selection.unavailableCategory !== 'AUTH_ERROR',
+          retryAfterMs: selection.earliestCooldownUntil ? Math.max(0, selection.earliestCooldownUntil - Date.now()) : undefined,
+        });
+        break;
+      }
+
+      const cred = selection.credential;
+      triedCredentialIds.add(cred.id);
+
+      let emittedFirstToken = false;
+      let fullText = '';
+      let usage: AIUsageMetrics | null = null;
+      let completed = false;
+
+      try {
+        callbacks.onAttemptMeta?.({
+          provider: this.name,
+          model,
+          credentialId: cred.id,
+          retryCount,
+        });
+
+        const body: Record<string, unknown> = {
+          model,
+          messages: toGroqMessages(request.instructions, request.input),
+          stream: true,
+          stream_options: { include_usage: true },
+          reasoning_effort: request.reasoningEffort || 'medium',
+          reasoning_format: 'hidden',
+        };
+        if (request.maxOutputTokens) {
+          body.max_completion_tokens = request.maxOutputTokens;
+        }
+
+        const res = await fetch(`${GROQ_CONFIG.baseUrl}/chat/completions`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Accept: 'text/event-stream',
+            Authorization: `Bearer ${cred.secret}`,
+          },
+          body: JSON.stringify(body),
+          signal: request.signal,
+        });
+
+        const rateLimit = parseGroqRateLimitHeaders(res.headers);
+
+        if (!res.ok) {
+          const parsedErr = await this.parseHttpError(res);
+          this.credentialManager.recordFailure(cred.id, {
+            category: parsedErr.category,
+            code: parsedErr.code,
+            retryAfterMs: parsedErr.retryAfterMs,
+            rateLimit: parsedErr.rateLimit,
+            sharedOrgExhausted: parsedErr.sharedOrgExhausted,
+          });
+          this.healthManager.recordFailure(this.name, {
+            category: parsedErr.category,
+            latencyMs: Date.now() - startedAt,
+          });
+          lastError = parsedErr;
+
+          if (!parsedErr.retryable || attempt === maxAttempts - 1) {
+            break;
+          }
+
+          if (parsedErr.sharedOrgExhausted && parsedErr.category === 'RATE_LIMIT') {
+            if (!parsedErr.retryAfterMs || parsedErr.retryAfterMs > 2500) {
+              break;
+            }
+            triedCredentialIds.delete(cred.id);
+          }
+
+          retryCount += 1;
+          if (parsedErr.category === 'AUTH_ERROR') {
+            continue;
+          }
+          await sleep(computeJitterBackoffMs(attempt, parsedErr.retryAfterMs), request.signal);
+          continue;
+        }
+
+        if (!res.body) {
+          throw Object.assign(new Error('Streaming response body unavailable from Groq.'), {
+            status: 502,
+            code: 'incomplete_stream',
+            category: 'INCOMPLETE_STREAM',
+            retryable: true,
+          });
+        }
+
+        const reader = res.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = '';
+
+        const processFrame = (frame: string) => {
+          const lines = frame.split('\n');
+          const dataLines: string[] = [];
+          for (const line of lines) {
+            if (line.startsWith('data:')) {
+              dataLines.push(line.slice(5).trim());
+            }
+          }
+          if (dataLines.length === 0) return;
+
+          const rawData = dataLines.join('\n');
+          if (rawData === '[DONE]') {
+            completed = true;
+            return;
+          }
+
+          let parsed: Record<string, unknown>;
+          try {
+            parsed = JSON.parse(rawData) as Record<string, unknown>;
+          } catch {
+            return;
+          }
+
+          if (parsed.error && typeof parsed.error === 'object') {
+            const errObj = parsed.error as { message?: string; code?: string };
+            throw Object.assign(new Error(errObj.message || 'Groq stream error.'), {
+              status: 502,
+              code: errObj.code || 'stream_error',
+            });
+          }
+
+          // Capture usage from Groq final usage chunk (stream_options.include_usage)
+          const rawUsage = parsed.usage ?? (parsed.x_groq as Record<string, unknown> | undefined)?.usage;
+          if (rawUsage) {
+            usage = this.countUsage(rawUsage, model, cred.id);
+            if (usage) {
+              callbacks.onUsage?.(usage);
+            }
+          }
+
+          const choices = parsed.choices as Array<{ delta?: { content?: string }; finish_reason?: string | null }> | undefined;
+          const choice = choices?.[0];
+          const deltaContent = choice?.delta?.content;
+          if (typeof deltaContent === 'string' && deltaContent.length > 0) {
+            emittedFirstToken = true;
+            fullText += deltaContent;
+            callbacks.onDelta(deltaContent);
+          }
+
+          if (choice?.finish_reason === 'stop' || choice?.finish_reason === 'length') {
+            completed = true;
+          }
+        };
+
+        while (true) {
+          if (request.signal?.aborted) break;
+          const { done, value } = await reader.read();
+          if (done) break;
+
+          buffer += decoder.decode(value, { stream: true }).replace(/\r\n/g, '\n');
+          let boundary = buffer.indexOf('\n\n');
+          while (boundary !== -1) {
+            const frame = buffer.slice(0, boundary);
+            buffer = buffer.slice(boundary + 2);
+            if (frame.trim()) {
+              processFrame(frame);
+            }
+            boundary = buffer.indexOf('\n\n');
+          }
+        }
+
+        if (!request.signal?.aborted && buffer.trim()) {
+          processFrame(buffer);
+        }
+
+        if (!request.signal?.aborted && !completed) {
+          throw Object.assign(new Error('Stream ended before completion.'), {
+            status: 502,
+            code: 'incomplete_stream',
+            category: 'INCOMPLETE_STREAM',
+            retryable: !emittedFirstToken,
+          });
+        }
+
+        const finalUsage = usage as AIUsageMetrics | null;
+        const durationMs = Date.now() - startedAt;
+        this.credentialManager.recordSuccess(cred.id, rateLimit);
+        this.healthManager.recordSuccess(this.name, {
+          latencyMs: durationMs,
+          inputTokens: finalUsage?.inputTokens,
+          outputTokens: finalUsage?.outputTokens,
+          costUsd: finalUsage?.estimatedCostUsd,
+        });
+        this.usageTracker.record({
+          requestId,
+          idempotencyKey: request.idempotencyKey,
+          studentId: request.studentId,
+          workspaceId: request.workspaceId,
+          provider: this.name,
+          model,
+          credentialId: cred.id,
+          endpointTag: request.endpointTag,
+          inputTokens: finalUsage?.inputTokens ?? 0,
+          outputTokens: finalUsage?.outputTokens ?? 0,
+          totalTokens: finalUsage?.totalTokens ?? 0,
+          durationMs,
+          status: request.signal?.aborted ? 'aborted' : 'completed',
+          retryCount,
+        });
+
+        return {
+          fullText,
+          usage: finalUsage,
+          completed: !request.signal?.aborted && completed,
+          provider: this.name,
+          model,
+          credentialId: cred.id,
+          retryCount,
+        };
+      } catch (err) {
+        const normalized = this.handleProviderError(err);
+        const durationMs = Date.now() - startedAt;
+
+        this.credentialManager.recordFailure(cred.id, {
+          category: normalized.category,
+          code: normalized.code,
+        });
+        this.healthManager.recordFailure(this.name, {
+          category: normalized.category,
+          latencyMs: durationMs,
+        });
+
+        // CRITICAL STREAMING CONTINUITY RULE:
+        // Never silently retry/restart after emitting the first token to avoid duplicating text!
+        if (emittedFirstToken || normalized.category === 'ABORTED') {
+          const partialUsage = usage as AIUsageMetrics | null;
+          this.usageTracker.record({
+            requestId,
+            idempotencyKey: request.idempotencyKey,
+            studentId: request.studentId,
+            workspaceId: request.workspaceId,
+            provider: this.name,
+            model,
+            credentialId: cred.id,
+            endpointTag: request.endpointTag,
+            inputTokens: partialUsage?.inputTokens ?? 0,
+            outputTokens: partialUsage?.outputTokens ?? 0,
+            totalTokens: partialUsage?.totalTokens ?? 0,
+            durationMs,
+            status: normalized.category === 'ABORTED' ? 'aborted' : 'partial',
+            retryCount,
+            errorCode: normalized.code,
+          });
+          throw Object.assign(new Error(normalized.message), normalized, {
+            afterFirstToken: emittedFirstToken,
+            partialText: fullText,
+          });
+        }
+
+        lastError = normalized;
+        if (!normalized.retryable || attempt === maxAttempts - 1) {
+          break;
+        }
+        retryCount += 1;
+        await sleep(computeJitterBackoffMs(attempt), request.signal);
+      }
+    }
+
+    const finalErr =
+      lastError ||
+      this.handleProviderError({ status: 500, code: 'provider_error', message: 'Groq streaming failed.' });
+
+    this.usageTracker.record({
+      requestId,
+      idempotencyKey: request.idempotencyKey,
+      studentId: request.studentId,
+      workspaceId: request.workspaceId,
+      provider: this.name,
+      model,
+      credentialId: Array.from(triedCredentialIds).pop() || 'none',
+      endpointTag: request.endpointTag,
+      inputTokens: 0,
+      outputTokens: 0,
+      totalTokens: 0,
+      durationMs: 0,
+      status: finalErr.category === 'ABORTED' ? 'aborted' : 'failed',
+      retryCount,
+      errorCode: finalErr.code,
+    });
+
+    throw Object.assign(new Error(finalErr.message), finalErr, { afterFirstToken: false });
+  }
+}

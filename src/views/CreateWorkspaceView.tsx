@@ -295,6 +295,15 @@ export function CreateWorkspaceView({ ownerId, onCancel, onCreated }: CreateWork
       outlineOrigin,
       currentTopicIndex: 0,
       pendingCheckQuestions: [],
+      learningState: {
+        conceptsTaught: [],
+        demonstratedUnderstanding: [],
+        misconceptions: [],
+        conceptsRequiringRevision: [],
+        lastActiveTopicId: firstTopic.id,
+        sessionCount: 1,
+        lastUpdatedAt: new Date().toISOString(),
+      },
       materials,
       topics: topics.map((t, i) => ({ ...t, order: i + 1 })),
       messages: [
@@ -306,8 +315,8 @@ export function CreateWorkspaceView({ ownerId, onCancel, onCreated }: CreateWork
           topicId: firstTopic.id,
           text:
             usableCount > 0
-              ? "I've reviewed your uploaded materials and organized your confirmed outline. Here is how we'll work through the course together:"
-              : "Your workspace outline is confirmed. Here is how we'll work through the course together:",
+              ? `Welcome in! I've pulled together your ${courseCode.trim() || workspaceName.trim()} materials and mapped out a topic sequence below. We'll take things one concept at a time—feel free to jump in with questions anytime, or start Topic 1 whenever you're ready.`
+              : `Welcome in! I've mapped out a starting sequence for ${courseCode.trim() || workspaceName.trim()} below. We'll work through it step by step—you can ask questions anytime, or start Topic 1 whenever you're ready.`,
         },
       ],
       examAttempts: [],
