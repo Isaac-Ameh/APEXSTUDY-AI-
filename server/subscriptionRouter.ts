@@ -4,6 +4,7 @@ import {
   isClerkBackendEnabled,
   isMissingTableError,
   lookupSupabaseProfileId,
+  resolveVerifiedClerkEmail,
   resolveVerifiedClerkUserId,
 } from './clerkAuth';
 import {
@@ -265,14 +266,18 @@ export async function handleAuthSync(req: Request, res: Response) {
     }
 
     const effectiveClerkUserId = verifiedClerkUserId || clerkUserId;
+    const verifiedClerkEmail = verifiedClerkUserId
+      ? await resolveVerifiedClerkEmail(verifiedClerkUserId)
+      : null;
+    const normalizedEmail = (verifiedClerkEmail || email || '').trim().toLowerCase();
 
-    if (!effectiveClerkUserId || !email) {
+    if (!effectiveClerkUserId || !normalizedEmail) {
       return res.status(400).json({ error: 'clerkUserId and email are required for sync.' });
     }
 
     let userId = effectiveClerkUserId;
     let savedProfile = {
-      email,
+      email: normalizedEmail,
       fullName: fullName || 'Student',
       institution: institution || 'University',
       studyLevel: studyLevel || 'Undergraduate',
@@ -282,7 +287,7 @@ export async function handleAuthSync(req: Request, res: Response) {
     let schemaMissing = false;
 
     if (isSupabaseConfigured()) {
-      const { data: existingProfile, error: lookupError } = await supabaseAdmin
+      let { data: existingProfile, error: lookupError } = await supabaseAdmin
         .from('user_profiles')
         .select('id, email, full_name, institution, study_level, initials')
         .eq('clerk_user_id', effectiveClerkUserId)
@@ -298,28 +303,87 @@ export async function handleAuthSync(req: Request, res: Response) {
         }
       }
 
+      // If no row matches this Clerk ID, securely check if an existing profile already belongs
+      // to this Clerk-verified email (e.g. recreated Clerk account or test -> live migration)
+      let relinkedExistingId: string | null = null;
+      if (!schemaMissing && !existingProfile && verifiedClerkEmail) {
+        const { data: emailMatch, error: emailLookupErr } = await supabaseAdmin
+          .from('user_profiles')
+          .select('id, email, full_name, institution, study_level, initials')
+          .ilike('email', verifiedClerkEmail)
+          .order('updated_at', { ascending: false })
+          .limit(1)
+          .maybeSingle();
+
+        if (!emailLookupErr && emailMatch) {
+          existingProfile = emailMatch;
+          relinkedExistingId = emailMatch.id;
+        }
+      }
+
       if (!schemaMissing) {
         const resolvedInstitution = existingProfile?.institution || institution || 'University';
         const resolvedStudyLevel = existingProfile?.study_level || studyLevel || 'Undergraduate';
         const resolvedFullName = fullName || existingProfile?.full_name || 'Student';
         const resolvedInitials = initials || existingProfile?.initials || 'AS';
 
-        const { data: upsertedProfile, error: upsertError } = await supabaseAdmin
-          .from('user_profiles')
-          .upsert(
-            {
+        let upsertedProfile:
+          | {
+              id: string;
+              email: string;
+              full_name: string;
+              institution: string | null;
+              study_level: string | null;
+              initials: string | null;
+            }
+          | null = null;
+        let upsertError: { code?: string; message?: string } | null = null;
+
+        if (relinkedExistingId) {
+          const updateRes = await supabaseAdmin
+            .from('user_profiles')
+            .update({
               clerk_user_id: effectiveClerkUserId,
-              email,
+              email: normalizedEmail,
               full_name: resolvedFullName,
               institution: resolvedInstitution,
               study_level: resolvedStudyLevel,
               initials: resolvedInitials,
               updated_at: new Date().toISOString(),
-            },
-            { onConflict: 'clerk_user_id' }
-          )
-          .select('id, email, full_name, institution, study_level, initials')
-          .single();
+            })
+            .eq('id', relinkedExistingId)
+            .select('id, email, full_name, institution, study_level, initials')
+            .single();
+          upsertedProfile = updateRes.data;
+          upsertError = updateRes.error;
+
+          if (!upsertError && upsertedProfile) {
+            // Keep existing workspaces linked to the new Clerk user ID
+            await supabaseAdmin
+              .from('user_workspaces')
+              .update({ clerk_user_id: effectiveClerkUserId })
+              .eq('user_id', upsertedProfile.id);
+          }
+        } else {
+          const upsertRes = await supabaseAdmin
+            .from('user_profiles')
+            .upsert(
+              {
+                clerk_user_id: effectiveClerkUserId,
+                email: normalizedEmail,
+                full_name: resolvedFullName,
+                institution: resolvedInstitution,
+                study_level: resolvedStudyLevel,
+                initials: resolvedInitials,
+                updated_at: new Date().toISOString(),
+              },
+              { onConflict: 'clerk_user_id' }
+            )
+            .select('id, email, full_name, institution, study_level, initials')
+            .single();
+          upsertedProfile = upsertRes.data;
+          upsertError = upsertRes.error;
+        }
 
         if (upsertError || !upsertedProfile) {
           if (isMissingTableError(upsertError)) {

@@ -1,9 +1,28 @@
 import { Request } from 'express';
-import { getAuth, verifyToken } from '@clerk/express';
+import { clerkClient, getAuth, verifyToken } from '@clerk/express';
 import { supabaseAdmin, isSupabaseConfigured } from './supabaseClient';
 
 export function isClerkBackendEnabled(): boolean {
   return Boolean(process.env.CLERK_PUBLISHABLE_KEY && process.env.CLERK_SECRET_KEY);
+}
+
+export async function resolveVerifiedClerkEmail(clerkUserId: string): Promise<string | null> {
+  if (!isClerkBackendEnabled() || !clerkUserId) return null;
+  try {
+    const user = await clerkClient.users.getUser(clerkUserId);
+    const primary = user.emailAddresses.find((e) => e.id === user.primaryEmailAddressId);
+    if (primary?.verification?.status === 'verified' && primary.emailAddress) {
+      return primary.emailAddress.trim().toLowerCase();
+    }
+    const anyVerified = user.emailAddresses.find(
+      (e) => e.verification?.status === 'verified' && Boolean(e.emailAddress)
+    );
+    return anyVerified?.emailAddress ? anyVerified.emailAddress.trim().toLowerCase() : null;
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    console.warn('[Clerk] Unable to fetch verified user email:', msg);
+    return null;
+  }
 }
 
 export function extractBearerToken(req: Request): string | null {
