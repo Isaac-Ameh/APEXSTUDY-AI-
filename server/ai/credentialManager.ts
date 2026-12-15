@@ -121,6 +121,8 @@ export class CredentialManager {
     // Determine exact reason all credentials are currently ineligible
     const activeCooldowns: number[] = [];
     let allAuthOrDisabled = true;
+    let allRateOrQuotaLimited = true;
+    let anyQuotaExhausted = false;
     let anyOrgExhausted = false;
 
     for (const c of this.credentials) {
@@ -132,6 +134,12 @@ export class CredentialManager {
       if (c.health !== 'DISABLED' && c.lastErrorCode !== 'invalid_api_key' && c.lastErrorCode !== 'permission_denied') {
         allAuthOrDisabled = false;
       }
+      if (c.health !== 'RATE_LIMITED') {
+        allRateOrQuotaLimited = false;
+      }
+      if (c.lastErrorCode === 'quota_exhausted') {
+        anyQuotaExhausted = true;
+      }
       if (c.cooldownUntil && c.cooldownUntil > now) {
         activeCooldowns.push(c.cooldownUntil);
       }
@@ -139,11 +147,13 @@ export class CredentialManager {
 
     const earliest = activeCooldowns.length > 0 ? Math.min(...activeCooldowns) : null;
 
-    if (anyOrgExhausted) {
+    if (anyOrgExhausted || allRateOrQuotaLimited) {
       return {
         credential: null,
-        reasonIfUnavailable: 'Shared Groq organization rate limit or quota is temporarily exhausted.',
-        unavailableCategory: 'RATE_LIMIT',
+        reasonIfUnavailable: anyQuotaExhausted
+          ? 'Groq account quota is temporarily exhausted.'
+          : 'Shared Groq organization rate limit is temporarily exhausted.',
+        unavailableCategory: anyQuotaExhausted ? 'QUOTA_EXHAUSTED' : 'RATE_LIMIT',
         earliestCooldownUntil: earliest,
       };
     }

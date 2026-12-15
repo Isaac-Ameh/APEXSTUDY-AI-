@@ -65,13 +65,107 @@ function normalizeStreamingMarkdown(raw: string, isStreaming?: boolean): string 
   return cleaned;
 }
 
-function safeParseJsonBlock<T>(codeText: string): T | null {
+const LATEX_COMMAND_UNICODE: Array<[RegExp, string]> = [
+  [/\\cup\b/g, '∪'],
+  [/\\cap\b/g, '∩'],
+  [/\\setminus\b/g, '∖'],
+  [/\\subseteq\b/g, '⊆'],
+  [/\\subset\b/g, '⊂'],
+  [/\\supseteq\b/g, '⊇'],
+  [/\\notin\b/g, '∉'],
+  [/\\in\b/g, '∈'],
+  [/\\emptyset\b/g, '∅'],
+  [/\\empty\b/g, '∅'],
+  [/\\times\b/g, '×'],
+  [/\\cdot\b/g, '·'],
+  [/\\div\b/g, '÷'],
+  [/\\leq\b/g, '≤'],
+  [/\\le\b/g, '≤'],
+  [/\\geq\b/g, '≥'],
+  [/\\ge\b/g, '≥'],
+  [/\\neq\b/g, '≠'],
+  [/\\ne\b/g, '≠'],
+  [/\\approx\b/g, '≈'],
+  [/\\equiv\b/g, '≡'],
+  [/\\triangle\b/g, '△'],
+  [/\\prime\b/g, '′'],
+  [/\\land\b/g, '∧'],
+  [/\\lor\b/g, '∨'],
+  [/\\neg\b/g, '¬'],
+  [/\\forall\b/g, '∀'],
+  [/\\exists\b/g, '∃'],
+  [/\\implies\b/g, '⇒'],
+  [/\\iff\b/g, '⇔'],
+  [/\\rightarrow\b/g, '→'],
+  [/\\leftarrow\b/g, '←'],
+  [/\\to\b/g, '→'],
+  [/\\alpha\b/g, 'α'],
+  [/\\beta\b/g, 'β'],
+  [/\\gamma\b/g, 'γ'],
+  [/\\delta\b/g, 'δ'],
+  [/\\Delta\b/g, 'Δ'],
+  [/\\theta\b/g, 'θ'],
+  [/\\lambda\b/g, 'λ'],
+  [/\\mu\b/g, 'μ'],
+  [/\\pi\b/g, 'π'],
+  [/\\sigma\b/g, 'σ'],
+  [/\\omega\b/g, 'ω'],
+  [/\\Omega\b/g, 'Ω'],
+  [/\\Sigma\b/g, 'Σ'],
+  [/\\infty\b/g, '∞'],
+  [/\\pm\b/g, '±'],
+  [/\\sqrt\b/g, '√'],
+];
+
+function repairAndParseJson<T>(raw: string): T | null {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
   try {
-    return JSON.parse(codeText.trim()) as T;
+    return JSON.parse(trimmed) as T;
   } catch {
-    return null;
+    // Repair common single-backslash LaTeX sequences inside AI-emitted JSON strings (e.g. "$A\cup B$", "$A\cap B$")
+    let repaired = trimmed;
+    for (const [pattern, unicode] of LATEX_COMMAND_UNICODE) {
+      repaired = repaired.replace(pattern, unicode);
+    }
+    // Strip stray single-$ math wrappers when they sit around inline formulas inside JSON strings
+    repaired = repaired.replace(/\$([^$"\n]{1,60})\$/g, '$1');
+    // Double-escape any remaining invalid backslash escapes so JSON.parse does not throw
+    repaired = repaired.replace(/\\(?!["\\/bfnrt]|u[0-9a-fA-F]{4})/g, '\\\\');
+    try {
+      return JSON.parse(repaired) as T;
+    } catch {
+      return null;
+    }
   }
 }
+
+function safeParseJsonBlock<T>(codeText: string): T | null {
+  return repairAndParseJson<T>(codeText);
+}
+
+const KNOWN_VISUAL_KINDS = new Set([
+  'flowchart',
+  'cs_structure',
+  'math_plot',
+  'venn_diagram',
+  'physics_circuit',
+  'physics_diagram',
+  'biology_diagram',
+  'chemistry_reaction',
+  'annotated_figure',
+]);
+
+const KNOWN_3D_PRESETS = new Set([
+  'atom_bohr',
+  'molecule',
+  'crystal_lattice',
+  'vector_3d',
+  'geometry_solid',
+  'cell_3d',
+  'solar_orbit',
+  'custom',
+]);
 
 function ExpandableMathContainer({ children }: { children: ReactNode }) {
   const [expanded, setExpanded] = useState(false);
@@ -147,6 +241,28 @@ function CodeBlock({
   if (language === 'apex-3d') {
     const parsed = safeParseJsonBlock<Model3DPayload>(codeText);
     if (parsed) return <Model3DCard key={`${parsed.preset}:${parsed.title}`} payload={parsed} />;
+  }
+
+  // Fallback auto-detection: if the model emitted ```json or an untagged code block containing an apex visual/3D payload, render it visually instead of showing raw JSON code
+  if (!language || language === 'json' || language === 'jsonc') {
+    const trimmed = codeText.trim();
+    if (trimmed.startsWith('{') && trimmed.endsWith('}')) {
+      const parsed = safeParseJsonBlock<Record<string, unknown>>(trimmed);
+      if (parsed && typeof parsed === 'object') {
+        if (typeof parsed.kind === 'string' && KNOWN_VISUAL_KINDS.has(parsed.kind) && typeof parsed.title === 'string') {
+          const vp = parsed as unknown as VisualPayload;
+          return <InteractiveVisualCard key={`${vp.kind}:${vp.title}`} payload={vp} />;
+        }
+        if (typeof parsed.preset === 'string' && KNOWN_3D_PRESETS.has(parsed.preset) && typeof parsed.title === 'string') {
+          const mp = parsed as unknown as Model3DPayload;
+          return <Model3DCard key={`${mp.preset}:${mp.title}`} payload={mp} />;
+        }
+        if (Array.isArray(parsed.topBlocks) && Array.isArray(parsed.nodes) && typeof parsed.title === 'string') {
+          const dp = parsed as unknown as DiagramPayload;
+          return <DiagramCard key={dp.title} diagram={dp} />;
+        }
+      }
+    }
   }
 
   return <SyntaxCodeBlock language={language} codeText={codeText} />;

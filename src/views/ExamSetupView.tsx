@@ -122,6 +122,45 @@ export function ExamSetupView({
     [workspace.topics, selectedTopicIds]
   );
 
+  const preparedCourse = useMemo(
+    () => PREPARED_COURSES.find((c) => c.id === workspace.preparedCourseId),
+    [workspace.preparedCourseId]
+  );
+
+  const topicCoverage = useMemo(() => {
+    const pastText = workspace.materials
+      .filter((m) => m.status === 'extracted' && m.extractedText && m.role === 'past_questions')
+      .map((m) => m.extractedText || '')
+      .join(' ')
+      .toLowerCase();
+
+    const covered: string[] = [];
+    const sparse: string[] = [];
+
+    for (const t of selectedTopics) {
+      const hasVerifiedObj = (preparedCourse?.verifiedObjectiveBank || []).some(
+        (q) => q.topicId === t.id || q.topicTitle === t.title
+      );
+      const hasVerifiedTheory = (preparedCourse?.verifiedTheoryBank || []).some(
+        (q) => q.topicId === t.id || q.topicTitle === t.title
+      );
+      const topicKeywords = t.title
+        .toLowerCase()
+        .replace(/[^a-z0-9\s]/g, ' ')
+        .split(/\s+/)
+        .filter((w) => w.length >= 4);
+      const matchedPastMat =
+        pastText.length > 0 && topicKeywords.some((kw) => pastText.includes(kw));
+
+      if (hasVerifiedObj || hasVerifiedTheory || matchedPastMat) {
+        covered.push(t.title);
+      } else {
+        sparse.push(t.title);
+      }
+    }
+    return { covered, sparse };
+  }, [selectedTopics, preparedCourse, workspace.materials]);
+
   const summaryQuestionsLabel = useMemo(() => {
     if (format === 'objective') {
       return `${activeObjCount} MCQs (${activeObjCount * 2} marks)`;
@@ -232,18 +271,40 @@ export function ExamSetupView({
           objectiveCount: remainingObj,
           theoryCount: remainingTheory,
           topics: selectedTopics.map((t) => t.title),
+          coveredTopics: topicCoverage.covered,
+          sparseTopics: topicCoverage.sparse,
           groundingContext,
           pastQuestionsContext,
         });
 
-        const styleLabel = pastQuestionsContext.trim()
-          ? 'Past-question style (AI)'
-          : 'AI-generated practice';
+        const resolveProvenance = (
+          sourceBasis: 'past_paper_style' | 'course_note_practice' | undefined,
+          topicTitle: string
+        ) => {
+          const isSparse = topicCoverage.sparse.includes(topicTitle);
+          if (sourceBasis === 'past_paper_style' || (!sourceBasis && !isSparse && pastQuestionsContext.trim())) {
+            return {
+              provenance: 'past_paper_style' as const,
+              provenanceNote: 'Past-paper style (AI)',
+            };
+          }
+          if (sourceBasis === 'course_note_practice' || isSparse || notesMaterials.trim()) {
+            return {
+              provenance: 'course_note_practice' as const,
+              provenanceNote: 'Course-note practice (AI)',
+            };
+          }
+          return {
+            provenance: 'generated_practice' as const,
+            provenanceNote: 'AI-generated practice',
+          };
+        };
 
         generatedObj = (generated.objectiveQuestions || []).slice(0, remainingObj).map((q, idx) => {
           const matchedTopic =
             selectedTopics.find((t) => t.title.toLowerCase() === q.topicTitle?.toLowerCase()) ||
             selectedTopics[idx % selectedTopics.length];
+          const prov = resolveProvenance(q.sourceBasis, matchedTopic.title);
           return {
             id: `q-gen-obj-${Date.now()}-${idx}`,
             kind: 'objective',
@@ -257,8 +318,8 @@ export function ExamSetupView({
                 : ['Option A', 'Option B', 'Option C', 'Option D'],
             correctIndex: typeof q.correctIndex === 'number' ? q.correctIndex : 0,
             explanation: q.explanation || 'Review the topic formula and derivation.',
-            provenance: 'generated_practice',
-            provenanceNote: styleLabel,
+            provenance: prov.provenance,
+            provenanceNote: prov.provenanceNote,
           };
         });
 
@@ -276,6 +337,7 @@ export function ExamSetupView({
                     { label: '(b)', prompt: q.partBPrompt, marks: q.partBMarks || 6 },
                   ];
             const totalMarks = cleanSubs.reduce((sum, sp) => sum + (sp.marks || 0), 0) || 10;
+            const prov = resolveProvenance(q.sourceBasis, matchedTopic.title);
             return {
               id: `q-gen-th-${Date.now()}-${idx}`,
               kind: 'theory',
@@ -288,8 +350,8 @@ export function ExamSetupView({
               partBMarks: q.partBMarks || cleanSubs[1]?.marks || 6,
               subParts: cleanSubs,
               markingGuide: q.markingGuide,
-              provenance: 'generated_practice',
-              provenanceNote: styleLabel,
+              provenance: prov.provenance,
+              provenanceNote: prov.provenanceNote,
             };
           });
       }
@@ -630,6 +692,21 @@ export function ExamSetupView({
                 );
               })}
             </div>
+            {topicCoverage.sparse.length > 0 && (
+              <div className="rounded-DEFAULT bg-light-surface-container-low dark:bg-dark-surface-container border border-light-outline-variant/60 dark:border-dark-outline-variant/60 px-3.5 py-2.5 flex items-start gap-2.5">
+                <span
+                  className="material-symbols-outlined text-[18px] text-light-primary dark:text-dark-primary shrink-0 mt-0.5"
+                  aria-hidden="true"
+                >
+                  info
+                </span>
+                <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant text-pretty">
+                  {topicCoverage.covered.length > 0
+                    ? `${topicCoverage.sparse.length} selected topic${topicCoverage.sparse.length === 1 ? ' lacks' : 's lack'} past-question coverage (${topicCoverage.sparse.slice(0, 2).join(', ')}${topicCoverage.sparse.length > 2 ? '…' : ''}). ApexStudy will mirror past-question style where available and generate note-grounded practice using your course notation where needed.`
+                    : `No uploaded past questions match your selected topics yet. ApexStudy will generate exam-style practice directly from your course notes and outline, tagged honestly as course-note practice.`}
+                </p>
+              </div>
+            )}
           </section>
 
           {/* 3. Question Counts & Timer */}

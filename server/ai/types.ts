@@ -224,8 +224,14 @@ export interface AIProvider {
     mimeType: string;
     base64Data: string;
     prompt: string;
-    jsonSchema: AIJsonSchemaFormat;
+    jsonSchema?: AIJsonSchemaFormat;
   }): Promise<AIProviderGenerateResponse>;
+  transcribeAudio?(params: {
+    audioBase64: string;
+    mimeType: string;
+    filename?: string;
+    language?: string;
+  }): Promise<{ text: string; provider: string; model: string; credentialId: string }>;
   countUsage(rawUsage: unknown, model?: string, credentialId?: string): AIUsageMetrics | null;
   handleProviderError(err: unknown): NormalizedProviderError;
 }

@@ -9,6 +9,8 @@ import {
   Workspace,
 } from '../types';
 import { extractMaterialApi, generateOutlineApi, StreamTutorRequest, streamTutorApi } from '../lib/api';
+import { prepareImageUpload } from '../lib/imageUtils';
+import { useVoiceDictation } from '../lib/useVoiceDictation';
 import { DiagramCard } from '../components/DiagramCard';
 import { MarkdownRenderer } from '../components/MarkdownRenderer';
 
@@ -1045,8 +1047,19 @@ export function LearningWorkspaceView({
     base64: string;
     mimeType: string;
     previewUrl: string;
+    sizeLabel?: string;
   } | null>(null);
-  const [isListening, setIsListening] = useState(false);
+
+  const voice = useVoiceDictation({
+    studentId,
+    workspaceId: workspace.id,
+    onTranscript: (transcript) => {
+      setComposerText((prev) => (prev ? `${prev} ${transcript}` : transcript));
+    },
+    onError: (message) => {
+      setAiError(message);
+    },
+  });
 
   const bottomRef = useRef<HTMLDivElement | null>(null);
   const imageInputRef = useRef<HTMLInputElement | null>(null);
@@ -1895,16 +1908,21 @@ export function LearningWorkspaceView({
 
   const handleImagePick = async (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (!file) return;
-    const base64 = await readFileAsBase64(file);
-    const previewUrl = URL.createObjectURL(file);
-    setAttachedImage({
-      name: file.name,
-      base64,
-      mimeType: file.type || 'image/jpeg',
-      previewUrl,
-    });
     e.target.value = '';
+    if (!file) return;
+    setAiError('');
+    try {
+      const prepared = await prepareImageUpload(file);
+      setAttachedImage({
+        name: prepared.name,
+        base64: prepared.base64,
+        mimeType: prepared.mimeType,
+        previewUrl: prepared.dataUrl,
+        sizeLabel: prepared.sizeLabel,
+      });
+    } catch (err) {
+      setAiError(err instanceof Error ? err.message : 'Could not prepare this image. Try PNG or JPG.');
+    }
   };
 
   const handleMaterialUploadInDrawer = async (e: ChangeEvent<HTMLInputElement>) => {
@@ -1927,11 +1945,27 @@ export function LearningWorkspaceView({
     try {
       const lower = file.name.toLowerCase();
       const isText = file.type.startsWith('text/') || lower.endsWith('.txt') || lower.endsWith('.md');
+      const isImage =
+        file.type.startsWith('image/') || /\.(png|jpe?g|webp|gif|bmp|avif)$/.test(lower);
+
+      let mimeType = file.type || 'application/pdf';
+      let textContent: string | undefined;
+      let base64Data: string | undefined;
+      if (isText) {
+        textContent = await file.text();
+      } else if (isImage) {
+        const prepared = await prepareImageUpload(file);
+        mimeType = prepared.mimeType;
+        base64Data = prepared.base64;
+      } else {
+        base64Data = await readFileAsBase64(file);
+      }
+
       const res = await extractMaterialApi({
         filename: file.name,
-        mimeType: file.type || 'application/pdf',
-        textContent: isText ? await file.text() : undefined,
-        base64Data: !isText ? await readFileAsBase64(file) : undefined,
+        mimeType,
+        textContent,
+        base64Data,
         fileRole: 'notes',
       });
       applyWorkspaceUpdate((latest) => ({
@@ -1953,56 +1987,6 @@ export function LearningWorkspaceView({
       }));
     }
     e.target.value = '';
-  };
-
-  const toggleVoiceDictation = () => {
-    const SpeechRec =
-      (window as unknown as { SpeechRecognition?: new () => unknown; webkitSpeechRecognition?: new () => unknown })
-        .SpeechRecognition ||
-      (window as unknown as { webkitSpeechRecognition?: new () => unknown }).webkitSpeechRecognition;
-
-    if (!SpeechRec) {
-      setAiError('Voice dictation requires Google Chrome, Microsoft Edge, or Safari with microphone access. (Firefox does not support Web Speech API natively — please type or upload handwritten work.)');
-      return;
-    }
-
-    if (isListening) {
-      setIsListening(false);
-      return;
-    }
-
-    try {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const recognition = new (SpeechRec as any)();
-      recognition.lang = 'en-US';
-      recognition.interimResults = false;
-      recognition.onresult = (event: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => {
-        const transcript = event.results[0]?.[0]?.transcript || '';
-        if (transcript) {
-          setComposerText((prev) => (prev ? `${prev} ${transcript}` : transcript));
-        }
-        setIsListening(false);
-      };
-      recognition.onerror = (event: { error?: string }) => {
-        setIsListening(false);
-        const errType = event?.error || 'unknown';
-        if (errType === 'not-allowed' || errType === 'security') {
-          setAiError('Microphone permission was denied or blocked. Please allow microphone access in your browser site settings.');
-        } else {
-          setAiError(`Voice dictation error (${errType}). Please check your microphone connection and permissions.`);
-        }
-      };
-      recognition.onend = () => setIsListening(false);
-      setIsListening(true);
-      recognition.start();
-    } catch (err) {
-      setIsListening(false);
-      setAiError(
-        err instanceof Error
-          ? `Could not start microphone: ${err.message}`
-          : 'Could not start microphone. Ensure microphone permissions are allowed in your browser address bar.'
-      );
-    }
   };
 
   const latestTutorMsgId = useMemo(() => {
@@ -2766,17 +2750,28 @@ export function LearningWorkspaceView({
             className="rounded-xl bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant shadow-lg px-3.5 py-2.5 md:px-4 md:py-3 flex flex-col gap-2"
           >
             {attachedImage && (
-              <div className="flex items-center justify-between gap-2 rounded-DEFAULT bg-light-surface-container-low px-3 py-1.5">
-                <div className="flex items-center gap-2 min-w-0">
-                  <span className="material-symbols-outlined text-[16px] text-light-primary" aria-hidden="true">
-                    image
-                  </span>
-                  <span className="font-label text-label-md text-light-on-surface truncate">{attachedImage.name}</span>
+              <div className="flex items-center justify-between gap-2 rounded-DEFAULT bg-light-surface-container-low dark:bg-dark-surface-container px-3 py-1.5">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <img
+                    src={attachedImage.previewUrl}
+                    alt={attachedImage.name}
+                    className="w-9 h-9 rounded-sm object-cover border border-light-outline-variant dark:border-dark-outline-variant shrink-0 bg-white"
+                  />
+                  <div className="flex flex-col min-w-0">
+                    <span className="font-label text-label-md text-light-on-surface dark:text-dark-on-surface truncate">
+                      {attachedImage.name}
+                    </span>
+                    {attachedImage.sizeLabel && (
+                      <span className="font-body text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                        {attachedImage.sizeLabel} · Ready for review
+                      </span>
+                    )}
+                  </div>
                 </div>
                 <button
                   type="button"
                   onClick={() => setAttachedImage(null)}
-                  className="text-light-on-surface-variant hover:text-light-on-surface text-xs"
+                  className="text-light-on-surface-variant hover:text-light-on-surface text-xs shrink-0"
                 >
                   Remove
                 </button>
@@ -2836,15 +2831,32 @@ export function LearningWorkspaceView({
                 {userSettings.voiceDictation && (
                   <button
                     type="button"
-                    onClick={toggleVoiceDictation}
-                    aria-label="Dictate answer"
-                    className={`inline-flex items-center justify-center w-9 h-9 rounded-full transition-colors duration-state-change ease-state-change hover:bg-light-surface-container ${
-                      isListening ? 'bg-light-secondary-container text-light-secondary' : 'text-light-on-surface-variant'
+                    disabled={voice.isTranscribing}
+                    onClick={() => void voice.toggleDictation()}
+                    aria-label={voice.isRecording ? 'Stop recording' : 'Dictate message'}
+                    className={`inline-flex items-center justify-center gap-1.5 h-9 rounded-full transition-colors duration-state-change ease-state-change hover:bg-light-surface-container ${
+                      voice.isRecording
+                        ? 'px-3 bg-light-error-container text-light-error'
+                        : voice.isTranscribing
+                          ? 'px-3 bg-light-surface-container text-light-primary'
+                          : 'w-9 text-light-on-surface-variant'
                     }`}
                   >
                     <span className="material-symbols-outlined text-[20px]" aria-hidden="true">
-                      mic
+                      {voice.isRecording
+                        ? 'stop_circle'
+                        : voice.isTranscribing
+                          ? 'progress_activity'
+                          : 'mic'}
                     </span>
+                    {voice.isRecording && (
+                      <span className="font-label text-label-sm tabular-nums">
+                        {Math.floor(voice.recordingSeconds / 60)}:{String(voice.recordingSeconds % 60).padStart(2, '0')}
+                      </span>
+                    )}
+                    {voice.isTranscribing && (
+                      <span className="font-label text-label-sm">Transcribing...</span>
+                    )}
                   </button>
                 )}
               </div>

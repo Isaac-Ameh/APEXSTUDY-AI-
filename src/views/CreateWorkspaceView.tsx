@@ -1,6 +1,7 @@
 import { ChangeEvent, useRef, useState } from 'react';
 import { AssessmentPreference, OutlineTopic, UploadedMaterial, Workspace } from '../types';
 import { extractMaterialApi, generateOutlineApi } from '../lib/api';
+import { prepareImageUpload } from '../lib/imageUtils';
 
 interface CreateWorkspaceViewProps {
   ownerId: string;
@@ -209,12 +210,30 @@ export function CreateWorkspaceView({ ownerId, onCancel, onCreated }: CreateWork
           lower.endsWith('.txt') ||
           lower.endsWith('.md') ||
           lower.endsWith('.csv');
+        const isImage =
+          file.type.startsWith('image/') ||
+          /\.(png|jpe?g|webp|gif|bmp|avif)$/.test(lower);
+
+        let mimeType =
+          file.type || (lower.endsWith('.pdf') ? 'application/pdf' : 'application/octet-stream');
+        let textContent: string | undefined;
+        let base64Data: string | undefined;
+
+        if (isText) {
+          textContent = await readFileAsText(file);
+        } else if (isImage) {
+          const prepared = await prepareImageUpload(file);
+          mimeType = prepared.mimeType;
+          base64Data = prepared.base64;
+        } else {
+          base64Data = await readFileAsBase64(file);
+        }
 
         const result = await extractMaterialApi({
           filename: file.name,
-          mimeType: file.type || (lower.endsWith('.pdf') ? 'application/pdf' : 'application/octet-stream'),
-          textContent: isText ? await readFileAsText(file) : undefined,
-          base64Data: !isText ? await readFileAsBase64(file) : undefined,
+          mimeType,
+          textContent,
+          base64Data,
           fileRole: uploadRole,
         });
 

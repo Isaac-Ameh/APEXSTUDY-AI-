@@ -108,14 +108,18 @@ function sleep(ms: number, signal?: AbortSignal): Promise<void> {
 
 function hasImageContent(input: string | AIMessageInput[]): boolean {
   if (typeof input === 'string') return false;
-  return input.some(
-    (m) => Array.isArray(m.content) && m.content.some((p) => p.type === 'input_image' || p.type === 'input_file')
-  );
+  return input.some((m) => Array.isArray(m.content) && m.content.some((p) => p.type === 'input_image'));
+}
+
+function hasFileContent(input: string | AIMessageInput[]): boolean {
+  if (typeof input === 'string') return false;
+  return input.some((m) => Array.isArray(m.content) && m.content.some((p) => p.type === 'input_file'));
 }
 
 function toGroqMessages(
   instructions: string | undefined,
-  input: string | AIMessageInput[]
+  input: string | AIMessageInput[],
+  includeImages = false
 ): Array<Record<string, unknown>> {
   const messages: Array<Record<string, unknown>> = [];
   if (instructions?.trim()) {
@@ -132,6 +136,21 @@ function toGroqMessages(
       messages.push({ role: msg.role, content: msg.content });
       continue;
     }
+
+    const hasImg = msg.content.some((p) => p.type === 'input_image');
+    if (includeImages && hasImg) {
+      const parts: Array<Record<string, unknown>> = [];
+      for (const p of msg.content) {
+        if (p.type === 'input_text') {
+          parts.push({ type: 'text', text: p.text });
+        } else if (p.type === 'input_image' && p.imageUrl) {
+          parts.push({ type: 'image_url', image_url: { url: p.imageUrl } });
+        }
+      }
+      messages.push({ role: msg.role, content: parts });
+      continue;
+    }
+
     const textParts = msg.content
       .filter((p): p is { type: 'input_text'; text: string } => p.type === 'input_text')
       .map((p) => p.text)
@@ -145,12 +164,84 @@ function toGroqMessages(
 export class GroqProvider implements AIProvider {
   readonly name = 'groq';
   readonly defaultModel = GROQ_CONFIG.primaryModel;
+  private modelCatalogCache: { models: Set<string>; fetchedAt: number } | null = null;
 
   constructor(
     private readonly credentialManager: CredentialManager,
     private readonly healthManager: ProviderHealthManager,
     private readonly usageTracker: UsageTracker
   ) {}
+
+  async listAvailableModels(): Promise<Set<string> | null> {
+    if (this.modelCatalogCache && Date.now() - this.modelCatalogCache.fetchedAt < 10 * 60_000) {
+      return this.modelCatalogCache.models;
+    }
+    const sel = this.credentialManager.selectCredential();
+    const secret = sel.credential?.secret;
+    if (!secret) return null;
+
+    try {
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), 5_000);
+      try {
+        const res = await fetch(`${GROQ_CONFIG.baseUrl}/models`, {
+          headers: { Authorization: `Bearer ${secret}` },
+          signal: ctrl.signal,
+        });
+        if (!res.ok) return null;
+        const json = (await res.json()) as { data?: Array<{ id?: string }> };
+        const ids = new Set((json.data || []).map((m) => String(m.id || '').trim()).filter(Boolean));
+        this.modelCatalogCache = { models: ids, fetchedAt: Date.now() };
+        return ids;
+      } finally {
+        clearTimeout(timer);
+      }
+    } catch {
+      return null;
+    }
+  }
+
+  private async resolveModelForInput(
+    request: Pick<AIProviderGenerateRequest, 'endpointTag' | 'model' | 'preferredTier' | 'studentPlan' | 'allowModelDowngrade' | 'input'>
+  ): Promise<{ model: string; hasImage: boolean }> {
+    if (hasFileContent(request.input)) {
+      const err = this.handleProviderError({
+        status: 400,
+        code: 'unsupported_modality',
+        message: 'Raw document uploads require a multimodal fallback provider.',
+      });
+      throw Object.assign(new Error(err.message), err);
+    }
+
+    const hasImage = hasImageContent(request.input);
+    if (hasImage) {
+      const catalog = await this.listAvailableModels();
+      const visionCandidates = [
+        GROQ_CONFIG.visionModel,
+        'meta-llama/llama-4-scout-17b-16e-instruct',
+        'meta-llama/llama-4-maverick-17b-128e-instruct',
+      ];
+      const matched = catalog ? visionCandidates.find((c) => catalog.has(c)) : undefined;
+      if (!matched) {
+        const err = this.handleProviderError({
+          status: 400,
+          code: 'unsupported_modality',
+          message: 'No vision model is enabled on Groq for this organization; routing to multimodal fallback.',
+        });
+        throw Object.assign(new Error(err.message), err);
+      }
+      return { model: matched, hasImage: true };
+    }
+
+    const route = selectGroqModel({
+      endpointTag: request.endpointTag,
+      explicitModel: request.model,
+      preferredTier: request.preferredTier,
+      studentPlan: request.studentPlan,
+      allowModelDowngrade: request.allowModelDowngrade,
+    });
+    return { model: route.model, hasImage: false };
+  }
 
   countUsage(rawUsage: unknown, model = this.defaultModel, credentialId?: string): AIUsageMetrics | null {
     if (!rawUsage || typeof rawUsage !== 'object') return null;
@@ -452,23 +543,7 @@ export class GroqProvider implements AIProvider {
 
   async generateResponse(request: AIProviderGenerateRequest): Promise<AIProviderGenerateResponse> {
     const requestId = request.requestId || `req-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
-    const route = selectGroqModel({
-      endpointTag: request.endpointTag,
-      explicitModel: request.model,
-      preferredTier: request.preferredTier,
-      studentPlan: request.studentPlan,
-      allowModelDowngrade: request.allowModelDowngrade,
-    });
-    const model = route.model;
-
-    if (hasImageContent(request.input)) {
-      const err = this.handleProviderError({
-        status: 400,
-        code: 'unsupported_modality',
-        message: `${model} on Groq is a text/reasoning model and cannot inspect raw image uploads directly without a vision-capable fallback.`,
-      });
-      throw Object.assign(new Error(err.message), err);
-    }
+    const { model, hasImage } = await this.resolveModelForInput(request);
 
     if (this.healthManager.isCircuitOpen(this.name)) {
       const err = this.handleProviderError({
@@ -517,10 +592,12 @@ export class GroqProvider implements AIProvider {
       try {
         const body: Record<string, unknown> = {
           model,
-          messages: toGroqMessages(request.instructions, request.input),
-          reasoning_effort: request.reasoningEffort || 'medium',
-          reasoning_format: 'hidden',
+          messages: toGroqMessages(request.instructions, request.input, hasImage),
         };
+        if (model.includes('gpt-oss')) {
+          body.reasoning_effort = request.reasoningEffort || 'medium';
+          body.reasoning_format = 'hidden';
+        }
         if (request.maxOutputTokens) {
           body.max_completion_tokens = request.maxOutputTokens;
         }
@@ -694,23 +771,7 @@ export class GroqProvider implements AIProvider {
     retryCount: number;
   }> {
     const requestId = request.requestId || `req-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
-    const route = selectGroqModel({
-      endpointTag: request.endpointTag,
-      explicitModel: request.model,
-      preferredTier: request.preferredTier,
-      studentPlan: request.studentPlan,
-      allowModelDowngrade: request.allowModelDowngrade,
-    });
-    const model = route.model;
-
-    if (hasImageContent(request.input)) {
-      const err = this.handleProviderError({
-        status: 400,
-        code: 'unsupported_modality',
-        message: `${model} on Groq is a text/reasoning model and cannot inspect raw image uploads directly without a vision-capable fallback.`,
-      });
-      throw Object.assign(new Error(err.message), err);
-    }
+    const { model, hasImage } = await this.resolveModelForInput(request);
 
     if (this.healthManager.isCircuitOpen(this.name)) {
       const err = this.handleProviderError({
@@ -771,12 +832,14 @@ export class GroqProvider implements AIProvider {
 
         const body: Record<string, unknown> = {
           model,
-          messages: toGroqMessages(request.instructions, request.input),
+          messages: toGroqMessages(request.instructions, request.input, hasImage),
           stream: true,
           stream_options: { include_usage: true },
-          reasoning_effort: request.reasoningEffort || 'medium',
-          reasoning_format: 'hidden',
         };
+        if (model.includes('gpt-oss')) {
+          body.reasoning_effort = request.reasoningEffort || 'medium';
+          body.reasoning_format = 'hidden';
+        }
         if (request.maxOutputTokens) {
           body.max_completion_tokens = request.maxOutputTokens;
         }
@@ -1031,5 +1094,140 @@ export class GroqProvider implements AIProvider {
     });
 
     throw Object.assign(new Error(finalErr.message), finalErr, { afterFirstToken: false });
+  }
+
+  async transcribeAudio(params: {
+    audioBase64: string;
+    mimeType: string;
+    filename?: string;
+    language?: string;
+    requestId?: string;
+    studentId?: string;
+    workspaceId?: string;
+  }): Promise<{ text: string; provider: string; model: string; credentialId: string }> {
+    const requestId = params.requestId || `stt-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    const model = GROQ_CONFIG.whisperModel;
+    const cleanMime = (params.mimeType || 'audio/webm').split(';')[0].trim() || 'audio/webm';
+    const ext =
+      cleanMime.includes('wav')
+        ? 'wav'
+        : cleanMime.includes('mp4') || cleanMime.includes('m4a')
+          ? 'm4a'
+          : cleanMime.includes('ogg')
+            ? 'ogg'
+            : cleanMime.includes('mpeg') || cleanMime.includes('mp3')
+              ? 'mp3'
+              : 'webm';
+    const filename = params.filename || `dictation.${ext}`;
+    const audioBuffer = Buffer.from(params.audioBase64, 'base64');
+
+    if (audioBuffer.byteLength < 64) {
+      throw Object.assign(new Error('Audio recording was empty or too short.'), {
+        status: 400,
+        code: 'empty_audio',
+        category: 'UNKNOWN',
+        retryable: false,
+      });
+    }
+
+    const triedCredentialIds = new Set<string>();
+    const maxAttempts = Math.max(2, this.credentialManager.getCount() + 1);
+    let lastError: NormalizedProviderError | null = null;
+    let retryCount = 0;
+
+    for (let attempt = 0; attempt < maxAttempts; attempt++) {
+      const startedAt = Date.now();
+      const selection = this.credentialManager.selectCredential(triedCredentialIds);
+      if (!selection.credential) {
+        lastError = this.handleProviderError({
+          status: selection.unavailableCategory === 'RATE_LIMIT' ? 429 : 503,
+          code: (selection.unavailableCategory || 'PROVIDER_OUTAGE').toLowerCase(),
+          category: selection.unavailableCategory || 'PROVIDER_OUTAGE',
+          message: selection.reasonIfUnavailable || 'No eligible Groq credential available for transcription.',
+          retryable: false,
+        });
+        break;
+      }
+
+      const cred = selection.credential;
+      triedCredentialIds.add(cred.id);
+
+      try {
+        const form = new FormData();
+        form.append('file', new Blob([audioBuffer], { type: cleanMime }), filename);
+        form.append('model', model);
+        form.append('response_format', 'json');
+        if (params.language) {
+          form.append('language', params.language);
+        }
+
+        const ctrl = new AbortController();
+        const timer = setTimeout(() => ctrl.abort(), 15_000);
+        let res: Response;
+        try {
+          res = await fetch(`${GROQ_CONFIG.baseUrl}/audio/transcriptions`, {
+            method: 'POST',
+            headers: {
+              Authorization: `Bearer ${cred.secret}`,
+            },
+            body: form,
+            signal: ctrl.signal,
+          });
+        } finally {
+          clearTimeout(timer);
+        }
+
+        if (!res.ok) {
+          const parsedErr = await this.parseHttpError(res);
+          this.credentialManager.recordFailure(cred.id, {
+            category: parsedErr.category,
+            code: parsedErr.code,
+            retryAfterMs: parsedErr.retryAfterMs,
+            rateLimit: parsedErr.rateLimit,
+            sharedOrgExhausted: parsedErr.sharedOrgExhausted,
+          });
+          lastError = parsedErr;
+          if (!parsedErr.retryable || attempt === maxAttempts - 1) break;
+          retryCount += 1;
+          continue;
+        }
+
+        const data = (await res.json()) as { text?: string };
+        const durationMs = Date.now() - startedAt;
+        this.credentialManager.recordSuccess(cred.id);
+        this.usageTracker.record({
+          requestId,
+          studentId: params.studentId,
+          workspaceId: params.workspaceId,
+          provider: this.name,
+          model,
+          credentialId: cred.id,
+          endpointTag: 'audio.transcribe',
+          inputTokens: 0,
+          outputTokens: 0,
+          totalTokens: 0,
+          durationMs,
+          status: 'completed',
+          retryCount,
+        });
+
+        return {
+          text: String(data.text || '').trim(),
+          provider: this.name,
+          model,
+          credentialId: cred.id,
+        };
+      } catch (err) {
+        const normalized = this.handleProviderError(err);
+        lastError = normalized;
+        if (!normalized.retryable || attempt === maxAttempts - 1) break;
+        retryCount += 1;
+      }
+    }
+
+    const finalErr =
+      lastError ||
+      this.handleProviderError({ status: 500, code: 'transcribe_failed', message: 'Audio transcription failed.' });
+    throw Object.assign(new Error(finalErr.message), finalErr);
   }
 }

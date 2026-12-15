@@ -286,17 +286,34 @@ export async function generateExamQuestionsApi(payload: {
   objectiveCount?: number;
   theoryCount?: number;
   topics: string[];
+  coveredTopics?: string[];
+  sparseTopics?: string[];
   groundingContext?: string;
   pastQuestionsContext?: string;
 }): Promise<{
   objectiveQuestions: Array<
-    Omit<ExamQuestionObjective, 'id' | 'kind' | 'topicId' | 'marks' | 'provenance' | 'provenanceNote'>
+    Omit<ExamQuestionObjective, 'id' | 'kind' | 'topicId' | 'marks' | 'provenance' | 'provenanceNote'> & {
+      sourceBasis?: 'past_paper_style' | 'course_note_practice';
+    }
   >;
   theoryQuestions: Array<
-    Omit<ExamQuestionTheory, 'id' | 'kind' | 'topicId' | 'marks' | 'provenance' | 'provenanceNote'>
+    Omit<ExamQuestionTheory, 'id' | 'kind' | 'topicId' | 'marks' | 'provenance' | 'provenanceNote'> & {
+      sourceBasis?: 'past_paper_style' | 'course_note_practice';
+    }
   >;
 }> {
   return postJson('/api/exams/generate', payload);
+}
+
+export async function transcribeAudioApi(payload: {
+  audioBase64: string;
+  mimeType: string;
+  filename?: string;
+  language?: string;
+  studentId?: string;
+  workspaceId?: string;
+}): Promise<{ text: string; provider: string; model: string }> {
+  return postJson('/api/audio/transcribe', payload);
 }
 
 export async function gradeTheoryApi(payload: {

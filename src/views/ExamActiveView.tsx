@@ -1,6 +1,8 @@
 import { ChangeEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { ExamAttempt, TopicPerformance, UserSettings, Workspace } from '../types';
 import { gradeTheoryApi } from '../lib/api';
+import { prepareImageUpload } from '../lib/imageUtils';
+import { useVoiceDictation } from '../lib/useVoiceDictation';
 
 interface ExamActiveViewProps {
   workspace: Workspace;
@@ -18,19 +20,6 @@ function formatCountdown(seconds: number): string {
   const mins = Math.floor(clamped / 60);
   const secs = clamped % 60;
   return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
-}
-
-function readFileAsBase64(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => {
-      const result = String(reader.result || '');
-      const idx = result.indexOf(',');
-      resolve(idx >= 0 ? result.slice(idx + 1) : result);
-    };
-    reader.onerror = () => reject(new Error('Failed to read image file.'));
-    reader.readAsDataURL(file);
-  });
 }
 
 export function ExamActiveView({
@@ -52,7 +41,7 @@ export function ExamActiveView({
   const [showSubmitConfirm, setShowSubmitConfirm] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState('');
-  const [isListening, setIsListening] = useState(false);
+  const activeDictationTargetRef = useRef<string | null>(null);
 
   const [elapsedSeconds, setElapsedSeconds] = useState(attempt.timeUsedSeconds || 0);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
@@ -115,11 +104,19 @@ export function ExamActiveView({
 
   const unansweredCount = totalCount - answeredCount;
 
-  const hasMixedProvenance = useMemo(() => {
+  const provenanceBadgeLabel = useMemo(() => {
     const all = [...attempt.objectiveQuestions, ...attempt.theoryQuestions];
     const hasVerified = all.some((q) => q.provenance === 'verified_past_question');
-    const hasGenerated = all.some((q) => q.provenance === 'generated_practice');
-    return hasVerified && hasGenerated;
+    const hasPastStyle = all.some((q) => q.provenance === 'past_paper_style');
+    const hasNotePractice = all.some((q) => q.provenance === 'course_note_practice');
+    const hasGen = all.some((q) => q.provenance === 'generated_practice');
+
+    if (hasVerified && (hasPastStyle || hasNotePractice || hasGen)) return 'Mixed provenance';
+    if (hasVerified) return 'Verified past paper';
+    if (hasPastStyle && hasNotePractice) return 'Past-style + note practice';
+    if (hasPastStyle) return 'Past-paper style';
+    if (hasNotePractice) return 'Course-note practice';
+    return 'AI-generated practice';
   }, [attempt.objectiveQuestions, attempt.theoryQuestions]);
 
   const handleSelectObjectiveOption = (qId: string, optionIdx: number) => {
@@ -165,12 +162,11 @@ export function ExamActiveView({
 
   const handleTheoryImageUpload = async (qId: string, e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = '';
     if (!file) return;
+    setSubmitError('');
     try {
-      const base64 = await readFileAsBase64(file);
-      const sizeMb = (file.size / (1024 * 1024)).toFixed(1);
-      const sizeLabel =
-        file.size >= 1024 * 1024 ? `${sizeMb} MB` : `${Math.max(1, Math.round(file.size / 1024))} KB`;
+      const prepared = await prepareImageUpload(file);
       const prev = attempt.theoryAnswers[qId] || { text: '' };
       onSaveAttempt({
         ...attempt,
@@ -179,17 +175,18 @@ export function ExamActiveView({
           ...attempt.theoryAnswers,
           [qId]: {
             ...prev,
-            attachmentName: file.name,
-            attachmentBase64: base64,
-            attachmentMimeType: file.type || 'image/jpeg',
-            attachmentSizeLabel: sizeLabel,
+            attachmentName: prepared.name,
+            attachmentBase64: prepared.base64,
+            attachmentMimeType: prepared.mimeType,
+            attachmentSizeLabel: prepared.sizeLabel,
           },
         },
       });
-    } catch {
-      setSubmitError('Could not attach handwritten image. Please try another file.');
+    } catch (err) {
+      setSubmitError(
+        err instanceof Error ? err.message : 'Could not attach handwritten image. Please try another file.'
+      );
     }
-    e.target.value = '';
   };
 
   const handleRemoveTheoryImage = (qId: string) => {
@@ -219,54 +216,31 @@ export function ExamActiveView({
     });
   };
 
+  const voice = useVoiceDictation({
+    workspaceId: workspace.id,
+    onTranscript: (transcript) => {
+      const targetId = activeDictationTargetRef.current || currentQuestion?.id;
+      if (!targetId) return;
+      const prevAns = attemptRef.current.theoryAnswers[targetId] || { text: '' };
+      const nextText = prevAns.text ? `${prevAns.text} ${transcript}` : transcript;
+      onSaveAttempt({
+        ...attemptRef.current,
+        timeUsedSeconds: elapsedRef.current,
+        theoryAnswers: {
+          ...attemptRef.current.theoryAnswers,
+          [targetId]: { ...prevAns, text: nextText },
+        },
+      });
+    },
+    onError: (message) => {
+      setSubmitError(message);
+    },
+  });
+
   const toggleDictation = (qId: string) => {
-    const SpeechRec =
-      (window as unknown as { SpeechRecognition?: new () => unknown; webkitSpeechRecognition?: new () => unknown })
-        .SpeechRecognition ||
-      (window as unknown as { webkitSpeechRecognition?: new () => unknown }).webkitSpeechRecognition;
-
-    if (!SpeechRec) {
-      setSubmitError('Voice dictation requires Google Chrome, Microsoft Edge, or Safari with microphone access. (Firefox does not support Web Speech API natively — please type or upload handwritten work.)');
-      return;
-    }
-    if (isListening) {
-      setIsListening(false);
-      return;
-    }
-
-    try {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const recognition = new (SpeechRec as any)();
-      recognition.lang = 'en-US';
-      recognition.interimResults = false;
-      recognition.onresult = (event: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => {
-        const transcript = event.results[0]?.[0]?.transcript || '';
-        if (transcript) {
-          const prevText = attemptRef.current.theoryAnswers[qId]?.text || '';
-          handleUpdateTheoryText(qId, prevText ? `${prevText} ${transcript}` : transcript);
-        }
-        setIsListening(false);
-      };
-      recognition.onerror = (event: { error?: string }) => {
-        setIsListening(false);
-        const errType = event?.error || 'unknown';
-        if (errType === 'not-allowed' || errType === 'security') {
-          setSubmitError('Microphone permission was denied or blocked. Please allow microphone access in your browser site settings.');
-        } else {
-          setSubmitError(`Voice dictation error (${errType}). Please check your microphone connection and permissions.`);
-        }
-      };
-      recognition.onend = () => setIsListening(false);
-      setIsListening(true);
-      recognition.start();
-    } catch (err) {
-      setIsListening(false);
-      setSubmitError(
-        err instanceof Error
-          ? `Could not start microphone: ${err.message}`
-          : 'Could not start microphone. Ensure microphone permissions are allowed in your browser address bar.'
-      );
-    }
+    setSubmitError('');
+    activeDictationTargetRef.current = qId;
+    void voice.toggleDictation();
   };
 
   const handleFinalizeExam = async (expiredByTimer = false, overrideElapsed?: number) => {
@@ -433,7 +407,7 @@ export function ExamActiveView({
               role="status"
               className="hidden md:inline-flex items-center gap-1.5 rounded-full bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface-variant dark:text-dark-on-surface-variant px-3 py-1 font-label text-label-md shrink-0"
             >
-              {hasMixedProvenance ? 'Mixed provenance' : 'AI-generated practice'}
+              {provenanceBadgeLabel}
             </span>
           </div>
 
@@ -498,11 +472,7 @@ export function ExamActiveView({
               role="status"
               className="inline-flex items-center rounded-full bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface-variant dark:text-dark-on-surface-variant px-2.5 py-0.5 font-label text-label-md"
             >
-              {hasMixedProvenance
-                ? 'Mixed provenance'
-                : section === 'theory'
-                  ? `Theory Paper · ${attempt.theoryQuestions.length}Q`
-                  : 'AI-generated practice'}
+              {provenanceBadgeLabel}
             </span>
             <div className="flex items-center gap-1 text-light-on-surface-variant dark:text-dark-on-surface-variant">
               <span className="material-symbols-outlined text-[16px] text-light-primary dark:text-dark-primary" aria-hidden="true">
@@ -796,20 +766,35 @@ export function ExamActiveView({
                     {userSettings.voiceDictation && (
                       <button
                         type="button"
+                        disabled={voice.isTranscribing}
                         onClick={() => toggleDictation(currentQuestion.id)}
                         className={`inline-flex items-center gap-1 sm:gap-1.5 rounded-full border px-2.5 py-1 sm:px-3.5 sm:py-1.5 font-label text-label-sm sm:text-label-md ${
-                          isListening
-                            ? 'border-light-secondary bg-light-secondary-container text-light-on-secondary-container'
-                            : 'border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container-low'
+                          voice.isRecording
+                            ? 'border-light-error bg-light-error-container text-light-error'
+                            : voice.isTranscribing
+                              ? 'border-light-primary/40 bg-light-surface-container text-light-primary'
+                              : 'border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container-low'
                         }`}
                       >
                         <span
-                          className="material-symbols-outlined text-[14px] sm:text-[16px] text-light-primary dark:text-dark-primary"
+                          className={`material-symbols-outlined text-[14px] sm:text-[16px] ${
+                            voice.isRecording ? 'text-light-error' : 'text-light-primary dark:text-dark-primary'
+                          }`}
                           aria-hidden="true"
                         >
-                          mic
+                          {voice.isRecording
+                            ? 'stop_circle'
+                            : voice.isTranscribing
+                              ? 'progress_activity'
+                              : 'mic'}
                         </span>
-                        <span>{isListening ? 'Listening...' : 'Dictate'}</span>
+                        <span>
+                          {voice.isRecording
+                            ? `Listening ${Math.floor(voice.recordingSeconds / 60)}:${String(voice.recordingSeconds % 60).padStart(2, '0')}`
+                            : voice.isTranscribing
+                              ? 'Transcribing...'
+                              : 'Dictate'}
+                        </span>
                       </button>
                     )}
 
@@ -872,12 +857,20 @@ export function ExamActiveView({
                 {attempt.theoryAnswers[currentQuestion.id]?.attachmentName && (
                   <div className="flex items-center justify-between gap-3 rounded-DEFAULT border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container px-4 py-3">
                     <div className="flex items-center gap-3 min-w-0">
-                      <span
-                        className="material-symbols-outlined text-[20px] text-light-primary dark:text-dark-primary shrink-0"
-                        aria-hidden="true"
-                      >
-                        image
-                      </span>
+                      {attempt.theoryAnswers[currentQuestion.id]?.attachmentBase64 ? (
+                        <img
+                          src={`data:${attempt.theoryAnswers[currentQuestion.id]?.attachmentMimeType || 'image/jpeg'};base64,${attempt.theoryAnswers[currentQuestion.id]?.attachmentBase64}`}
+                          alt={attempt.theoryAnswers[currentQuestion.id]?.attachmentName || 'Handwritten solution'}
+                          className="w-11 h-11 rounded-sm object-cover border border-light-outline-variant dark:border-dark-outline-variant shrink-0 bg-white"
+                        />
+                      ) : (
+                        <span
+                          className="material-symbols-outlined text-[20px] text-light-primary dark:text-dark-primary shrink-0"
+                          aria-hidden="true"
+                        >
+                          image
+                        </span>
+                      )}
                       <div className="flex flex-col min-w-0">
                         <span className="font-label text-label-md text-light-on-surface dark:text-dark-on-surface truncate">
                           {attempt.theoryAnswers[currentQuestion.id]?.attachmentName}

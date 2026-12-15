@@ -1,5 +1,6 @@
-import { GROQ_CONFIG, hasIndependentFallbackConfigured, XAI_CONFIG } from './config';
+import { GEMINI_CONFIG, GROQ_CONFIG, hasIndependentFallbackConfigured, isGeminiConfigured, XAI_CONFIG } from './config';
 import { CredentialManager } from './credentialManager';
+import { GeminiProvider } from './geminiProvider';
 import { GrokProvider } from './grokProvider';
 import { GroqProvider } from './groqProvider';
 import { ProviderHealthManager } from './healthManager';
@@ -23,18 +24,26 @@ export class AIOrchestrator implements AIProvider {
   private readonly inFlightGenerate = new Map<string, Promise<AIProviderGenerateResponse>>();
   private readonly activeStreamKeys = new Set<string>();
   private readonly fallbackProvider: GrokProvider | null;
+  private readonly geminiFallbackProvider: GeminiProvider | null;
 
   constructor(
     readonly credentialManager = new CredentialManager(),
     readonly healthManager = new ProviderHealthManager(),
     readonly usageTracker = new UsageTracker(),
     private readonly primaryProvider = new GroqProvider(credentialManager, healthManager, usageTracker),
-    fallbackProvider?: GrokProvider | null
+    fallbackProvider?: GrokProvider | null,
+    geminiFallbackProvider?: GeminiProvider | null
   ) {
+    this.geminiFallbackProvider =
+      geminiFallbackProvider !== undefined
+        ? geminiFallbackProvider
+        : isGeminiConfigured()
+          ? new GeminiProvider()
+          : null;
     this.fallbackProvider =
       fallbackProvider !== undefined
         ? fallbackProvider
-        : hasIndependentFallbackConfigured()
+        : process.env.XAI_API_KEY?.trim()
           ? new GrokProvider()
           : null;
   }
@@ -44,20 +53,31 @@ export class AIOrchestrator implements AIProvider {
   }
 
   handleProviderError(err: unknown): NormalizedProviderError {
+    if (err && typeof err === 'object' && 'category' in err && 'status' in err && 'code' in err) {
+      const anyErr = err as NormalizedProviderError;
+      if (anyErr.category && typeof anyErr.status === 'number') {
+        return anyErr;
+      }
+    }
     return this.primaryProvider.handleProviderError(err);
   }
 
+  private hasAnyFallbackProvider(): boolean {
+    return Boolean(this.geminiFallbackProvider || this.fallbackProvider);
+  }
+
   private canFallbackToIndependentProvider(err: NormalizedProviderError): boolean {
-    if (!this.fallbackProvider) return false;
-    // Never downgrade or cross providers on user abort or missing config unless fallback is genuinely independent
+    if (!this.hasAnyFallbackProvider()) return false;
+    // Never downgrade or cross providers on user abort or exceeded token budget
     if (err.category === 'ABORTED' || err.category === 'TOKEN_LIMIT') return false;
-    // Only fail over when primary provider lacks capacity/outage/auth/unsupported modality and independent fallback exists
     return (
       err.category === 'PROVIDER_OUTAGE' ||
       err.category === 'RATE_LIMIT' ||
       err.category === 'QUOTA_EXHAUSTED' ||
       err.category === 'NETWORK_TIMEOUT' ||
       err.category === 'UNSUPPORTED_MODALITY' ||
+      err.category === 'INVALID_MODEL' ||
+      err.category === 'AUTH_ERROR' ||
       (err.category === 'MISSING_CONFIG' && hasIndependentFallbackConfigured())
     );
   }
@@ -74,30 +94,61 @@ export class AIOrchestrator implements AIProvider {
       try {
         return await this.primaryProvider.generateResponse(request);
       } catch (err) {
-        const normalized = this.primaryProvider.handleProviderError(err);
-        if (this.canFallbackToIndependentProvider(normalized) && this.fallbackProvider) {
-          const startedAt = Date.now();
-          const res = await this.fallbackProvider.generateResponse({
-            ...request,
-            model: XAI_CONFIG.model,
-          });
-          this.usageTracker.record({
-            requestId: request.requestId || `req-${Date.now()}`,
-            idempotencyKey: request.idempotencyKey,
-            studentId: request.studentId,
-            workspaceId: request.workspaceId,
-            provider: this.fallbackProvider.name,
-            model: res.model,
-            credentialId: res.credentialId,
-            endpointTag: `${request.endpointTag}.fallback`,
-            inputTokens: res.usage?.inputTokens ?? 0,
-            outputTokens: res.usage?.outputTokens ?? 0,
-            totalTokens: res.usage?.totalTokens ?? 0,
-            durationMs: Date.now() - startedAt,
-            status: 'completed',
-            retryCount: 1,
-          });
-          return res;
+        const normalized = this.handleProviderError(err);
+        if (this.canFallbackToIndependentProvider(normalized)) {
+          if (this.geminiFallbackProvider) {
+            const startedAt = Date.now();
+            try {
+              const res = await this.geminiFallbackProvider.generateResponse({
+                ...request,
+                model: GEMINI_CONFIG.primaryModel,
+              });
+              this.usageTracker.record({
+                requestId: request.requestId || `req-${Date.now()}`,
+                idempotencyKey: request.idempotencyKey,
+                studentId: request.studentId,
+                workspaceId: request.workspaceId,
+                provider: this.geminiFallbackProvider.name,
+                model: res.model,
+                credentialId: res.credentialId,
+                endpointTag: `${request.endpointTag}.fallback`,
+                inputTokens: res.usage?.inputTokens ?? 0,
+                outputTokens: res.usage?.outputTokens ?? 0,
+                totalTokens: res.usage?.totalTokens ?? 0,
+                durationMs: Date.now() - startedAt,
+                status: 'completed',
+                retryCount: 1,
+              });
+              return res;
+            } catch (geminiErr) {
+              if (!this.fallbackProvider) throw geminiErr;
+            }
+          }
+
+          if (this.fallbackProvider) {
+            const startedAt = Date.now();
+            const res = await this.fallbackProvider.generateResponse({
+              ...request,
+              model: XAI_CONFIG.model,
+            });
+            this.usageTracker.record({
+              requestId: request.requestId || `req-${Date.now()}`,
+              idempotencyKey: request.idempotencyKey,
+              studentId: request.studentId,
+              workspaceId: request.workspaceId,
+              provider: this.fallbackProvider.name,
+              model: res.model,
+              credentialId: res.credentialId,
+              endpointTag: `${request.endpointTag}.fallback`,
+              inputTokens: res.usage?.inputTokens ?? 0,
+              outputTokens: res.usage?.outputTokens ?? 0,
+              totalTokens: res.usage?.totalTokens ?? 0,
+              durationMs: Date.now() - startedAt,
+              status: 'completed',
+              retryCount: 1,
+            });
+            return res;
+          }
         }
         throw err;
       }
@@ -140,35 +191,76 @@ export class AIOrchestrator implements AIProvider {
       return await this.primaryProvider.streamResponse(request, callbacks);
     } catch (err) {
       const anyErr = err as { afterFirstToken?: boolean };
-      const normalized = this.primaryProvider.handleProviderError(err);
+      const normalized = this.handleProviderError(err);
 
       // Failover to independent provider ONLY before the first token is emitted
-      if (!anyErr?.afterFirstToken && this.canFallbackToIndependentProvider(normalized) && this.fallbackProvider) {
-        const startedAt = Date.now();
-        const res = await this.fallbackProvider.streamResponse(
-          {
-            ...request,
-            model: XAI_CONFIG.model,
-          },
-          callbacks
-        );
-        this.usageTracker.record({
-          requestId: request.requestId || `req-${Date.now()}`,
-          idempotencyKey: request.idempotencyKey,
-          studentId: request.studentId,
-          workspaceId: request.workspaceId,
-          provider: this.fallbackProvider.name,
-          model: res.model,
-          credentialId: res.credentialId,
-          endpointTag: `${request.endpointTag}.fallback`,
-          inputTokens: res.usage?.inputTokens ?? 0,
-          outputTokens: res.usage?.outputTokens ?? 0,
-          totalTokens: res.usage?.totalTokens ?? 0,
-          durationMs: Date.now() - startedAt,
-          status: res.completed ? 'completed' : 'partial',
-          retryCount: 1,
-        });
-        return res;
+      if (!anyErr?.afterFirstToken && this.canFallbackToIndependentProvider(normalized)) {
+        if (this.geminiFallbackProvider) {
+          const startedAt = Date.now();
+          let geminiEmittedToken = false;
+          try {
+            const res = await this.geminiFallbackProvider.streamResponse(
+              {
+                ...request,
+                model: GEMINI_CONFIG.primaryModel,
+              },
+              {
+                ...callbacks,
+                onDelta: (delta) => {
+                  if (delta) geminiEmittedToken = true;
+                  callbacks.onDelta(delta);
+                },
+              }
+            );
+            this.usageTracker.record({
+              requestId: request.requestId || `req-${Date.now()}`,
+              idempotencyKey: request.idempotencyKey,
+              studentId: request.studentId,
+              workspaceId: request.workspaceId,
+              provider: this.geminiFallbackProvider.name,
+              model: res.model,
+              credentialId: res.credentialId,
+              endpointTag: `${request.endpointTag}.fallback`,
+              inputTokens: res.usage?.inputTokens ?? 0,
+              outputTokens: res.usage?.outputTokens ?? 0,
+              totalTokens: res.usage?.totalTokens ?? 0,
+              durationMs: Date.now() - startedAt,
+              status: res.completed ? 'completed' : 'partial',
+              retryCount: 1,
+            });
+            return res;
+          } catch (geminiErr) {
+            if (geminiEmittedToken || !this.fallbackProvider) throw geminiErr;
+          }
+        }
+
+        if (this.fallbackProvider) {
+          const startedAt = Date.now();
+          const res = await this.fallbackProvider.streamResponse(
+            {
+              ...request,
+              model: XAI_CONFIG.model,
+            },
+            callbacks
+          );
+          this.usageTracker.record({
+            requestId: request.requestId || `req-${Date.now()}`,
+            idempotencyKey: request.idempotencyKey,
+            studentId: request.studentId,
+            workspaceId: request.workspaceId,
+            provider: this.fallbackProvider.name,
+            model: res.model,
+            credentialId: res.credentialId,
+            endpointTag: `${request.endpointTag}.fallback`,
+            inputTokens: res.usage?.inputTokens ?? 0,
+            outputTokens: res.usage?.outputTokens ?? 0,
+            totalTokens: res.usage?.totalTokens ?? 0,
+            durationMs: Date.now() - startedAt,
+            status: res.completed ? 'completed' : 'partial',
+            retryCount: 1,
+          });
+          return res;
+        }
       }
 
       throw err;
@@ -184,10 +276,16 @@ export class AIOrchestrator implements AIProvider {
     mimeType: string;
     base64Data: string;
     prompt: string;
-    jsonSchema: AIProviderGenerateRequest['jsonSchema'];
+    jsonSchema?: AIProviderGenerateRequest['jsonSchema'];
   }): Promise<AIProviderGenerateResponse> {
-    if (this.fallbackProvider?.extractFileWithUpload) {
-      return this.fallbackProvider.extractFileWithUpload(params);
+    if (this.geminiFallbackProvider) {
+      return this.geminiFallbackProvider.extractFileWithUpload(params);
+    }
+    if (this.fallbackProvider?.extractFileWithUpload && params.jsonSchema) {
+      return this.fallbackProvider.extractFileWithUpload({
+        ...params,
+        jsonSchema: params.jsonSchema,
+      });
     }
     throw Object.assign(
       new Error(
@@ -197,15 +295,38 @@ export class AIOrchestrator implements AIProvider {
     );
   }
 
+  async transcribeAudio(params: {
+    audioBase64: string;
+    mimeType: string;
+    filename?: string;
+    language?: string;
+    requestId?: string;
+    studentId?: string;
+    workspaceId?: string;
+  }): Promise<{ text: string; provider: string; model: string; credentialId: string }> {
+    try {
+      return await this.primaryProvider.transcribeAudio(params);
+    } catch (err) {
+      if (this.geminiFallbackProvider) {
+        return await this.geminiFallbackProvider.transcribeAudio(params);
+      }
+      throw err;
+    }
+  }
+
   getHealthReport(): {
     primary: ProviderHealthSnapshot;
     independentFallbackConfigured: boolean;
+    geminiConfigured: boolean;
+    activeFallbackProvider: 'gemini' | 'grok' | null;
     usageSummary: ReturnType<UsageTracker['getSummary']>;
     recentUsage: UsageAuditRecord[];
   } {
     return {
       primary: this.healthManager.getSnapshot('groq', this.credentialManager),
-      independentFallbackConfigured: Boolean(this.fallbackProvider),
+      independentFallbackConfigured: this.hasAnyFallbackProvider(),
+      geminiConfigured: Boolean(this.geminiFallbackProvider),
+      activeFallbackProvider: this.geminiFallbackProvider ? 'gemini' : this.fallbackProvider ? 'grok' : null,
       usageSummary: this.usageTracker.getSummary(),
       recentUsage: this.usageTracker.getRecentRecords(25),
     };

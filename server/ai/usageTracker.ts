@@ -11,6 +11,8 @@ const MODEL_PRICING: Record<string, ModelPricePerMillion> = {
   'openai/gpt-oss-120b': { inputUsd: 0.33, outputUsd: 0.71 },
   [GROQ_CONFIG.secondaryModel]: { inputUsd: 0.17, outputUsd: 0.36 },
   'openai/gpt-oss-20b': { inputUsd: 0.17, outputUsd: 0.36 },
+  [GROQ_CONFIG.visionModel]: { inputUsd: 0.11, outputUsd: 0.34 },
+  'meta-llama/llama-4-scout-17b-16e-instruct': { inputUsd: 0.11, outputUsd: 0.34 },
   [XAI_CONFIG.model]: { inputUsd: 3.0, outputUsd: 15.0 },
   'grok-4.7': { inputUsd: 3.0, outputUsd: 15.0 },
 };

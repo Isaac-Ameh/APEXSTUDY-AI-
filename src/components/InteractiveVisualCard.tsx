@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { VennRegionKey, VisualPartSpec, VisualPayload } from '../types';
 import { ExpandModal } from './CodeTraceBlocks';
+import { Venn3DCanvas } from './Venn3DCanvas';
 
 // Safe recursive-descent math expression evaluator (supports x, slider vars, pi, e, + - * / ^, trig/log/sqrt/abs)
 function evaluateMathExpr(expr: string, scope: Record<string, number>): number | null {
@@ -214,11 +215,43 @@ const KIND_LABELS: Record<VisualPayload['kind'], string> = {
 function resolveVennOperation(
   explicitOp?: VennRegionKey,
   highlightIds?: string[],
-  stepTitle?: string
+  stepTitle?: string,
+  stepDesc?: string
 ): VennRegionKey | null {
+  const titleAndDesc = `${stepTitle || ''} ${stepDesc || ''}`.toLowerCase();
+
+  // Catch De Morgan's First & Second Laws cleanly from step copy even if the AI mapped them to fallback keys
+  if (
+    titleAndDesc.includes('complement of the union') ||
+    titleAndDesc.includes("a ∪ b)'") ||
+    titleAndDesc.includes('(a ∪ b)′') ||
+    titleAndDesc.includes('de morgan’s first') ||
+    titleAndDesc.includes("de morgan's first")
+  ) {
+    return 'complement_union';
+  }
+  if (
+    titleAndDesc.includes('complement of the intersection') ||
+    titleAndDesc.includes("a ∩ b)'") ||
+    titleAndDesc.includes('(a ∩ b)′') ||
+    titleAndDesc.includes('de morgan’s second') ||
+    titleAndDesc.includes("de morgan's second")
+  ) {
+    return 'complement_intersection';
+  }
+
   const candidates = [explicitOp, ...(highlightIds || []), stepTitle].filter(Boolean) as string[];
   for (const raw of candidates) {
     const s = raw.toLowerCase().trim();
+    if (s === 'none' || s === 'unshaded') {
+      return 'none';
+    }
+    if (s === 'complement_union' || s === 'nor') {
+      return 'complement_union';
+    }
+    if (s === 'complement_intersection' || s === 'nand') {
+      return 'complement_intersection';
+    }
     if (
       s === 'onlyb' ||
       s === 'only_b' ||
@@ -267,9 +300,10 @@ function resolveVennOperation(
       s === 'outside' ||
       s.includes('complement') ||
       s.includes('neither') ||
-      s.includes("'")
+      s.includes("'") ||
+      s.includes('′')
     ) {
-      return 'complement';
+      return 'complement_union';
     }
     if (s === 'symmetric_diff' || s.includes('symmetric') || s.includes('△')) {
       return 'symmetric_diff';
@@ -308,9 +342,16 @@ export function InteractiveVisualCard({ payload }: { payload: VisualPayload }) {
   const [selectedPartId, setSelectedPartId] = useState<string | null>(
     payload.parts?.[0]?.id || payload.chemistryConfig?.atoms?.[0]?.id || null
   );
-  const [selectedVennOp, setSelectedVennOp] = useState<VennRegionKey>(
-    payload.vennConfig?.activeOperation || 'intersection'
-  );
+  const initialVennOp =
+    resolveVennOperation(
+      steps[0]?.activeOperation ?? payload.vennConfig?.activeOperation,
+      steps[0]?.highlightIds,
+      steps[0]?.title,
+      steps[0]?.description
+    ) || 'intersection';
+
+  const [selectedVennOp, setSelectedVennOp] = useState<VennRegionKey>(initialVennOp);
+  const [vennMode, setVennMode] = useState<'2d' | '3d'>('2d');
   const [inspectMode, setInspectMode] = useState(true);
   const [expanded, setExpanded] = useState(false);
 
@@ -320,7 +361,14 @@ export function InteractiveVisualCard({ payload }: { payload: VisualPayload }) {
     setActiveStepIdx(0);
     setIsPlaying(false);
     setSelectedPartId(payload.parts?.[0]?.id || payload.chemistryConfig?.atoms?.[0]?.id || null);
-    setSelectedVennOp(payload.vennConfig?.activeOperation || 'intersection');
+    setSelectedVennOp(
+      resolveVennOperation(
+        steps[0]?.activeOperation ?? payload.vennConfig?.activeOperation,
+        steps[0]?.highlightIds,
+        steps[0]?.title,
+        steps[0]?.description
+      ) || 'intersection'
+    );
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [payloadKey]);
 
@@ -346,7 +394,8 @@ export function InteractiveVisualCard({ payload }: { payload: VisualPayload }) {
     const stepVenn = resolveVennOperation(
       activeStep.activeOperation,
       activeStep.highlightIds,
-      activeStep.title
+      activeStep.title,
+      activeStep.description
     );
     if (stepVenn) {
       setSelectedVennOp(stepVenn);
@@ -700,15 +749,35 @@ export function InteractiveVisualCard({ payload }: { payload: VisualPayload }) {
     const computedOutside = cfg?.regions?.outside ?? ['7', '8'];
 
     const op = selectedVennOp;
-    const hlOnlyA = op === 'onlyA' || op === 'union' || op === 'symmetric_diff' || op === 'all';
+    const hlOnlyA =
+      op === 'onlyA' ||
+      op === 'union' ||
+      op === 'symmetric_diff' ||
+      op === 'complement_intersection' ||
+      op === 'all';
     const hlIntersection = op === 'intersection' || op === 'union' || op === 'all';
-    const hlOnlyB = op === 'onlyB' || op === 'union' || op === 'symmetric_diff' || op === 'all';
-    const hlOutside = op === 'complement' || op === 'all';
+    const hlOnlyB =
+      op === 'onlyB' ||
+      op === 'union' ||
+      op === 'symmetric_diff' ||
+      op === 'complement_intersection' ||
+      op === 'all';
+    const hlOutside =
+      op === 'complement' ||
+      op === 'complement_union' ||
+      op === 'complement_intersection' ||
+      op === 'all';
 
     const opMeta: Record<
       VennRegionKey,
       { formula: string; title: string; meaning: string; elements: string[] }
     > = {
+      none: {
+        formula: uLabel,
+        title: 'Base Venn regions (unshaded)',
+        meaning: `Click any operation button or Next Step below to highlight a region in ${uLabel}.`,
+        elements: [...computedOnlyA, ...computedIntersection, ...computedOnlyB, ...computedOutside],
+      },
       onlyA: {
         formula: `${setALabel} \\ ${setBLabel}`,
         title: `Elements in ${setALabel} only`,
@@ -740,10 +809,22 @@ export function InteractiveVisualCard({ payload }: { payload: VisualPayload }) {
         elements: [...computedOnlyA, ...computedOnlyB],
       },
       complement: {
-        formula: `(${setALabel} ∪ ${setBLabel})'`,
-        title: `Complement in ${uLabel}`,
-        meaning: `Elements inside the universal set ${uLabel} that are in neither ${setALabel} nor ${setBLabel}.`,
+        formula: `(${setALabel} ∪ ${setBLabel})′`,
+        title: `Complement of union (De Morgan's 1st Law)`,
+        meaning: `Elements in ${uLabel} that are outside both ${setALabel} and ${setBLabel}: (${setALabel} ∪ ${setBLabel})′ = ${setALabel}′ ∩ ${setBLabel}′.`,
         elements: computedOutside,
+      },
+      complement_union: {
+        formula: `(${setALabel} ∪ ${setBLabel})′ = ${setALabel}′ ∩ ${setBLabel}′`,
+        title: `De Morgan's First Law`,
+        meaning: `Complement of the union equals the intersection of the complements (outside region only).`,
+        elements: computedOutside,
+      },
+      complement_intersection: {
+        formula: `(${setALabel} ∩ ${setBLabel})′ = ${setALabel}′ ∪ ${setBLabel}′`,
+        title: `De Morgan's Second Law`,
+        meaning: `Complement of the intersection equals everything outside ${setALabel} ∩ ${setBLabel} (${setALabel} only, ${setBLabel} only, and outside).`,
+        elements: [...computedOnlyA, ...computedOnlyB, ...computedOutside],
       },
       all: {
         formula: uLabel,
@@ -753,7 +834,7 @@ export function InteractiveVisualCard({ payload }: { payload: VisualPayload }) {
       },
     };
 
-    const activeInfo = opMeta[op];
+    const activeInfo = opMeta[op] || opMeta.none;
     const uid = payload.title.replace(/[^a-zA-Z0-9]/g, '').slice(0, 10) || 'venn';
     const W = 640;
     const H = 310;
@@ -769,173 +850,206 @@ export function InteractiveVisualCard({ payload }: { payload: VisualPayload }) {
 
     return (
       <div className="flex flex-col gap-3 p-3 sm:p-4 bg-[#FBF9F5]">
-        {/* Interactive Set Operation Switcher */}
-        <div className="flex flex-wrap items-center gap-1.5">
-          {(
-            [
-              { key: 'onlyA' as const, label: `${setALabel} \\ ${setBLabel}` },
-              { key: 'intersection' as const, label: `${setALabel} ∩ ${setBLabel}` },
-              { key: 'onlyB' as const, label: `${setBLabel} \\ ${setALabel}` },
-              { key: 'union' as const, label: `${setALabel} ∪ ${setBLabel}` },
-              { key: 'symmetric_diff' as const, label: `${setALabel} △ ${setBLabel}` },
-              { key: 'complement' as const, label: `(${setALabel} ∪ ${setBLabel})'` },
-            ] as const
-          ).map((btn) => {
-            const active = selectedVennOp === btn.key;
-            return (
-              <button
-                key={btn.key}
-                type="button"
-                aria-pressed={active}
-                onClick={() => setSelectedVennOp(btn.key)}
-                className={`rounded-DEFAULT px-3 py-1 font-mono text-mono-sm transition-colors ${
-                  active
-                    ? 'bg-light-primary text-light-on-primary font-semibold'
-                    : 'border border-light-outline-variant bg-white text-light-on-surface hover:bg-light-surface-container-low'
-                }`}
-              >
-                {btn.label}
-              </button>
-            );
-          })}
+        {/* Interactive Set Operation Switcher + 2D/3D Toggle */}
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-1.5">
+            {(
+              [
+                { key: 'onlyA' as const, label: `${setALabel} \\ ${setBLabel}` },
+                { key: 'intersection' as const, label: `${setALabel} ∩ ${setBLabel}` },
+                { key: 'onlyB' as const, label: `${setBLabel} \\ ${setALabel}` },
+                { key: 'union' as const, label: `${setALabel} ∪ ${setBLabel}` },
+                { key: 'symmetric_diff' as const, label: `${setALabel} △ ${setBLabel}` },
+                { key: 'complement_union' as const, label: `(${setALabel} ∪ ${setBLabel})′` },
+                { key: 'complement_intersection' as const, label: `(${setALabel} ∩ ${setBLabel})′` },
+              ] as const
+            ).map((btn) => {
+              const active =
+                selectedVennOp === btn.key ||
+                (btn.key === 'complement_union' && selectedVennOp === 'complement');
+              return (
+                <button
+                  key={btn.key}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => setSelectedVennOp(btn.key)}
+                  className={`rounded-DEFAULT px-2.5 sm:px-3 py-1 font-mono text-mono-sm transition-colors ${
+                    active
+                      ? 'bg-light-primary text-light-on-primary font-semibold'
+                      : 'border border-light-outline-variant bg-white text-light-on-surface hover:bg-light-surface-container-low'
+                  }`}
+                >
+                  {btn.label}
+                </button>
+              );
+            })}
+          </div>
+
+          <button
+            type="button"
+            aria-pressed={vennMode === '3d'}
+            onClick={() => setVennMode((m) => (m === '2d' ? '3d' : '2d'))}
+            className={`inline-flex items-center gap-1 rounded-full border px-3 py-1 font-label text-label-sm transition-colors shrink-0 ${
+              vennMode === '3d'
+                ? 'border-light-primary bg-light-primary text-light-on-primary'
+                : 'border-light-outline-variant bg-white text-light-on-surface hover:bg-light-surface-container-low'
+            }`}
+          >
+            <span className="material-symbols-outlined text-[15px]" aria-hidden="true">
+              view_in_ar
+            </span>
+            <span>{vennMode === '3d' ? '2D view' : '3D view'}</span>
+          </button>
         </div>
 
-        <svg viewBox={`0 0 ${W} ${H}`} className="w-full h-auto max-h-[340px] select-none" role="img" aria-label={payload.title}>
-          <defs>
-            <clipPath id={`clipA-${uid}`}>
-              <circle cx={cxA} cy={cyA} r={R} />
-            </clipPath>
-            <clipPath id={`clipB-${uid}`}>
-              <circle cx={cxB} cy={cyB} r={R} />
-            </clipPath>
-            <mask id={`maskOnlyA-${uid}`}>
-              <rect x={0} y={0} width={W} height={H} fill="white" />
-              <circle cx={cxB} cy={cyB} r={R} fill="black" />
-            </mask>
-            <mask id={`maskOnlyB-${uid}`}>
-              <rect x={0} y={0} width={W} height={H} fill="white" />
-              <circle cx={cxA} cy={cyA} r={R} fill="black" />
-            </mask>
-            <mask id={`maskOutside-${uid}`}>
-              <rect x={0} y={0} width={W} height={H} fill="white" />
-              <circle cx={cxA} cy={cyA} r={R} fill="black" />
-              <circle cx={cxB} cy={cyB} r={R} fill="black" />
-            </mask>
-          </defs>
-
-          {/* Universal Set Rectangle */}
-          <rect
-            x={28}
-            y={22}
-            width={W - 56}
-            height={H - 44}
-            rx={12}
-            fill={hlOutside ? '#EFE0C9' : '#FFFFFF'}
-            stroke="#404945"
-            strokeWidth={2}
-            mask={`url(#maskOutside-${uid})`}
-            onClick={() => setSelectedVennOp('complement')}
-            className="cursor-pointer transition-colors"
+        {vennMode === '3d' ? (
+          <Venn3DCanvas
+            selectedOp={selectedVennOp}
+            hlOnlyA={hlOnlyA}
+            hlIntersection={hlIntersection}
+            hlOnlyB={hlOnlyB}
+            hlOutside={hlOutside}
+            onSelectOp={(nextOp) => setSelectedVennOp(nextOp)}
+            onFallbackTo2D={() => setVennMode('2d')}
           />
+        ) : (
+          <svg viewBox={`0 0 ${W} ${H}`} className="w-full h-auto max-h-[340px] select-none" role="img" aria-label={payload.title}>
+            <defs>
+              <clipPath id={`clipA-${uid}`}>
+                <circle cx={cxA} cy={cyA} r={R} />
+              </clipPath>
+              <clipPath id={`clipB-${uid}`}>
+                <circle cx={cxB} cy={cyB} r={R} />
+              </clipPath>
+              <mask id={`maskOnlyA-${uid}`}>
+                <rect x={0} y={0} width={W} height={H} fill="white" />
+                <circle cx={cxB} cy={cyB} r={R} fill="black" />
+              </mask>
+              <mask id={`maskOnlyB-${uid}`}>
+                <rect x={0} y={0} width={W} height={H} fill="white" />
+                <circle cx={cxA} cy={cyA} r={R} fill="black" />
+              </mask>
+              <mask id={`maskOutside-${uid}`}>
+                <rect x={0} y={0} width={W} height={H} fill="white" />
+                <circle cx={cxA} cy={cyA} r={R} fill="black" />
+                <circle cx={cxB} cy={cyB} r={R} fill="black" />
+              </mask>
+            </defs>
 
-          {/* Region: Elements in A only (A \ B) */}
-          <circle
-            cx={cxA}
-            cy={cyA}
-            r={R}
-            fill={hlOnlyA ? ACTIVE_FILL : MUTED_FILL}
-            fillOpacity={hlOnlyA ? 0.72 : 1}
-            mask={`url(#maskOnlyA-${uid})`}
-            onClick={() => setSelectedVennOp('onlyA')}
-            className="cursor-pointer transition-all"
-          />
+            {/* Universal Set Rectangle */}
+            <rect
+              x={28}
+              y={22}
+              width={W - 56}
+              height={H - 44}
+              rx={12}
+              fill={hlOutside ? '#EFE0C9' : '#FFFFFF'}
+              stroke="#404945"
+              strokeWidth={2}
+              mask={`url(#maskOutside-${uid})`}
+              onClick={() => setSelectedVennOp('complement_union')}
+              className="cursor-pointer transition-colors"
+            />
 
-          {/* Region: Elements in B only (B \ A) */}
-          <circle
-            cx={cxB}
-            cy={cyB}
-            r={R}
-            fill={hlOnlyB ? ACTIVE_FILL : MUTED_FILL}
-            fillOpacity={hlOnlyB ? 0.72 : 1}
-            mask={`url(#maskOnlyB-${uid})`}
-            onClick={() => setSelectedVennOp('onlyB')}
-            className="cursor-pointer transition-all"
-          />
+            {/* Region: Elements in A only (A \ B) */}
+            <circle
+              cx={cxA}
+              cy={cyA}
+              r={R}
+              fill={hlOnlyA ? ACTIVE_FILL : MUTED_FILL}
+              fillOpacity={hlOnlyA ? 0.72 : 1}
+              mask={`url(#maskOnlyA-${uid})`}
+              onClick={() => setSelectedVennOp('onlyA')}
+              className="cursor-pointer transition-all"
+            />
 
-          {/* Region: Intersection (A ∩ B) */}
-          <circle
-            cx={cxB}
-            cy={cyB}
-            r={R}
-            fill={hlIntersection ? ACTIVE_INTERSECT_FILL : MUTED_FILL}
-            fillOpacity={hlIntersection ? 0.92 : 1}
-            clipPath={`url(#clipA-${uid})`}
-            onClick={() => setSelectedVennOp('intersection')}
-            className="cursor-pointer transition-all"
-          />
+            {/* Region: Elements in B only (B \ A) */}
+            <circle
+              cx={cxB}
+              cy={cyB}
+              r={R}
+              fill={hlOnlyB ? ACTIVE_FILL : MUTED_FILL}
+              fillOpacity={hlOnlyB ? 0.72 : 1}
+              mask={`url(#maskOnlyB-${uid})`}
+              onClick={() => setSelectedVennOp('onlyB')}
+              className="cursor-pointer transition-all"
+            />
 
-          {/* Outer border strokes */}
-          <rect
-            x={28}
-            y={22}
-            width={W - 56}
-            height={H - 44}
-            rx={12}
-            fill="none"
-            stroke="#404945"
-            strokeWidth={2}
-            pointerEvents="none"
-          />
-          <circle cx={cxA} cy={cyA} r={R} fill="none" stroke="#003629" strokeWidth={2.5} pointerEvents="none" />
-          <circle cx={cxB} cy={cyB} r={R} fill="none" stroke="#8E4E00" strokeWidth={2.5} pointerEvents="none" />
+            {/* Region: Intersection (A ∩ B) */}
+            <circle
+              cx={cxB}
+              cy={cyB}
+              r={R}
+              fill={hlIntersection ? ACTIVE_INTERSECT_FILL : MUTED_FILL}
+              fillOpacity={hlIntersection ? 0.92 : 1}
+              clipPath={`url(#clipA-${uid})`}
+              onClick={() => setSelectedVennOp('intersection')}
+              className="cursor-pointer transition-all"
+            />
 
-          {/* Set labels */}
-          <text x={44} y={46} fontSize={14} fontWeight="bold" fill="#1B1C1A" fontFamily="Space Mono, monospace">
-            {uLabel}
-          </text>
-          <text x={cxA - 68} y={50} fontSize={15} fontWeight="bold" fill="#003629" fontFamily="Space Grotesk, sans-serif">
-            Set {setALabel}
-          </text>
-          <text x={cxB + 26} y={50} fontSize={15} fontWeight="bold" fill="#8E4E00" fontFamily="Space Grotesk, sans-serif">
-            Set {setBLabel}
-          </text>
+            {/* Outer border strokes */}
+            <rect
+              x={28}
+              y={22}
+              width={W - 56}
+              height={H - 44}
+              rx={12}
+              fill="none"
+              stroke="#404945"
+              strokeWidth={2}
+              pointerEvents="none"
+            />
+            <circle cx={cxA} cy={cyA} r={R} fill="none" stroke="#003629" strokeWidth={2.5} pointerEvents="none" />
+            <circle cx={cxB} cy={cyB} r={R} fill="none" stroke="#8E4E00" strokeWidth={2.5} pointerEvents="none" />
 
-          {/* Region Labels & Element Lists */}
-          <g onClick={() => setSelectedVennOp('onlyA')} className="cursor-pointer">
-            <text x={cxA - 52} y={cyA - 10} textAnchor="middle" fontSize={11} fontWeight="600" fill="#404945" fontFamily="Space Mono, monospace">
-              {setALabel} \ {setBLabel}
+            {/* Set labels */}
+            <text x={44} y={46} fontSize={14} fontWeight="bold" fill="#1B1C1A" fontFamily="Space Mono, monospace">
+              {uLabel}
             </text>
-            <text x={cxA - 52} y={cyA + 12} textAnchor="middle" fontSize={13} fontWeight="bold" fill="#1B1C1A" fontFamily="Space Mono, monospace">
-              {computedOnlyA.slice(0, 4).join(', ')}
+            <text x={cxA - 68} y={50} fontSize={15} fontWeight="bold" fill="#003629" fontFamily="Space Grotesk, sans-serif">
+              Set {setALabel}
             </text>
-          </g>
+            <text x={cxB + 26} y={50} fontSize={15} fontWeight="bold" fill="#8E4E00" fontFamily="Space Grotesk, sans-serif">
+              Set {setBLabel}
+            </text>
 
-          <g onClick={() => setSelectedVennOp('intersection')} className="cursor-pointer">
-            <text x={(cxA + cxB) / 2} y={cyA - 10} textAnchor="middle" fontSize={11} fontWeight="600" fill="#003629" fontFamily="Space Mono, monospace">
-              {setALabel} ∩ {setBLabel}
-            </text>
-            <text x={(cxA + cxB) / 2} y={cyA + 12} textAnchor="middle" fontSize={13} fontWeight="bold" fill="#003629" fontFamily="Space Mono, monospace">
-              {computedIntersection.slice(0, 4).join(', ')}
-            </text>
-          </g>
-
-          <g onClick={() => setSelectedVennOp('onlyB')} className="cursor-pointer">
-            <text x={cxB + 52} y={cyB - 10} textAnchor="middle" fontSize={11} fontWeight="600" fill="#404945" fontFamily="Space Mono, monospace">
-              {setBLabel} \ {setALabel}
-            </text>
-            <text x={cxB + 52} y={cyB + 12} textAnchor="middle" fontSize={13} fontWeight="bold" fill="#1B1C1A" fontFamily="Space Mono, monospace">
-              {computedOnlyB.slice(0, 4).join(', ')}
-            </text>
-          </g>
-
-          {computedOutside.length > 0 && (
-            <g onClick={() => setSelectedVennOp('complement')} className="cursor-pointer">
-              <text x={W - 95} y={H - 36} textAnchor="middle" fontSize={11} fill="#404945" fontFamily="Space Mono, monospace">
-                Outside: {computedOutside.slice(0, 4).join(', ')}
+            {/* Region Labels & Element Lists */}
+            <g onClick={() => setSelectedVennOp('onlyA')} className="cursor-pointer">
+              <text x={cxA - 52} y={cyA - 10} textAnchor="middle" fontSize={11} fontWeight="600" fill="#404945" fontFamily="Space Mono, monospace">
+                {setALabel} \ {setBLabel}
+              </text>
+              <text x={cxA - 52} y={cyA + 12} textAnchor="middle" fontSize={13} fontWeight="bold" fill="#1B1C1A" fontFamily="Space Mono, monospace">
+                {computedOnlyA.slice(0, 4).join(', ')}
               </text>
             </g>
-          )}
-        </svg>
+
+            <g onClick={() => setSelectedVennOp('intersection')} className="cursor-pointer">
+              <text x={(cxA + cxB) / 2} y={cyA - 10} textAnchor="middle" fontSize={11} fontWeight="600" fill="#003629" fontFamily="Space Mono, monospace">
+                {setALabel} ∩ {setBLabel}
+              </text>
+              <text x={(cxA + cxB) / 2} y={cyA + 12} textAnchor="middle" fontSize={13} fontWeight="bold" fill="#003629" fontFamily="Space Mono, monospace">
+                {computedIntersection.slice(0, 4).join(', ')}
+              </text>
+            </g>
+
+            <g onClick={() => setSelectedVennOp('onlyB')} className="cursor-pointer">
+              <text x={cxB + 52} y={cyB - 10} textAnchor="middle" fontSize={11} fontWeight="600" fill="#404945" fontFamily="Space Mono, monospace">
+                {setBLabel} \ {setALabel}
+              </text>
+              <text x={cxB + 52} y={cyB + 12} textAnchor="middle" fontSize={13} fontWeight="bold" fill="#1B1C1A" fontFamily="Space Mono, monospace">
+                {computedOnlyB.slice(0, 4).join(', ')}
+              </text>
+            </g>
+
+            {computedOutside.length > 0 && (
+              <g onClick={() => setSelectedVennOp('complement_union')} className="cursor-pointer">
+                <text x={W - 95} y={H - 36} textAnchor="middle" fontSize={11} fill="#404945" fontFamily="Space Mono, monospace">
+                  Outside: {computedOutside.slice(0, 4).join(', ')}
+                </text>
+              </g>
+            )}
+          </svg>
+        )}
 
         {/* Active Region Readout */}
         <div className="rounded-DEFAULT border border-light-outline-variant bg-white px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2">

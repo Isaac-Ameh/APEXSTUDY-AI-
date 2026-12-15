@@ -51,12 +51,19 @@ export function ExamResultsView({
     return t > 0 ? Math.round((e / t) * 100) : null;
   }, [previousAttempt]);
 
-  const hasMixedProvenance = useMemo(() => {
+  const provenanceBadgeLabel = useMemo(() => {
     const all = [...attempt.objectiveQuestions, ...attempt.theoryQuestions];
-    return (
-      all.some((q) => q.provenance === 'verified_past_question') &&
-      all.some((q) => q.provenance === 'generated_practice')
-    );
+    const hasVerified = all.some((q) => q.provenance === 'verified_past_question');
+    const hasPastStyle = all.some((q) => q.provenance === 'past_paper_style');
+    const hasNotePractice = all.some((q) => q.provenance === 'course_note_practice');
+    const hasGen = all.some((q) => q.provenance === 'generated_practice');
+
+    if (hasVerified && (hasPastStyle || hasNotePractice || hasGen)) return 'Mixed provenance';
+    if (hasVerified) return 'Verified past paper';
+    if (hasPastStyle && hasNotePractice) return 'Past-style + note practice';
+    if (hasPastStyle) return 'Past-paper style';
+    if (hasNotePractice) return 'Course-note practice';
+    return 'AI-generated practice';
   }, [attempt.objectiveQuestions, attempt.theoryQuestions]);
 
   const handleRequestAIReview = async (): Promise<AIReviewReport | null> => {
@@ -262,13 +269,13 @@ export function ExamResultsView({
                 </span>
               </h1>
               <span className="hidden md:inline-flex items-center rounded-full bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface-variant dark:text-dark-on-surface-variant px-3 py-1 font-label text-label-md shrink-0">
-                {hasMixedProvenance ? 'Mixed provenance' : 'AI-generated practice'}
+                {provenanceBadgeLabel}
               </span>
             </div>
           </div>
 
           <span className="md:hidden inline-flex items-center rounded-full bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface-variant dark:text-dark-on-surface-variant px-2.5 py-0.5 font-label text-label-md shrink-0">
-            {hasMixedProvenance ? 'Mixed' : 'AI practice'}
+            {provenanceBadgeLabel}
           </span>
 
           <div className="hidden md:flex items-center gap-2.5 shrink-0">

@@ -155,6 +155,8 @@ app.get('/api/health', async (_req, res) => {
     model: getConfiguredModel(),
     models: getConfiguredModels(),
     health: report.primary.health,
+    geminiConfigured: report.geminiConfigured,
+    independentFallbackConfigured: report.independentFallbackConfigured,
     supabaseConfigured,
     supabaseServiceRole: hasSupabaseServiceRole(),
     supabaseTablesReady,
@@ -166,6 +168,41 @@ app.get('/api/health', async (_req, res) => {
 app.get('/api/ai/health', (_req, res) => {
   const orchestrator = getAiOrchestrator();
   res.json(orchestrator.getHealthReport());
+});
+
+// Voice dictation speech-to-text endpoint (Groq Whisper with Gemini audio fallback)
+app.post('/api/audio/transcribe', async (req, res) => {
+  const orchestrator = getAiOrchestrator();
+  try {
+    const { audioBase64, mimeType, filename, language, requestId, studentId, workspaceId } = req.body as {
+      audioBase64?: string;
+      mimeType?: string;
+      filename?: string;
+      language?: string;
+      requestId?: string;
+      studentId?: string;
+      workspaceId?: string;
+    };
+
+    if (!audioBase64 || typeof audioBase64 !== 'string') {
+      return res.status(400).json({ error: 'Audio recording data is required.' });
+    }
+
+    const result = await orchestrator.transcribeAudio({
+      audioBase64,
+      mimeType: mimeType || 'audio/webm',
+      filename,
+      language,
+      requestId,
+      studentId,
+      workspaceId,
+    });
+
+    return res.json(result);
+  } catch (err) {
+    const formatted = orchestrator.handleProviderError(err);
+    return res.status(formatted.status).json({ error: formatted.message });
+  }
 });
 
 // Subscription & Auth Sync Routes
@@ -957,10 +994,12 @@ You have interactive visual, mathematical, code, trace, proof, and 3D tools buil
 
 2. **Interactive 2D Diagrams, Subject Visuals, Simulations & Step Animations** (\`\`\`apex-visual):
    Use \`kind\` chosen from: \`"flowchart"\`, \`"cs_structure"\`, \`"math_plot"\`, \`"venn_diagram"\`, \`"physics_circuit"\`, \`"physics_diagram"\`, \`"biology_diagram"\`, \`"chemistry_reaction"\`, \`"annotated_figure"\`.
+   - STRICT JSON VALIDITY RULE: Every \`apex-visual\`, \`apex-3d\`, \`apex-diagram\`, \`apex-trace\`, \`apex-proof\`, and \`apex-callout\` fenced block MUST be 100% valid \`JSON.parse()\` JSON! NEVER put single-backslash LaTeX like \`\\cup\`, \`\\cap\`, \`\\times\`, \`\\in\`, \`\\text\`, or \`\\frac\` inside JSON strings—always use clean Unicode symbols (\`∪\`, \`∩\`, \`∖\`, \`∈\`, \`∉\`, \`⊆\`, \`′\`, \`×\`, \`÷\`, \`≤\`, \`≥\`, \`≠\`, \`△\`, \`∅\`) inside JSON strings!
    - Common fields: \`{"kind":"...","title":"...","subtitle":"...","caption":"..."}\`
    - **Set Theory & Venn diagrams** (\`kind:"venn_diagram"\`):
-     ALWAYS use \`kind:"venn_diagram"\` (NOT a static flowchart!) when demonstrating set operations like $A \\setminus B$, $B \\setminus A$ ("elements in B but not A"), intersection $A \\cap B$, union $A \\cup B$, or complement!
-     Include \`"vennConfig":{"universalLabel":"U","setA":{"label":"A"},"setB":{"label":"B"},"regions":{"onlyA":["1","2"],"intersection":["3","4"],"onlyB":["5","6"],"outside":["7"]},"activeOperation":"intersection"}\` and optional \`"steps":[{"title":"Elements in B but not A (B \\\\ A)","description":"...","activeOperation":"onlyB"},{"title":"Elements in both A and B (A ∩ B)","description":"...","activeOperation":"intersection"}]\` so the shaded region updates dynamically!
+     ALWAYS use \`kind:"venn_diagram"\` (NOT a static flowchart!) when demonstrating set operations like A ∖ B, B ∖ A ("elements in B but not A"), intersection A ∩ B, union A ∪ B, symmetric difference A △ B, or De Morgan's Laws!
+     Valid \`activeOperation\` keys: \`"none"\`, \`"onlyA"\`, \`"onlyB"\`, \`"intersection"\`, \`"union"\`, \`"symmetric_diff"\`, \`"complement_union"\` (De Morgan 1st Law: (A ∪ B)′ = A′ ∩ B′), \`"complement_intersection"\` (De Morgan 2nd Law: (A ∩ B)′ = A′ ∪ B′), \`"complement"\`, \`"all"\`.
+     Example: \`"vennConfig":{"universalLabel":"U","setA":{"label":"A"},"setB":{"label":"B"},"regions":{"onlyA":["1"],"intersection":["2"],"onlyB":["3"],"outside":["4"]},"activeOperation":"none"}\` with \`"steps":[{"title":"Union A ∪ B","description":"All shaded regions (1, 2, 3).","activeOperation":"union"},{"title":"De Morgan's First Law: (A ∪ B)′ = A′ ∩ B′","description":"Complement of the union = outside region (4).","activeOperation":"complement_union"},{"title":"De Morgan's Second Law: (A ∩ B)′ = A′ ∪ B′","description":"Complement of the intersection = regions 1, 3, and 4.","activeOperation":"complement_intersection"}]\`.
    - **Clickable interactive diagrams / flowcharts / CS structures / biology / annotated figures**:
      Include \`"parts":[{"id":"p1","label":"Node/Organelle/Pin","sublabel":"short tag","description":"Detailed explanation revealed when clicked","shape":"box|circle|diamond|ellipse|pill|pin","x":140,"y":120,"color":"primary|secondary|neutral|accent"}]\` and \`"edges":[{"from":"p1","to":"p2","label":"optional"}]\`. (Canvas coordinate space is roughly x: 70..570, y: 60..280.)
      Add \`"steps":[{"title":"Stage 1","description":"...","highlightIds":["p1"]}]\` to enable Play/Pause, step scrubber, and Next-step animation controls!
@@ -995,10 +1034,12 @@ CONTEXT-AWARE INTENT HANDLING:
    - Explicitly identify what they understood correctly, point out any missing step or misconception, explain why, and either celebrate genuine mastery (marking the topic ready to advance) OR adaptively reteach the gap and offer one focused re-check question.
    - Treat partial answers fairly—recognize valid reasoning before filling the missing piece.
 
-SOURCE GROUNDING & HONESTY:
-- Ground explanations in the provided workspace materials whenever relevant and cite actual filenames naturally (e.g., [Source: filename.pdf]).
-- Explicitly distinguish source-grounded details from supplementary academic explanation (set \`"usedGeneralKnowledge":true\` in APEX_STATE whenever you draw meaningfully on general academic knowledge beyond or in absence of uploaded course files).
-- NEVER fabricate citations, chapter numbers, or page numbers not present in the retrieved evidence. If something is absent from the uploaded files, say so honestly while still teaching the concept accurately.
+SOURCE GROUNDING, EXAM ALIGNMENT & HONESTY:
+- Ground explanations and check questions directly in the provided course outline, lecture notes, and past questions. Stay strictly inside the selected topic scope—do NOT pull unrelated topics or external trivia into understanding checks.
+- When past questions exist in the workspace, match their phrasing, mathematical notation (e.g., set-builder notation, cardinality |A|, De Morgan notation), and problem depth—both in worked examples and check questions ("ask it and ask around it").
+- When teaching a syllabus topic that has few or no questions in the past papers yet, still prepare rigorous practice from the uploaded lecture notes using the course's notation, and honestly note that it comes from the lecture outline/notes for practice rather than claiming it appeared on a past exam.
+- Cite actual filenames naturally (e.g., [Source: filename.pdf]) and set \`"usedGeneralKnowledge":true\` in APEX_STATE whenever you draw meaningfully on general academic knowledge beyond uploaded course files.
+- NEVER fabricate citations, past-paper claims, chapter numbers, or page numbers not present in the retrieved evidence.
 
 STRUCTURED STATE FOOTER (REQUIRED AT VERY END OF EVERY RESPONSE):
 After finishing your entire natural Markdown response, append ONE hidden HTML comment on its own line in this exact format (no markdown fence around it):
@@ -1320,6 +1361,8 @@ app.post('/api/exams/generate', async (req, res) => {
       objectiveCount: rawObjectiveCount,
       theoryCount: rawTheoryCount,
       topics,
+      coveredTopics,
+      sparseTopics,
       groundingContext,
       pastQuestionsContext,
       requestId,
@@ -1335,6 +1378,8 @@ app.post('/api/exams/generate', async (req, res) => {
       objectiveCount?: number;
       theoryCount?: number;
       topics: string[];
+      coveredTopics?: string[];
+      sparseTopics?: string[];
       groundingContext?: string;
       pastQuestionsContext?: string;
       requestId?: string;
@@ -1344,6 +1389,8 @@ app.post('/api/exams/generate', async (req, res) => {
     };
 
     const safeTopics = Array.isArray(topics) && topics.length > 0 ? topics : ['General Course Topics'];
+    const safeCoveredTopics = Array.isArray(coveredTopics) ? coveredTopics : [];
+    const safeSparseTopics = Array.isArray(sparseTopics) ? sparseTopics : [];
     const targetObjCount =
       typeof rawObjectiveCount === 'number'
         ? Math.max(0, Math.min(60, Math.round(rawObjectiveCount)))
@@ -1381,8 +1428,9 @@ app.post('/api/exams/generate', async (req, res) => {
                 options: { type: 'array', items: { type: 'string' } },
                 correctIndex: { type: 'integer' },
                 explanation: { type: 'string' },
+                sourceBasis: { type: 'string', enum: ['past_paper_style', 'course_note_practice'] },
               },
-              required: ['topicTitle', 'prompt', 'options', 'correctIndex', 'explanation'],
+              required: ['topicTitle', 'prompt', 'options', 'correctIndex', 'explanation', 'sourceBasis'],
               additionalProperties: false,
             },
           },
@@ -1418,8 +1466,9 @@ app.post('/api/exams/generate', async (req, res) => {
                   },
                 },
                 markingGuide: { type: 'string' },
+                sourceBasis: { type: 'string', enum: ['past_paper_style', 'course_note_practice'] },
               },
-              required: ['topicTitle', 'subParts', 'markingGuide'],
+              required: ['topicTitle', 'subParts', 'markingGuide', 'sourceBasis'],
               additionalProperties: false,
             },
           },
@@ -1435,6 +1484,7 @@ app.post('/api/exams/generate', async (req, res) => {
       options: string[];
       correctIndex: number;
       explanation: string;
+      sourceBasis?: 'past_paper_style' | 'course_note_practice';
     }
 
     interface RawTheoryQ {
@@ -1445,7 +1495,19 @@ app.post('/api/exams/generate', async (req, res) => {
       partBPrompt?: string;
       partBMarks?: number;
       markingGuide: string;
+      sourceBasis?: 'past_paper_style' | 'course_note_practice';
     }
+
+    const topicCoverageRule = [
+      safeCoveredTopics.length > 0
+        ? `Topics WITH past questions (mirror past-question phrasing, notation, and difficulty closely — "ask it and ask around it"; set sourceBasis="past_paper_style"): ${safeCoveredTopics.join(', ')}`
+        : '',
+      safeSparseTopics.length > 0
+        ? `Topics WITHOUT strong past-question coverage (generate authentic exam-ready practice strictly from COURSE GROUNDING NOTES using the course's notation, e.g., cardinality |A|, set-builder form, specific definitions; set sourceBasis="course_note_practice"): ${safeSparseTopics.join(', ')}`
+        : '',
+    ]
+      .filter(Boolean)
+      .join('\n');
 
     const generateObjectiveBatch = async (
       count: number,
@@ -1466,20 +1528,21 @@ app.post('/api/exams/generate', async (req, res) => {
 
       const prompt = `Create EXACTLY ${count} distinct 100-level university Objective MCQs (batch ${batchIndex + 1} of ${totalBatches}) for a ${assessmentLabel} in "${courseTitle}" (${courseCode || ''}).
 
-SELECTED TOPICS (every question MUST carry one of these exact topicTitle strings, distributed fairly across them):
+SELECTED TOPICS (STRICT SCOPE — every question MUST belong strictly to one of these exact topicTitle strings, never outside selected topics):
 ${rotatedTopics.map((t, i) => `${i + 1}. ${t}`).join('\n')}
 
-PAST QUESTIONS & STYLE REFERENCE (PRIORITIZE past questions and closely modeled variations matching their phrasing, notation, calculations, and difficulty):
-${pastBlock || 'Use standard 100-level university past-question rigor and phrasing.'}
+${topicCoverageRule ? `COVERAGE & PROVENANCE RULES:\n${topicCoverageRule}\n` : ''}
+PAST QUESTIONS & STYLE REFERENCE (Use as anchor & style guide: copy how questions are framed, the exact mathematical/scientific notation, and ask both direct past-paper patterns and fresh variations around them):
+${pastBlock || 'No uploaded past questions for these topics—draw rigorously from Course Grounding Notes in university exam style.'}
 
 COURSE GROUNDING NOTES:
 ${notesBlock || 'Standard 100-level university curriculum.'}
 
 Requirements:
 - Return a single JSON object {"objectiveQuestions": [...]} containing EXACTLY ${count} items (never return a top-level bare array).
-- Each item: {"topicTitle", "prompt", "options" (4 choices), "correctIndex" (0..3), "explanation"}.
-- Use clean Unicode math notation (∪, ∩, \\, ∈, ⊆, x², √, π, ≤, ≥, ×, ≠) instead of raw \\(...\\) LaTeX backslashes.
-- Questions must look like authentic past-paper / closely-modeled variations for this specific course.${avoidSection}`;
+- Each item: {"topicTitle", "prompt", "options" (4 choices), "correctIndex" (0..3), "explanation", "sourceBasis": "past_paper_style" | "course_note_practice"}.
+- Use clean Unicode math notation (∪, ∩, ∖, ∈, ∉, ⊆, x², √, π, ≤, ≥, ×, ≠, △, ∅) instead of raw \\(...\\) LaTeX backslashes.
+- NEVER claim a question is from a past paper when it was built from course notes for an uncovered topic.${avoidSection}`;
 
       const extractObjArray = (rawText: string): RawObjQ[] => {
         const parsed = parseJsonResponse<{ objectiveQuestions?: RawObjQ[] } | RawObjQ[]>(rawText);
@@ -1522,11 +1585,12 @@ Requirements:
       if (count <= 0) return [];
       const prompt = `Create EXACTLY ${count} university-style Theory questions for a ${assessmentLabel} in "${courseTitle}" (${courseCode || ''}).
 
-SELECTED TOPICS (every question MUST carry one of these exact topicTitle strings):
+SELECTED TOPICS (STRICT SCOPE — every question MUST belong strictly to one of these exact topicTitle strings):
 ${safeTopics.map((t, i) => `${i + 1}. ${t}`).join('\n')}
 
+${topicCoverageRule ? `COVERAGE & PROVENANCE RULES:\n${topicCoverageRule}\n` : ''}
 PAST QUESTIONS & THEORY REFERENCE (Model each question directly on real university past theory papers — each numbered question MUST contain multi-part sub-questions / "babies"):
-${pastBlock || 'Use authentic 100-level university past theory paper structure.'}
+${pastBlock || 'No uploaded past theory papers for these topics—construct authentic university multi-part questions directly from Course Grounding Notes.'}
 
 COURSE GROUNDING NOTES:
 ${notesBlock || 'Standard 100-level university curriculum.'}
@@ -1534,6 +1598,7 @@ ${notesBlock || 'Standard 100-level university curriculum.'}
 Requirements:
 - Return a single JSON object {"theoryQuestions": [...]} containing EXACTLY ${count} theory questions (never return a top-level bare array).
 - EVERY theory question MUST have 2 to 3 structured sub-parts in \`subParts\` ("babies") labeled "(a)", "(b)", "(c)" (e.g. (a) definition/state law [2-3 marks], (b) explain mechanism / prove / classify [3-4 marks], (c) worked calculation / application / compare [3-4 marks]), whose marks sum to 10 marks per main question.
+- Set \`sourceBasis\` to \`"past_paper_style"\` when modeled on past questions for that topic, or \`"course_note_practice"\` when built from lecture notes for an uncovered topic.
 - Use clean Unicode math symbols rather than raw LaTeX backslashes, and provide a thorough \`markingGuide\` awarding explicit partial marks for each sub-part.`;
 
       const resp = await provider.generateResponse({
@@ -1581,6 +1646,7 @@ Requirements:
           partBPrompt: remainingPrompt || cleanSubs[1]?.prompt || '',
           partBMarks: remainingMarks || 6,
           markingGuide: q.markingGuide,
+          sourceBasis: q.sourceBasis,
         };
       });
     };

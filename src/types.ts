@@ -215,11 +215,14 @@ export interface VisualEdgeSpec {
 }
 
 export type VennRegionKey =
+  | 'none'
   | 'onlyA'
   | 'onlyB'
   | 'intersection'
   | 'union'
   | 'complement'
+  | 'complement_union'
+  | 'complement_intersection'
   | 'symmetric_diff'
   | 'all';
 
@@ -428,6 +431,12 @@ export interface Workspace {
   };
 }
 
+export type QuestionProvenance =
+  | 'verified_past_question'
+  | 'past_paper_style'
+  | 'course_note_practice'
+  | 'generated_practice';
+
 export interface ExamQuestionObjective {
   id: string;
   kind: 'objective';
@@ -438,7 +447,7 @@ export interface ExamQuestionObjective {
   options: string[];
   correctIndex: number;
   explanation: string;
-  provenance: 'verified_past_question' | 'generated_practice';
+  provenance: QuestionProvenance;
   provenanceNote: string;
 }
 
@@ -460,7 +469,7 @@ export interface ExamQuestionTheory {
   partBMarks: number;
   subParts?: ExamQuestionTheorySubPart[];
   markingGuide: string;
-  provenance: 'verified_past_question' | 'generated_practice';
+  provenance: QuestionProvenance;
   provenanceNote: string;
 }
 

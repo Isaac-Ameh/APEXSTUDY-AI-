@@ -22,10 +22,11 @@ export function getConfiguredModels(): { primary: string; secondary: string } {
   };
 }
 
-export { validateAiEnvironmentAtStartup };
+export { validateAiEnvironmentAtStartup, GEMINI_CONFIG, isGeminiConfigured } from './config';
 export { CredentialManager } from './credentialManager';
 export { ProviderHealthManager } from './healthManager';
 export { GroqProvider, parseDurationToMs, parseGroqRateLimitHeaders, computeJitterBackoffMs } from './groqProvider';
+export { GeminiProvider } from './geminiProvider';
 export { GrokProvider } from './grokProvider';
 export { selectGroqModel, mapEndpointToComplexity, getExplicitDowngradeModel } from './modelRouter';
 export { UsageTracker, calculateEstimatedCostUsd } from './usageTracker';
