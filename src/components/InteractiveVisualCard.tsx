@@ -873,7 +873,7 @@ export function InteractiveVisualCard({ payload }: { payload: VisualPayload }) {
                   type="button"
                   aria-pressed={active}
                   onClick={() => setSelectedVennOp(btn.key)}
-                  className={`rounded-DEFAULT px-2.5 sm:px-3 py-1 font-mono text-mono-sm transition-colors ${
+                  className={`min-h-[38px] rounded-DEFAULT px-3 py-1.5 font-mono text-mono-sm transition-colors ${
                     active
                       ? 'bg-light-primary text-light-on-primary font-semibold'
                       : 'border border-light-outline-variant bg-white text-light-on-surface hover:bg-light-surface-container-low'
@@ -889,7 +889,7 @@ export function InteractiveVisualCard({ payload }: { payload: VisualPayload }) {
             type="button"
             aria-pressed={vennMode === '3d'}
             onClick={() => setVennMode((m) => (m === '2d' ? '3d' : '2d'))}
-            className={`inline-flex items-center gap-1 rounded-full border px-3 py-1 font-label text-label-sm transition-colors shrink-0 ${
+            className={`min-h-[38px] inline-flex items-center gap-1 rounded-full border px-3.5 py-1.5 font-label text-label-sm transition-colors shrink-0 ${
               vennMode === '3d'
                 ? 'border-light-primary bg-light-primary text-light-on-primary'
                 : 'border-light-outline-variant bg-white text-light-on-surface hover:bg-light-surface-container-low'
@@ -1309,7 +1309,7 @@ export function InteractiveVisualCard({ payload }: { payload: VisualPayload }) {
                   if (activeStepIdx >= steps.length - 1) setActiveStepIdx(0);
                   setIsPlaying((p) => !p);
                 }}
-                className="inline-flex items-center gap-1 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary px-3 py-1 font-label text-label-md"
+                className="min-h-[38px] inline-flex items-center gap-1 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary px-3.5 py-1.5 font-label text-label-md"
               >
                 <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
                   {isPlaying ? 'pause' : 'play_arrow'}
@@ -1323,7 +1323,7 @@ export function InteractiveVisualCard({ payload }: { payload: VisualPayload }) {
                   setIsPlaying(false);
                   setActiveStepIdx((p) => Math.max(0, p - 1));
                 }}
-                className="rounded-full border border-light-outline-variant dark:border-dark-outline-variant px-3 py-1 font-label text-label-sm disabled:opacity-40"
+                className="min-h-[38px] rounded-full border border-light-outline-variant dark:border-dark-outline-variant px-3 py-1.5 font-label text-label-sm disabled:opacity-40"
               >
                 Prev
               </button>
@@ -1334,7 +1334,7 @@ export function InteractiveVisualCard({ payload }: { payload: VisualPayload }) {
                   setIsPlaying(false);
                   setActiveStepIdx((p) => Math.min(steps.length - 1, p + 1));
                 }}
-                className="rounded-full border border-light-outline-variant dark:border-dark-outline-variant px-3 py-1 font-label text-label-sm disabled:opacity-40"
+                className="min-h-[38px] rounded-full border border-light-outline-variant dark:border-dark-outline-variant px-3 py-1.5 font-label text-label-sm disabled:opacity-40"
               >
                 Next step
               </button>
@@ -1392,7 +1392,7 @@ export function InteractiveVisualCard({ payload }: { payload: VisualPayload }) {
               {KIND_LABELS[payload.kind] || 'Interactive visual'}
               {payload.subtitle ? ` · ${payload.subtitle}` : ''}
             </div>
-            <h4 className="font-headline text-headline-sm text-light-on-surface dark:text-dark-on-surface truncate">
+            <h4 className="font-headline text-headline-sm text-light-on-surface dark:text-dark-on-surface line-clamp-2 sm:truncate">
               {payload.title}
             </h4>
           </div>
@@ -1401,7 +1401,7 @@ export function InteractiveVisualCard({ payload }: { payload: VisualPayload }) {
               <button
                 type="button"
                 onClick={() => setInspectMode((v) => !v)}
-                className={`inline-flex items-center gap-1 rounded-full border px-3 py-1 font-label text-label-sm ${
+                className={`min-h-[38px] inline-flex items-center gap-1 rounded-full border px-3 py-1.5 font-label text-label-sm ${
                   inspectMode
                     ? 'border-light-primary text-light-primary dark:border-dark-primary dark:text-dark-primary bg-light-surface-variant/60 dark:bg-dark-surface-variant/40'
                     : 'border-light-outline-variant text-light-on-surface-variant'
@@ -1416,7 +1416,7 @@ export function InteractiveVisualCard({ payload }: { payload: VisualPayload }) {
             <button
               type="button"
               onClick={() => setExpanded(true)}
-              className="inline-flex items-center gap-1 rounded-full border border-light-outline-variant dark:border-dark-outline-variant px-3 py-1 font-label text-label-sm text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container"
+              className="min-h-[38px] inline-flex items-center gap-1 rounded-full border border-light-outline-variant dark:border-dark-outline-variant px-3 py-1.5 font-label text-label-sm text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container"
             >
               <span className="material-symbols-outlined text-[14px]" aria-hidden="true">
                 open_in_full

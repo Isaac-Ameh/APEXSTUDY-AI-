@@ -1,114 +1,295 @@
+export type PlanId = 'free' | 'pro' | 'plus';
+export type BillingCycle = 'monthly' | 'semester' | 'yearly';
+export type PlanModelRouting = 'fast_only' | 'smart_hybrid' | 'primary_priority';
+
 export interface SubscriptionPlanConfig {
-  id: 'free' | 'pro' | 'plus';
+  id: PlanId;
   name: string;
+  tagline: string;
   monthlyPriceNgn: number;
-  yearlyPriceNgn: number;
+  semesterPriceNgn: number; // 4-month UNIBEN semester pass
+  yearlyPriceNgn: number; // legacy compatibility alias
   maxWorkspaces: number;
   dailyMessages: number;
   monthlyTokenBudget: number;
-  maxExamFrequencyWeekly: number;
+  maxExamsWeekly: number;
+  maxQuizzesWeekly: number;
+  maxMediaTurnsWeekly: number; // handwriting image + voice dictation turns
   maxUploadSizeMb: number;
-  modelTier: 'gpt-oss-20b' | 'gpt-oss-120b';
+  modelTier: 'gpt-oss-20b' | 'hybrid-120b-20b' | 'gpt-oss-120b';
+  modelRouting: PlanModelRouting;
+  ecoModeThresholdPercent: number; // auto-shift non-critical turns to 20B to stretch allowance
+  fallbackBudgetNgn: number; // monthly spending cap for outage fallback models
+  highlights: string[];
 }
 
-const PRO_MULTIPLIER = Number(process.env.PRO_USAGE_MULTIPLIER || 3.0);
-const PLUS_MULTIPLIER = Number(process.env.PLUS_USAGE_MULTIPLIER || 6.5);
-const BASE_FREE_TOKEN_BUDGET = 2_000_000; // 2 Million tokens per month (~450 tutor messages)
+export const USD_TO_NGN_RATE = Math.max(100, Number(process.env.USD_TO_NGN_RATE || 1600));
 
-export const SUBSCRIPTION_PLANS: Record<string, SubscriptionPlanConfig> = {
+export const SUBSCRIPTION_PLANS: Record<PlanId, SubscriptionPlanConfig> = {
   free: {
     id: 'free',
-    name: 'Free Tier',
+    name: 'Free',
+    tagline: 'For trying ApexStudy and building a study habit.',
     monthlyPriceNgn: 0,
+    semesterPriceNgn: 0,
     yearlyPriceNgn: 0,
     maxWorkspaces: 2,
-    dailyMessages: 15,
-    monthlyTokenBudget: BASE_FREE_TOKEN_BUDGET,
-    maxExamFrequencyWeekly: 2,
+    dailyMessages: 8,
+    monthlyTokenBudget: 350_000,
+    maxExamsWeekly: 1,
+    maxQuizzesWeekly: 2,
+    maxMediaTurnsWeekly: 3,
     maxUploadSizeMb: 15,
     modelTier: 'gpt-oss-20b',
+    modelRouting: 'fast_only',
+    ecoModeThresholdPercent: 100,
+    fallbackBudgetNgn: 0,
+    highlights: [
+      '8 AI tutor messages per day',
+      '350k monthly token allowance',
+      '2 Study Spaces',
+      '1 full practice exam + 2 topic quizzes / week',
+      '3 handwriting photo or voice turns / week',
+      '15 MB max file upload',
+    ],
   },
   pro: {
     id: 'pro',
-    name: 'Pro Student Plan',
-    monthlyPriceNgn: 2500,
-    yearlyPriceNgn: 25000,
-    maxWorkspaces: 15,
-    dailyMessages: 50,
-    monthlyTokenBudget: Math.round(BASE_FREE_TOKEN_BUDGET * PRO_MULTIPLIER), // ~6,000,000 tokens
-    maxExamFrequencyWeekly: 6,
+    name: 'Pro',
+    tagline: 'For students studying consistently through the semester.',
+    monthlyPriceNgn: 2000,
+    semesterPriceNgn: 6500,
+    yearlyPriceNgn: 20000,
+    maxWorkspaces: 10,
+    dailyMessages: 25,
+    monthlyTokenBudget: 2_000_000,
+    maxExamsWeekly: 4,
+    maxQuizzesWeekly: 10,
+    maxMediaTurnsWeekly: 20,
     maxUploadSizeMb: 50,
-    modelTier: 'gpt-oss-120b',
+    modelTier: 'hybrid-120b-20b',
+    modelRouting: 'smart_hybrid',
+    ecoModeThresholdPercent: 80,
+    fallbackBudgetNgn: 100,
+    highlights: [
+      '25 AI tutor messages per day',
+      '2.0M monthly token allowance',
+      '10 Study Spaces (full semester load)',
+      '4 full practice exams + 10 topic quizzes / week',
+      '20 handwriting photo & voice turns / week',
+      '50 MB max file upload',
+      'Deep step-by-step tutoring & theory grading',
+    ],
   },
   plus: {
     id: 'plus',
-    name: 'Advanced Student Plan',
-    monthlyPriceNgn: 6000,
-    yearlyPriceNgn: 60000,
-    maxWorkspaces: 999, // Unlimited
-    dailyMessages: 150,
-    monthlyTokenBudget: Math.round(BASE_FREE_TOKEN_BUDGET * PLUS_MULTIPLIER), // ~13,000,000 tokens
-    maxExamFrequencyWeekly: 12,
-    maxUploadSizeMb: 200,
+    name: 'Plus',
+    tagline: 'For intensive coursework, derivations, and exam prep.',
+    monthlyPriceNgn: 4500,
+    semesterPriceNgn: 14500,
+    yearlyPriceNgn: 45000,
+    maxWorkspaces: 25,
+    dailyMessages: 60,
+    monthlyTokenBudget: 4_500_000,
+    maxExamsWeekly: 10,
+    maxQuizzesWeekly: 25,
+    maxMediaTurnsWeekly: 60,
+    maxUploadSizeMb: 100,
     modelTier: 'gpt-oss-120b',
+    modelRouting: 'primary_priority',
+    ecoModeThresholdPercent: 85,
+    fallbackBudgetNgn: 250,
+    highlights: [
+      '60 AI tutor messages per day',
+      '4.5M monthly token allowance',
+      '25 Study Spaces under fair use',
+      '10 full practice exams + 25 topic quizzes / week',
+      '60 handwriting photo & voice turns / week',
+      '100 MB max file upload',
+      'Priority availability during peak exam periods',
+    ],
   },
 };
 
+export function normalizePlanId(raw: unknown): PlanId {
+  const s = String(raw || 'free').toLowerCase().trim();
+  if (s === 'pro' || s === 'plus' || s === 'free') return s;
+  return 'free';
+}
+
+export function normalizeBillingCycle(raw: unknown): BillingCycle {
+  const s = String(raw || 'monthly').toLowerCase().trim();
+  if (s === 'semester' || s === 'yearly' || s === 'monthly') return s;
+  return 'monthly';
+}
+
+export function getPlanPriceNgn(planId: PlanId, billingCycle: BillingCycle): number {
+  const plan = SUBSCRIPTION_PLANS[planId];
+  if (billingCycle === 'semester') return plan.semesterPriceNgn;
+  if (billingCycle === 'yearly') return plan.yearlyPriceNgn;
+  return plan.monthlyPriceNgn;
+}
+
+export function computePeriodEndDate(start: Date, billingCycle: BillingCycle): Date {
+  const end = new Date(start.getTime());
+  if (billingCycle === 'semester') {
+    end.setMonth(end.getMonth() + 4);
+  } else if (billingCycle === 'yearly') {
+    end.setFullYear(end.getFullYear() + 1);
+  } else {
+    end.setMonth(end.getMonth() + 1);
+  }
+  return end;
+}
+
+export function formatPlanDisplayName(planId: PlanId, billingCycle?: BillingCycle): string {
+  const plan = SUBSCRIPTION_PLANS[planId] || SUBSCRIPTION_PLANS.free;
+  if (planId === 'free') return 'ApexStudy Free';
+  if (billingCycle === 'semester') return `ApexStudy ${plan.name} — Semester Pass`;
+  if (billingCycle === 'yearly') return `ApexStudy ${plan.name} — Annual`;
+  return `ApexStudy ${plan.name} — Monthly`;
+}
+
+export function formatPlanStatusBadge(planId: PlanId, status = 'active'): string {
+  const plan = SUBSCRIPTION_PLANS[planId] || SUBSCRIPTION_PLANS.free;
+  const statusLabel = status === 'active' ? 'Active' : status.charAt(0).toUpperCase() + status.slice(1);
+  return `${plan.name} · ${statusLabel}`;
+}
+
+export interface UsageMetricsInput {
+  tokensUsed?: number;
+  dailyMessagesUsed?: number;
+  weeklyExamsUsed?: number;
+  weeklyQuizzesUsed?: number;
+  weeklyMediaUsed?: number;
+  workspacesCount?: number;
+  monthlyCostUsd?: number;
+  fallbackSpendNgn?: number;
+  billingPeriodEnd?: string;
+}
+
 export interface UsageStatusReport {
-  planId: string;
+  planId: PlanId;
   planName: string;
+  planDisplayName: string;
+  planStatusBadge: string;
+  billingCycle: BillingCycle;
+  status: string;
   tokensUsed: number;
   tokenBudget: number;
   tokenPercent: number;
-  messagesUsed: number;
+  dailyMessagesUsed: number;
   dailyMessageLimit: number;
-  examsGenerated: number;
-  maxExamWeekly: number;
-  warningLevel: 'normal' | 'warning_70' | 'warning_90' | 'exhausted';
+  weeklyExamsUsed: number;
+  maxExamsWeekly: number;
+  weeklyQuizzesUsed: number;
+  maxQuizzesWeekly: number;
+  weeklyMediaUsed: number;
+  maxMediaTurnsWeekly: number;
+  workspacesCount: number;
+  maxWorkspaces: number;
+  maxUploadSizeMb: number;
+  monthlyCostUsd: number;
+  monthlyCostNgn: number;
+  fallbackSpendNgn: number;
+  fallbackBudgetNgn: number;
+  fallbackAvailable: boolean;
+  ecoModeActive: boolean;
+  warningLevel: 'normal' | 'warning_75' | 'eco_mode' | 'warning_90' | 'exhausted';
   resetDate: string;
+  dailyResetLabel: string;
+  weeklyResetLabel: string;
   isLocked: boolean;
   modelTier: string;
+  // Backwards-compatible aliases
+  messagesUsed: number;
+  examsGenerated: number;
+  maxExamWeekly: number;
 }
 
 export function evaluateUsageStatus(
-  planId: string,
-  usageCounter: { tokens_used?: number; messages_used?: number; exams_generated?: number; billing_period_end?: string } | null,
-  billingCycleEnd?: string
+  rawPlanId: string,
+  usage: UsageMetricsInput | null,
+  options?: {
+    billingCycle?: BillingCycle;
+    status?: string;
+    billingCycleEnd?: string;
+  }
 ): UsageStatusReport {
-  const plan = SUBSCRIPTION_PLANS[planId] || SUBSCRIPTION_PLANS.free;
-  const tokensUsed = usageCounter?.tokens_used || 0;
-  const messagesUsed = usageCounter?.messages_used || 0;
-  const examsGenerated = usageCounter?.exams_generated || 0;
+  const planId = normalizePlanId(rawPlanId);
+  const plan = SUBSCRIPTION_PLANS[planId];
+  const billingCycle = normalizeBillingCycle(options?.billingCycle);
+  const status = options?.status || 'active';
+
+  const tokensUsed = Math.max(0, Math.round(usage?.tokensUsed || 0));
+  const dailyMessagesUsed = Math.max(0, Math.round(usage?.dailyMessagesUsed || 0));
+  const weeklyExamsUsed = Math.max(0, Math.round(usage?.weeklyExamsUsed || 0));
+  const weeklyQuizzesUsed = Math.max(0, Math.round(usage?.weeklyQuizzesUsed || 0));
+  const weeklyMediaUsed = Math.max(0, Math.round(usage?.weeklyMediaUsed || 0));
+  const workspacesCount = Math.max(0, Math.round(usage?.workspacesCount || 0));
+  const monthlyCostUsd = Number((usage?.monthlyCostUsd || 0).toFixed(6));
+  const monthlyCostNgn = Number((monthlyCostUsd * USD_TO_NGN_RATE).toFixed(2));
+  const fallbackSpendNgn = Number((usage?.fallbackSpendNgn || 0).toFixed(2));
 
   const tokenBudget = plan.monthlyTokenBudget;
   const tokenPercent = tokenBudget > 0 ? Math.min(100, Math.round((tokensUsed / tokenBudget) * 100)) : 0;
 
-  let warningLevel: 'normal' | 'warning_70' | 'warning_90' | 'exhausted' = 'normal';
-  if (tokenPercent >= 100 || tokensUsed >= tokenBudget) {
+  const ecoModeActive =
+    plan.id !== 'free' &&
+    tokenPercent >= plan.ecoModeThresholdPercent &&
+    tokensUsed < tokenBudget;
+
+  let warningLevel: UsageStatusReport['warningLevel'] = 'normal';
+  if (tokensUsed >= tokenBudget) {
     warningLevel = 'exhausted';
   } else if (tokenPercent >= 90) {
     warningLevel = 'warning_90';
-  } else if (tokenPercent >= 70) {
-    warningLevel = 'warning_70';
+  } else if (ecoModeActive) {
+    warningLevel = 'eco_mode';
+  } else if (tokenPercent >= 75) {
+    warningLevel = 'warning_75';
   }
 
-  const isLocked = warningLevel === 'exhausted';
-  const resetDate = billingPeriodEndString(billingCycleEnd || usageCounter?.billing_period_end);
+  const isLocked = tokensUsed >= tokenBudget;
+  const fallbackAvailable = plan.fallbackBudgetNgn > 0 && fallbackSpendNgn < plan.fallbackBudgetNgn;
+  const resetDate = billingPeriodEndString(options?.billingCycleEnd || usage?.billingPeriodEnd);
 
   return {
     planId: plan.id,
     planName: plan.name,
+    planDisplayName: formatPlanDisplayName(plan.id, billingCycle),
+    planStatusBadge: formatPlanStatusBadge(plan.id, status),
+    billingCycle,
+    status,
     tokensUsed,
     tokenBudget,
     tokenPercent,
-    messagesUsed,
+    dailyMessagesUsed,
     dailyMessageLimit: plan.dailyMessages,
-    examsGenerated,
-    maxExamWeekly: plan.maxExamFrequencyWeekly,
+    weeklyExamsUsed,
+    maxExamsWeekly: plan.maxExamsWeekly,
+    weeklyQuizzesUsed,
+    maxQuizzesWeekly: plan.maxQuizzesWeekly,
+    weeklyMediaUsed,
+    maxMediaTurnsWeekly: plan.maxMediaTurnsWeekly,
+    workspacesCount,
+    maxWorkspaces: plan.maxWorkspaces,
+    maxUploadSizeMb: plan.maxUploadSizeMb,
+    monthlyCostUsd,
+    monthlyCostNgn,
+    fallbackSpendNgn,
+    fallbackBudgetNgn: plan.fallbackBudgetNgn,
+    fallbackAvailable,
+    ecoModeActive,
     warningLevel,
     resetDate,
+    dailyResetLabel: 'Resets daily at 00:00 UTC',
+    weeklyResetLabel: 'Rolling 7-day window',
     isLocked,
     modelTier: plan.modelTier,
+    messagesUsed: dailyMessagesUsed,
+    examsGenerated: weeklyExamsUsed,
+    maxExamWeekly: plan.maxExamsWeekly,
   };
 }
 

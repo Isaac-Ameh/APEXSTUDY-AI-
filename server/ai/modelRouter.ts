@@ -9,17 +9,24 @@ export interface ModelRouteDecision {
 }
 
 const PLAN_MAX_TIER: Record<StudentPlan, ModelTier> = {
-  free: 'primary_high',
-  plus: 'primary_high',
-  pro: 'primary_high',
+  free: 'secondary_fast', // Free tier uses GPT-OSS 20B to keep free acquisition cost under ~₦115/mo
+  pro: 'primary_high', // Pro uses Smart Hybrid (120B for complex tasks, 20B for quick turns & eco mode)
+  plus: 'primary_high', // Plus prioritizes 120B across tasks (eco mode at >=85% monthly budget)
 };
 
-const COMPLEX_TASKS = new Set<RequestComplexity>([
+const PRO_HIGH_COMPLEXITY_TASKS = new Set<RequestComplexity>([
   'lesson',
   'evaluation',
   'exam_generation',
   'exam_review',
   'revision',
+  'theory_grading',
+]);
+
+const PLUS_ESSENTIAL_HIGH_TASKS = new Set<RequestComplexity>([
+  'lesson',
+  'exam_generation',
+  'theory_grading',
 ]);
 
 export function mapEndpointToComplexity(endpointTag: string, studentMessage?: string): RequestComplexity {
@@ -28,14 +35,18 @@ export function mapEndpointToComplexity(endpointTag: string, studentMessage?: st
   if (endpointTag.includes('hint')) return 'hint';
   if (endpointTag.includes('outline')) return 'outline';
   if (endpointTag.includes('extract')) return 'extraction';
+  if (endpointTag.includes('exams.generate.quiz')) return 'chat'; // Quizzes route efficiently on smart hybrid
   if (endpointTag.includes('exams.generate')) return 'exam_generation';
   if (endpointTag.includes('exams.review')) return 'exam_review';
   if (endpointTag.includes('exams.grade')) return 'theory_grading';
 
-  // Simple greetings or short clarification nudges can use the fast 20B tier; deep questions/checks use 120B
+  // Short greetings or quick follow-ups route to 20B on Pro
   const msg = (studentMessage || '').trim();
-  if (msg.length > 0 && msg.length <= 28 && /^(hi|hello|hey|ok|okay|thanks|thank you|continue|next)[!.\s]*$/i.test(msg)) {
+  if (msg.length > 0 && msg.length <= 45 && /^(hi|hello|hey|ok|okay|thanks|thank you|continue|next|yes|no|got it|go on)[!.\s]*$/i.test(msg)) {
     return 'chat';
+  }
+  if (endpointTag.includes('tutor.stream.chat')) {
+    return 'evaluation';
   }
   return 'evaluation';
 }
@@ -45,10 +56,11 @@ export function selectGroqModel(params: {
   explicitModel?: string;
   preferredTier?: ModelTier;
   studentPlan?: StudentPlan;
+  ecoModeActive?: boolean;
   allowModelDowngrade?: boolean;
   studentMessage?: string;
 }): ModelRouteDecision {
-  const plan = params.studentPlan || 'free';
+  const plan: StudentPlan = params.studentPlan || 'free';
   const planAllowedMaxTier = PLAN_MAX_TIER[plan];
   const allowDowngrade = Boolean(params.allowModelDowngrade ?? GROQ_CONFIG.allowModelDowngradeOnFallback);
 
@@ -69,15 +81,30 @@ export function selectGroqModel(params: {
     };
   }
 
+  const complexity = mapEndpointToComplexity(params.endpointTag, params.studentMessage);
+
   let targetTier: ModelTier;
   if (params.preferredTier) {
     targetTier = params.preferredTier;
+  } else if (plan === 'free') {
+    targetTier = 'secondary_fast';
+  } else if (plan === 'plus') {
+    // Plus prioritizes 120B across tasks; when Eco Mode activates (>=85%), reserve 120B for core exam/lesson tasks
+    targetTier = params.ecoModeActive
+      ? PLUS_ESSENTIAL_HIGH_TASKS.has(complexity)
+        ? 'primary_high'
+        : 'secondary_fast'
+      : 'primary_high';
   } else {
-    const complexity = mapEndpointToComplexity(params.endpointTag, params.studentMessage);
-    targetTier = COMPLEX_TASKS.has(complexity) ? 'primary_high' : 'secondary_fast';
+    // Pro Smart Hybrid: 120B for complex teaching/exams/grading, 20B for quick turns & Eco Mode (>=80%)
+    if (params.ecoModeActive) {
+      targetTier = complexity === 'theory_grading' ? 'primary_high' : 'secondary_fast';
+    } else {
+      targetTier = PRO_HIGH_COMPLEXITY_TASKS.has(complexity) ? 'primary_high' : 'secondary_fast';
+    }
   }
 
-  // Enforce plan entitlement ceiling cleanly (no silent unauthorized escalation or downgrade)
+  // Enforce plan entitlement ceiling cleanly
   if (planAllowedMaxTier === 'secondary_fast' && targetTier === 'primary_high') {
     targetTier = 'secondary_fast';
   }
@@ -91,8 +118,8 @@ export function selectGroqModel(params: {
     allowExplicitDowngrade: allowDowngrade,
     reason:
       targetTier === 'primary_high'
-        ? `Selected ${model} for high-complexity reasoning/teaching.`
-        : `Selected ${model} for fast/lower-cost interaction.`,
+        ? `Selected ${model} (${plan} tier high-complexity reasoning).`
+        : `Selected ${model} (${plan}${params.ecoModeActive ? ' eco-mode' : ''} fast/cost-optimized route).`,
   };
 }
 

@@ -136,6 +136,7 @@ export interface UsageAuditRecord {
   requestId: string;
   idempotencyKey?: string;
   studentId?: string;
+  studentPlan?: StudentPlan;
   workspaceId?: string;
   provider: string;
   model: string;
@@ -145,6 +146,7 @@ export interface UsageAuditRecord {
   outputTokens: number;
   totalTokens: number;
   estimatedCostUsd: number;
+  estimatedCostNgn?: number;
   durationMs: number;
   status: 'completed' | 'partial' | 'aborted' | 'failed';
   retryCount: number;
@@ -158,6 +160,9 @@ export interface AIProviderGenerateRequest {
   studentId?: string;
   workspaceId?: string;
   studentPlan?: StudentPlan;
+  ecoModeActive?: boolean;
+  allowPaidFallback?: boolean;
+  fallbackPreferCheap?: boolean;
   endpointTag: string;
   model?: string;
   preferredTier?: ModelTier;
@@ -186,6 +191,9 @@ export interface AIProviderStreamRequest {
   studentId?: string;
   workspaceId?: string;
   studentPlan?: StudentPlan;
+  ecoModeActive?: boolean;
+  allowPaidFallback?: boolean;
+  fallbackPreferCheap?: boolean;
   endpointTag: string;
   model?: string;
   preferredTier?: ModelTier;

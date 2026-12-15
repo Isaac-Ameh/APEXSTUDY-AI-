@@ -1,34 +1,31 @@
 import { Request, Response } from 'express';
-import { getAuth } from '@clerk/express';
 import { supabaseAdmin, isSupabaseConfigured } from './supabaseClient';
-import { SUBSCRIPTION_PLANS, evaluateUsageStatus } from './subscriptionEngine';
-import { initializePaystackTransaction, verifyPaystackTransaction, isPaystackConfigured } from './paystack';
-
-function isClerkBackendEnabled(): boolean {
-  return Boolean(process.env.CLERK_PUBLISHABLE_KEY && process.env.CLERK_SECRET_KEY);
-}
-
-function getVerifiedClerkUserId(req: Request): string | null {
-  if (!isClerkBackendEnabled()) return null;
-  try {
-    const auth = getAuth(req);
-    return auth?.userId || null;
-  } catch {
-    return null;
-  }
-}
-
-function isMissingTableError(error: { code?: string; message?: string } | null | undefined): boolean {
-  if (!error) return false;
-  const msg = (error.message || '').toLowerCase();
-  return (
-    error.code === 'PGRST205' ||
-    error.code === '42P01' ||
-    msg.includes('could not find the table') ||
-    msg.includes('schema cache') ||
-    msg.includes('does not exist')
-  );
-}
+import {
+  isClerkBackendEnabled,
+  isMissingTableError,
+  lookupSupabaseProfileId,
+  resolveVerifiedClerkUserId,
+} from './clerkAuth';
+import {
+  BillingCycle,
+  PlanId,
+  SUBSCRIPTION_PLANS,
+  computePeriodEndDate,
+  getPlanPriceNgn,
+  normalizeBillingCycle,
+  normalizePlanId,
+} from './subscriptionEngine';
+import {
+  getUsageReportForUser,
+  resolveBillingContext,
+  setFallbackSubscription,
+} from './usageLedger';
+import {
+  initializePaystackTransaction,
+  isPaystackConfigured,
+  verifyPaystackTransaction,
+  verifyPaystackWebhookSignature,
+} from './paystack';
 
 let loggedSchemaWarning = false;
 function warnMissingSchemaOnce(detail?: string) {
@@ -40,9 +37,211 @@ function warnMissingSchemaOnce(detail?: string) {
 }
 
 // In-memory fallback stores when Supabase is not connected
-const fallbackProfiles = new Map<string, { id: string; clerk_user_id: string; email: string; full_name: string; institution?: string; study_level?: string }>();
-const fallbackSubscriptions = new Map<string, { user_id: string; plan_id: string; status: string; billing_cycle: string; current_period_end: string; renews_on: string }>();
-const fallbackCounters = new Map<string, { user_id: string; tokens_used: number; messages_used: number; exams_generated: number; billing_period_end: string }>();
+const fallbackProfiles = new Map<
+  string,
+  { id: string; clerk_user_id: string; email: string; full_name: string; institution?: string; study_level?: string }
+>();
+const fallbackInvoicesByUser = new Map<
+  string,
+  Array<{
+    id: string;
+    reference: string;
+    amount_ngn: number;
+    currency: string;
+    channel: string | null;
+    status: string;
+    plan_id: string;
+    billing_cycle: string;
+    created_at: string;
+  }>
+>();
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+function sanitizeCallbackUrl(rawUrl: string | undefined, req: Request): string {
+  const host = req.get('x-forwarded-host') || req.get('host') || 'localhost:3000';
+  const proto = (req.get('x-forwarded-proto') || req.protocol || 'http').split(',')[0].trim();
+  const fallbackOrigin = `${proto}://${host}`;
+  if (!rawUrl || typeof rawUrl !== 'string') return fallbackOrigin;
+  try {
+    const parsed = new URL(rawUrl);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+      return fallbackOrigin;
+    }
+    // Only permit callback redirects back to this app's own host or configured APP_URL
+    const allowedHosts = new Set<string>([host.toLowerCase()]);
+    if (process.env.APP_URL) {
+      try {
+        allowedHosts.add(new URL(process.env.APP_URL).host.toLowerCase());
+      } catch {
+        // Ignore invalid APP_URL
+      }
+    }
+    if (!allowedHosts.has(parsed.host.toLowerCase())) {
+      return fallbackOrigin;
+    }
+    return parsed.origin + parsed.pathname;
+  } catch {
+    return fallbackOrigin;
+  }
+}
+
+async function syncPlanCatalogBestEffort() {
+  if (!isSupabaseConfigured()) return;
+  const rowsBase = (['free', 'pro', 'plus'] as PlanId[]).map((id) => {
+    const p = SUBSCRIPTION_PLANS[id];
+    return {
+      id: p.id,
+      name: p.name,
+      monthly_price_ngn: p.monthlyPriceNgn,
+      yearly_price_ngn: p.yearlyPriceNgn,
+      max_workspaces: p.maxWorkspaces,
+      daily_messages: p.dailyMessages,
+      monthly_token_budget: p.monthlyTokenBudget,
+      max_exam_frequency_weekly: p.maxExamsWeekly,
+      max_upload_size_mb: p.maxUploadSizeMb,
+      model_tier: p.modelTier,
+    };
+  });
+  try {
+    await supabaseAdmin.from('subscription_plans').upsert(rowsBase, { onConflict: 'id' });
+  } catch {
+    // Non-fatal
+  }
+}
+
+async function fetchUserInvoices(userId: string) {
+  if (isSupabaseConfigured() && UUID_RE.test(userId)) {
+    const { data, error } = await supabaseAdmin
+      .from('payment_transactions')
+      .select('id, reference, amount_ngn, currency, channel, status, plan_id, billing_cycle, created_at')
+      .eq('user_id', userId)
+      .order('created_at', { ascending: false })
+      .limit(20);
+    if (!error && Array.isArray(data)) {
+      return data;
+    }
+  }
+  return fallbackInvoicesByUser.get(userId) || [];
+}
+
+async function activatePaidSubscription(params: {
+  userId: string;
+  planId: 'pro' | 'plus';
+  billingCycle: BillingCycle;
+  reference: string;
+  amountNgn: number;
+  channel?: string | null;
+  source: 'verify_endpoint' | 'paystack_webhook' | 'preview_simulation';
+}) {
+  const periodStart = new Date();
+  const periodEnd = computePeriodEndDate(periodStart, params.billingCycle);
+
+  if (isSupabaseConfigured() && UUID_RE.test(params.userId)) {
+    await syncPlanCatalogBestEffort();
+
+    // Idempotency check: avoid double-extending if this reference already succeeded
+    const { data: existingTx } = await supabaseAdmin
+      .from('payment_transactions')
+      .select('id, status')
+      .eq('reference', params.reference)
+      .maybeSingle();
+
+    if (existingTx?.status === 'success') {
+      const { data: currentSub } = await supabaseAdmin
+        .from('user_subscriptions')
+        .select('plan_id, billing_cycle, renews_on, current_period_end')
+        .eq('user_id', params.userId)
+        .maybeSingle();
+      return {
+        planId: normalizePlanId(currentSub?.plan_id || params.planId),
+        billingCycle: normalizeBillingCycle(currentSub?.billing_cycle || params.billingCycle),
+        renewsOn: currentSub?.renews_on || currentSub?.current_period_end || periodEnd.toISOString(),
+        alreadyProcessed: true,
+      };
+    }
+
+    await supabaseAdmin.from('user_subscriptions').upsert(
+      {
+        user_id: params.userId,
+        plan_id: params.planId,
+        status: 'active',
+        billing_cycle: params.billingCycle,
+        current_period_start: periodStart.toISOString(),
+        current_period_end: periodEnd.toISOString(),
+        renews_on: periodEnd.toISOString(),
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: 'user_id' }
+    );
+
+    if (existingTx?.id) {
+      await supabaseAdmin
+        .from('payment_transactions')
+        .update({
+          status: 'success',
+          channel: params.channel || null,
+          amount_ngn: params.amountNgn,
+        })
+        .eq('id', existingTx.id);
+    } else {
+      await supabaseAdmin.from('payment_transactions').insert({
+        user_id: params.userId,
+        reference: params.reference,
+        amount_ngn: params.amountNgn,
+        currency: 'NGN',
+        channel: params.channel || (params.source === 'preview_simulation' ? 'preview' : null),
+        status: 'success',
+        plan_id: params.planId,
+        billing_cycle: params.billingCycle,
+      });
+    }
+
+    await supabaseAdmin.from('subscription_history').insert({
+      user_id: params.userId,
+      event_type: 'UPGRADE_SUCCESS',
+      details: {
+        planId: params.planId,
+        billingCycle: params.billingCycle,
+        reference: params.reference,
+        amountNgn: params.amountNgn,
+        source: params.source,
+      },
+    });
+  } else {
+    setFallbackSubscription(params.userId, {
+      user_id: params.userId,
+      plan_id: params.planId,
+      status: 'active',
+      billing_cycle: params.billingCycle,
+      current_period_start: periodStart.toISOString(),
+      current_period_end: periodEnd.toISOString(),
+      renews_on: periodEnd.toISOString(),
+    });
+    const prev = fallbackInvoicesByUser.get(params.userId) || [];
+    if (!prev.some((tx) => tx.reference === params.reference)) {
+      prev.unshift({
+        id: `tx-${Date.now()}`,
+        reference: params.reference,
+        amount_ngn: params.amountNgn,
+        currency: 'NGN',
+        channel: params.channel || 'preview',
+        status: 'success',
+        plan_id: params.planId,
+        billing_cycle: params.billingCycle,
+        created_at: new Date().toISOString(),
+      });
+      fallbackInvoicesByUser.set(params.userId, prev);
+    }
+  }
+
+  return {
+    planId: params.planId,
+    billingCycle: params.billingCycle,
+    renewsOn: periodEnd.toISOString(),
+    alreadyProcessed: false,
+  };
+}
 
 export async function handleAuthSync(req: Request, res: Response) {
   try {
@@ -55,7 +254,7 @@ export async function handleAuthSync(req: Request, res: Response) {
       initials?: string;
     };
 
-    const verifiedClerkUserId = getVerifiedClerkUserId(req);
+    const verifiedClerkUserId = await resolveVerifiedClerkUserId(req);
     if (isClerkBackendEnabled()) {
       if (!verifiedClerkUserId) {
         return res.status(401).json({ error: 'Authentication required for user sync.' });
@@ -80,7 +279,6 @@ export async function handleAuthSync(req: Request, res: Response) {
       initials: initials || 'AS',
     };
     let syncedToSupabase = false;
-
     let schemaMissing = false;
 
     if (isSupabaseConfigured()) {
@@ -144,24 +342,9 @@ export async function handleAuthSync(req: Request, res: Response) {
         }
       }
 
-      // Best-effort ensure default subscription & usage counters exist when profile synced
       if (syncedToSupabase) {
         try {
-          await supabaseAdmin.from('subscription_plans').upsert(
-            {
-              id: 'free',
-              name: 'Free Tier',
-              monthly_price_ngn: 0,
-              yearly_price_ngn: 0,
-              max_workspaces: 2,
-              daily_messages: 15,
-              monthly_token_budget: 2000000,
-              max_exam_frequency_weekly: 2,
-              max_upload_size_mb: 15,
-              model_tier: 'gpt-oss-20b',
-            },
-            { onConflict: 'id' }
-          );
+          await syncPlanCatalogBestEffort();
 
           const { data: existingSub } = await supabaseAdmin
             .from('user_subscriptions')
@@ -171,8 +354,7 @@ export async function handleAuthSync(req: Request, res: Response) {
             .maybeSingle();
 
           const periodStart = new Date();
-          const periodEnd = new Date();
-          periodEnd.setMonth(periodEnd.getMonth() + 1);
+          const periodEnd = computePeriodEndDate(periodStart, 'monthly');
 
           if (!existingSub) {
             const { error: subErr } = await supabaseAdmin.from('user_subscriptions').insert({
@@ -217,7 +399,6 @@ export async function handleAuthSync(req: Request, res: Response) {
     }
 
     if (!syncedToSupabase) {
-      // Fallback local memory sync
       if (!fallbackProfiles.has(effectiveClerkUserId)) {
         fallbackProfiles.set(effectiveClerkUserId, {
           id: effectiveClerkUserId,
@@ -227,21 +408,16 @@ export async function handleAuthSync(req: Request, res: Response) {
           institution: savedProfile.institution,
           study_level: savedProfile.studyLevel,
         });
-        const periodEnd = new Date(Date.now() + 30 * 86400 * 1000).toISOString();
-        fallbackSubscriptions.set(effectiveClerkUserId, {
+        const periodStart = new Date();
+        const periodEnd = computePeriodEndDate(periodStart, 'monthly');
+        setFallbackSubscription(effectiveClerkUserId, {
           user_id: effectiveClerkUserId,
           plan_id: 'free',
           status: 'active',
           billing_cycle: 'monthly',
-          current_period_end: periodEnd,
-          renews_on: periodEnd,
-        });
-        fallbackCounters.set(effectiveClerkUserId, {
-          user_id: effectiveClerkUserId,
-          tokens_used: 0,
-          messages_used: 0,
-          exams_generated: 0,
-          billing_period_end: periodEnd,
+          current_period_start: periodStart.toISOString(),
+          current_period_end: periodEnd.toISOString(),
+          renews_on: periodEnd.toISOString(),
         });
       }
     }
@@ -270,7 +446,7 @@ export async function handleUpdateProfile(req: Request, res: Response) {
       initials?: string;
     };
 
-    const verifiedClerkUserId = getVerifiedClerkUserId(req);
+    const verifiedClerkUserId = await resolveVerifiedClerkUserId(req);
     if (isClerkBackendEnabled()) {
       if (!verifiedClerkUserId) {
         return res.status(401).json({ error: 'Authentication required to update profile.' });
@@ -333,53 +509,48 @@ export async function handleUpdateProfile(req: Request, res: Response) {
 
 export async function handleGetSubscriptionStatus(req: Request, res: Response) {
   try {
-    if (isClerkBackendEnabled() && !getVerifiedClerkUserId(req)) {
+    const verifiedClerkUserId = await resolveVerifiedClerkUserId(req);
+    if (isClerkBackendEnabled() && !verifiedClerkUserId) {
       return res.status(401).json({ error: 'Authentication required.' });
     }
-    const userId = (req.query.userId || req.body.userId || 'user-adaora') as string;
 
-    let planId = 'free';
-    let billingEnd = new Date(Date.now() + 30 * 86400 * 1000).toISOString();
-    let counter = { tokens_used: 0, messages_used: 0, exams_generated: 0, billing_period_end: billingEnd };
-
-    if (isSupabaseConfigured()) {
-      const { data: sub } = await supabaseAdmin
-        .from('user_subscriptions')
-        .select('plan_id, current_period_end')
-        .eq('user_id', userId)
-        .eq('status', 'active')
-        .single();
-
-      if (sub) {
-        planId = sub.plan_id;
-        billingEnd = sub.current_period_end;
-      }
-
-      const { data: cnt } = await supabaseAdmin
-        .from('user_usage_counters')
-        .select('*')
-        .eq('user_id', userId)
-        .order('billing_period_start', { ascending: false })
-        .limit(1)
-        .single();
-
-      if (cnt) {
-        counter = cnt;
-      }
-    } else {
-      const sub = fallbackSubscriptions.get(userId);
-      if (sub) {
-        planId = sub.plan_id;
-        billingEnd = sub.current_period_end;
-      }
-      const cnt = fallbackCounters.get(userId);
-      if (cnt) {
-        counter = cnt;
-      }
+    const billing = await resolveBillingContext(req);
+    if (!billing) {
+      return res.status(400).json({ error: 'User identifier is required.' });
     }
 
-    const report = evaluateUsageStatus(planId, counter, billingEnd);
-    return res.json({ ok: true, subscription: report, plans: SUBSCRIPTION_PLANS });
+    const [report, invoices] = await Promise.all([
+      getUsageReportForUser(billing),
+      fetchUserInvoices(billing.userId),
+    ]);
+
+    return res.json({
+      ok: true,
+      subscription: report,
+      plans: SUBSCRIPTION_PLANS,
+      paystackConfigured: isPaystackConfigured(),
+      invoices,
+    });
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : String(err);
+    return res.status(500).json({ error: msg });
+  }
+}
+
+export async function handleGetInvoices(req: Request, res: Response) {
+  try {
+    const verifiedClerkUserId = await resolveVerifiedClerkUserId(req);
+    if (isClerkBackendEnabled() && !verifiedClerkUserId) {
+      return res.status(401).json({ error: 'Authentication required.' });
+    }
+
+    const billing = await resolveBillingContext(req);
+    if (!billing) {
+      return res.status(400).json({ error: 'User identifier is required.' });
+    }
+
+    const invoices = await fetchUserInvoices(billing.userId);
+    return res.json({ ok: true, invoices });
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : String(err);
     return res.status(500).json({ error: msg });
@@ -388,36 +559,49 @@ export async function handleGetSubscriptionStatus(req: Request, res: Response) {
 
 export async function handleCheckout(req: Request, res: Response) {
   try {
-    if (isClerkBackendEnabled() && !getVerifiedClerkUserId(req)) {
+    const verifiedClerkUserId = await resolveVerifiedClerkUserId(req);
+    if (isClerkBackendEnabled() && !verifiedClerkUserId) {
       return res.status(401).json({ error: 'Authentication required.' });
     }
-    const { userId, email, planId, billingCycle, callbackUrl } = req.body as {
-      userId: string;
-      email: string;
-      planId: 'pro' | 'plus';
-      billingCycle: 'monthly' | 'yearly';
-      callbackUrl: string;
+
+    const { userId: requestedUserId, email, planId: rawPlanId, billingCycle: rawCycle, callbackUrl } = req.body as {
+      userId?: string;
+      email?: string;
+      planId?: string;
+      billingCycle?: string;
+      callbackUrl?: string;
     };
 
-    if (!userId || !email || !planId || !billingCycle) {
-      return res.status(400).json({ error: 'Missing required checkout parameters.' });
+    let userId = requestedUserId || '';
+    if (verifiedClerkUserId) {
+      const { profileId } = await lookupSupabaseProfileId(verifiedClerkUserId);
+      userId = profileId || verifiedClerkUserId;
     }
 
-    const plan = SUBSCRIPTION_PLANS[planId];
-    if (!plan) {
-      return res.status(400).json({ error: 'Invalid subscription plan.' });
+    const planId = rawPlanId === 'pro' || rawPlanId === 'plus' ? rawPlanId : null;
+    const billingCycle: BillingCycle = rawCycle === 'semester' ? 'semester' : 'monthly';
+
+    if (!userId || !email || !planId) {
+      return res.status(400).json({ error: 'Missing required checkout parameters (planId must be pro or plus).' });
     }
 
-    const amountNgn = billingCycle === 'yearly' ? plan.yearlyPriceNgn : plan.monthlyPriceNgn;
-    const reference = `apex_${planId}_${billingCycle}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+    const amountNgn = getPlanPriceNgn(planId, billingCycle);
+    if (amountNgn <= 0) {
+      return res.status(400).json({ error: 'Invalid subscription price configuration.' });
+    }
+
+    const reference = `apex_${planId}_${billingCycle}_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+    const safeCallback = sanitizeCallbackUrl(callbackUrl, req);
 
     if (!isPaystackConfigured()) {
-      // Simulation mode if Paystack key not set
       return res.json({
         ok: true,
         simulation: true,
-        authorizationUrl: `${callbackUrl || 'http://localhost:3000'}/settings?reference=${reference}&simulated=true&planId=${planId}&billingCycle=${billingCycle}`,
         reference,
+        planId,
+        billingCycle,
+        amountNgn,
+        authorizationUrl: `${safeCallback}?reference=${encodeURIComponent(reference)}&simulated=true&planId=${planId}&billingCycle=${billingCycle}`,
       });
     }
 
@@ -425,16 +609,22 @@ export async function handleCheckout(req: Request, res: Response) {
       email,
       amountNgn,
       reference,
-      callbackUrl: callbackUrl || 'http://localhost:3000/settings',
-      metadata: { userId, planId, billingCycle },
+      callbackUrl: safeCallback,
+      metadata: {
+        userId,
+        clerkUserId: verifiedClerkUserId || undefined,
+        planId,
+        billingCycle,
+        expectedAmountNgn: amountNgn,
+      },
     });
 
-    if (!paystackRes.status || !paystackRes.data) {
+    if (!paystackRes.status || !paystackRes.data?.authorization_url) {
       return res.status(400).json({ error: paystackRes.message || 'Failed to initialize Paystack transaction.' });
     }
 
-    // Record pending transaction
-    if (isSupabaseConfigured()) {
+    if (isSupabaseConfigured() && UUID_RE.test(userId)) {
+      await syncPlanCatalogBestEffort();
       await supabaseAdmin.from('payment_transactions').insert({
         user_id: userId,
         reference,
@@ -451,6 +641,9 @@ export async function handleCheckout(req: Request, res: Response) {
       simulation: false,
       authorizationUrl: paystackRes.data.authorization_url,
       reference,
+      planId,
+      billingCycle,
+      amountNgn,
     });
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : String(err);
@@ -460,90 +653,177 @@ export async function handleCheckout(req: Request, res: Response) {
 
 export async function handleVerifyPayment(req: Request, res: Response) {
   try {
-    if (isClerkBackendEnabled() && !getVerifiedClerkUserId(req)) {
+    const verifiedClerkUserId = await resolveVerifiedClerkUserId(req);
+    if (isClerkBackendEnabled() && !verifiedClerkUserId) {
       return res.status(401).json({ error: 'Authentication required.' });
     }
-    const { reference, userId, planId, billingCycle, simulated } = req.body as {
-      reference: string;
-      userId: string;
-      planId: 'pro' | 'plus';
-      billingCycle: 'monthly' | 'yearly';
-      simulated?: boolean;
+
+    const { reference, userId: requestedUserId, planId: requestedPlanId, billingCycle: requestedCycle } = req.body as {
+      reference?: string;
+      userId?: string;
+      planId?: string;
+      billingCycle?: string;
     };
 
-    if (!reference || !userId || !planId || !billingCycle) {
-      return res.status(400).json({ error: 'Missing verification parameters.' });
+    let userId = requestedUserId || '';
+    if (verifiedClerkUserId) {
+      const { profileId } = await lookupSupabaseProfileId(verifiedClerkUserId);
+      userId = profileId || verifiedClerkUserId;
     }
 
-    let verified = Boolean(simulated);
-    if (!verified && isPaystackConfigured()) {
+    if (!reference || !userId) {
+      return res.status(400).json({ error: 'Payment reference and authenticated user are required.' });
+    }
+
+    const paystackLive = isPaystackConfigured();
+
+    if (paystackLive) {
+      // Strictly verify transaction with Paystack API; never allow client-supplied simulation bypass
       const verifyRes = await verifyPaystackTransaction(reference);
-      if (verifyRes.status && verifyRes.data?.status === 'success') {
-        verified = true;
+      if (!verifyRes.status || verifyRes.data?.status !== 'success') {
+        return res.status(400).json({ error: 'Payment was not confirmed as successful by Paystack.' });
       }
-    } else if (!isPaystackConfigured()) {
-      verified = true; // Auto-verify in simulation mode
-    }
 
-    if (!verified) {
-      return res.status(400).json({ error: 'Payment verification failed or pending.' });
-    }
+      const meta = (verifyRes.data.metadata || {}) as Record<string, unknown>;
+      const metaUserId = typeof meta.userId === 'string' ? meta.userId : '';
+      const metaClerkId = typeof meta.clerkUserId === 'string' ? meta.clerkUserId : '';
+      if (metaUserId && metaUserId !== userId && (!verifiedClerkUserId || metaClerkId !== verifiedClerkUserId)) {
+        return res.status(403).json({ error: 'Payment reference does not belong to this account.' });
+      }
 
-    const plan = SUBSCRIPTION_PLANS[planId];
-    const amountNgn = billingCycle === 'yearly' ? plan.yearlyPriceNgn : plan.monthlyPriceNgn;
+      const verifiedPlanId =
+        meta.planId === 'pro' || meta.planId === 'plus'
+          ? meta.planId
+          : requestedPlanId === 'pro' || requestedPlanId === 'plus'
+            ? requestedPlanId
+            : null;
+      const verifiedCycle: BillingCycle =
+        meta.billingCycle === 'semester' || meta.billingCycle === 'monthly'
+          ? meta.billingCycle
+          : requestedCycle === 'semester'
+            ? 'semester'
+            : 'monthly';
 
-    const periodStart = new Date();
-    const periodEnd = new Date();
-    if (billingCycle === 'yearly') {
-      periodEnd.setFullYear(periodEnd.getFullYear() + 1);
-    } else {
-      periodEnd.setMonth(periodEnd.getMonth() + 1);
-    }
+      if (!verifiedPlanId) {
+        return res.status(400).json({ error: 'Could not determine subscription plan from Paystack transaction.' });
+      }
 
-    if (isSupabaseConfigured()) {
-      // Update or insert subscription
-      await supabaseAdmin.from('user_subscriptions').upsert({
-        user_id: userId,
-        plan_id: planId,
-        status: 'active',
-        billing_cycle: billingCycle,
-        current_period_start: periodStart.toISOString(),
-        current_period_end: periodEnd.toISOString(),
-        renews_on: periodEnd.toISOString(),
-        updated_at: new Date().toISOString(),
-      }, { onConflict: 'user_id' });
+      const expectedAmountNgn = getPlanPriceNgn(verifiedPlanId, verifiedCycle);
+      const paidKobo = Number(verifyRes.data.amount || 0);
+      const currency = String(verifyRes.data.currency || 'NGN').toUpperCase();
+      if (currency !== 'NGN' || paidKobo < expectedAmountNgn * 100) {
+        return res.status(400).json({ error: 'Verified Paystack amount does not match the selected plan price.' });
+      }
 
-      // Record successful transaction
-      await supabaseAdmin.from('payment_transactions').insert({
-        user_id: userId,
+      const activated = await activatePaidSubscription({
+        userId,
+        planId: verifiedPlanId,
+        billingCycle: verifiedCycle,
         reference,
-        amount_ngn: amountNgn,
-        currency: 'NGN',
-        status: 'success',
-        plan_id: planId,
-        billing_cycle: billingCycle,
+        amountNgn: Math.round(paidKobo / 100),
+        channel: verifyRes.data.channel || 'paystack',
+        source: 'verify_endpoint',
       });
 
-      // Log subscription history
-      await supabaseAdmin.from('subscription_history').insert({
-        user_id: userId,
-        event_type: 'UPGRADE_SUCCESS',
-        details: { planId, billingCycle, reference, amountNgn },
-      });
-    } else {
-      fallbackSubscriptions.set(userId, {
-        user_id: userId,
-        plan_id: planId,
-        status: 'active',
-        billing_cycle: billingCycle,
-        current_period_end: periodEnd.toISOString(),
-        renews_on: periodEnd.toISOString(),
+      const billing = await resolveBillingContext(req, userId);
+      const usage = billing ? await getUsageReportForUser(billing) : null;
+      const invoices = await fetchUserInvoices(userId);
+
+      return res.json({
+        ok: true,
+        ...activated,
+        subscription: usage,
+        invoices,
       });
     }
 
-    return res.json({ ok: true, planId, billingCycle, renewsOn: periodEnd.toISOString() });
+    // Preview simulation mode (only reachable when PAYSTACK_SECRET_KEY is not configured in Secrets)
+    const simPlanId = requestedPlanId === 'pro' || requestedPlanId === 'plus' ? requestedPlanId : null;
+    const simCycle: BillingCycle = requestedCycle === 'semester' ? 'semester' : 'monthly';
+    if (!simPlanId || !reference.startsWith('apex_')) {
+      return res.status(400).json({ error: 'Invalid preview checkout parameters.' });
+    }
+
+    const expectedAmountNgn = getPlanPriceNgn(simPlanId, simCycle);
+    const activated = await activatePaidSubscription({
+      userId,
+      planId: simPlanId,
+      billingCycle: simCycle,
+      reference,
+      amountNgn: expectedAmountNgn,
+      channel: 'preview',
+      source: 'preview_simulation',
+    });
+
+    const billing = await resolveBillingContext(req, userId);
+    const usage = billing ? await getUsageReportForUser(billing) : null;
+    const invoices = await fetchUserInvoices(userId);
+
+    return res.json({
+      ok: true,
+      simulation: true,
+      ...activated,
+      subscription: usage,
+      invoices,
+    });
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : String(err);
     return res.status(500).json({ error: msg });
+  }
+}
+
+export async function handlePaystackWebhook(req: Request, res: Response) {
+  try {
+    if (!isPaystackConfigured()) {
+      return res.status(503).json({ error: 'Paystack webhook disabled (secret not configured).' });
+    }
+
+    const rawBody = (req as Request & { rawBody?: Buffer }).rawBody;
+    const signature = req.header('x-paystack-signature');
+    if (!rawBody || !verifyPaystackWebhookSignature(rawBody, signature)) {
+      return res.status(401).json({ error: 'Invalid Paystack webhook signature.' });
+    }
+
+    const event = req.body as {
+      event?: string;
+      data?: {
+        status?: string;
+        reference?: string;
+        amount?: number;
+        currency?: string;
+        channel?: string;
+        metadata?: Record<string, unknown>;
+      };
+    };
+
+    if (event?.event === 'charge.success' && event.data?.status === 'success' && event.data.reference) {
+      const meta = event.data.metadata || {};
+      const userId = typeof meta.userId === 'string' ? meta.userId : '';
+      const planId = meta.planId === 'pro' || meta.planId === 'plus' ? meta.planId : null;
+      const billingCycle: BillingCycle = meta.billingCycle === 'semester' ? 'semester' : 'monthly';
+      const paidKobo = Number(event.data.amount || 0);
+      const currency = String(event.data.currency || 'NGN').toUpperCase();
+
+      if (userId && planId) {
+        const expectedAmountNgn = getPlanPriceNgn(planId, billingCycle);
+        if (currency === 'NGN' && paidKobo >= expectedAmountNgn * 100) {
+          await activatePaidSubscription({
+            userId,
+            planId,
+            billingCycle,
+            reference: event.data.reference,
+            amountNgn: Math.round(paidKobo / 100),
+            channel: event.data.channel || 'paystack',
+            source: 'paystack_webhook',
+          });
+        }
+      }
+    }
+
+    return res.status(200).json({ ok: true });
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : String(err);
+    console.error('[Paystack Webhook] Error:', msg);
+    return res.status(500).json({ error: 'Webhook processing error.' });
   }
 }

@@ -34,16 +34,16 @@ export function ExpandModal({
       role="dialog"
       aria-modal="true"
       aria-label={title}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-3 sm:p-6"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-2 sm:p-6"
       onClick={onClose}
     >
       <div
-        className="w-full max-w-5xl max-h-[92vh] rounded-lg bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant shadow-2xl flex flex-col overflow-hidden"
+        className="w-full max-w-5xl max-h-[92dvh] rounded-lg bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant shadow-2xl flex flex-col overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
         <header className="px-4 sm:px-5 py-3 sm:py-3.5 border-b border-light-outline-variant dark:border-dark-outline-variant flex items-center justify-between gap-3 sm:gap-4 bg-light-surface-container-low dark:bg-dark-surface-container">
           <div className="min-w-0">
-            <h3 className="font-headline text-headline-sm text-light-on-surface dark:text-dark-on-surface truncate">
+            <h3 className="font-headline text-headline-sm text-light-on-surface dark:text-dark-on-surface line-clamp-2 sm:truncate">
               {title}
             </h3>
             {subtitle && (
@@ -56,7 +56,7 @@ export function ExpandModal({
             type="button"
             onClick={onClose}
             aria-label="Close expanded view"
-            className="inline-flex items-center gap-1.5 rounded-full border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-low px-3 sm:px-3.5 py-1.5 font-label text-label-md text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container shrink-0"
+            className="min-h-[40px] inline-flex items-center gap-1.5 rounded-full border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-low px-3.5 py-1.5 font-label text-label-md text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container shrink-0"
           >
             <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
               close_fullscreen
@@ -624,7 +624,7 @@ export function PseudocodeTraceBlock({ payload }: { payload: TracePayload }) {
                   if (activeStepIdx >= steps.length - 1) setActiveStepIdx(0);
                   setIsPlaying((p) => !p);
                 }}
-                className="inline-flex items-center gap-1 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary px-3 py-1 font-label text-label-md"
+                className="min-h-[38px] inline-flex items-center gap-1 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary px-3.5 py-1.5 font-label text-label-md"
               >
                 <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
                   {isPlaying ? 'pause' : 'play_arrow'}
@@ -638,7 +638,7 @@ export function PseudocodeTraceBlock({ payload }: { payload: TracePayload }) {
                   setIsPlaying(false);
                   setActiveStepIdx((p) => Math.max(0, p - 1));
                 }}
-                className="rounded-full border border-light-outline-variant dark:border-dark-outline-variant px-2.5 py-1 font-label text-label-sm disabled:opacity-40"
+                className="min-h-[38px] rounded-full border border-light-outline-variant dark:border-dark-outline-variant px-3 py-1.5 font-label text-label-sm disabled:opacity-40"
               >
                 Prev
               </button>
@@ -649,7 +649,7 @@ export function PseudocodeTraceBlock({ payload }: { payload: TracePayload }) {
                   setIsPlaying(false);
                   setActiveStepIdx((p) => Math.min(steps.length - 1, p + 1));
                 }}
-                className="rounded-full border border-light-outline-variant dark:border-dark-outline-variant px-2.5 py-1 font-label text-label-sm disabled:opacity-40"
+                className="min-h-[38px] rounded-full border border-light-outline-variant dark:border-dark-outline-variant px-3 py-1.5 font-label text-label-sm disabled:opacity-40"
               >
                 Next
               </button>
@@ -797,7 +797,7 @@ export function ProofBlock({ payload }: { payload: ProofPayload }) {
             <span className="material-symbols-outlined text-[18px] text-light-primary dark:text-dark-primary shrink-0" aria-hidden="true">
               functions
             </span>
-            <span className="font-headline text-headline-sm text-light-on-surface dark:text-dark-on-surface truncate">
+            <span className="font-headline text-headline-sm text-light-on-surface dark:text-dark-on-surface line-clamp-2 sm:truncate">
               {payload.title || 'Step-by-step proof'}
             </span>
             <span className="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums shrink-0">
@@ -808,7 +808,7 @@ export function ProofBlock({ payload }: { payload: ProofPayload }) {
             <button
               type="button"
               onClick={() => setExpanded(true)}
-              className="inline-flex items-center gap-1 rounded-full border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-low px-3 py-1 font-label text-label-sm text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container"
+              className="min-h-[38px] inline-flex items-center gap-1 rounded-full border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-low px-3 py-1.5 font-label text-label-sm text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container"
             >
               <span className="material-symbols-outlined text-[14px]" aria-hidden="true">
                 open_in_full
@@ -818,7 +818,7 @@ export function ProofBlock({ payload }: { payload: ProofPayload }) {
             <button
               type="button"
               onClick={() => setIsOpen((o) => !o)}
-              className="inline-flex items-center gap-1 rounded-full bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant px-3.5 py-1 font-label text-label-md text-light-primary dark:text-dark-primary hover:bg-light-surface-container"
+              className="min-h-[38px] inline-flex items-center gap-1 rounded-full bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant px-3.5 py-1.5 font-label text-label-md text-light-primary dark:text-dark-primary hover:bg-light-surface-container"
             >
               <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
                 {isOpen ? 'expand_less' : 'expand_more'}

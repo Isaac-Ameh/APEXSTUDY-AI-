@@ -1,0 +1,77 @@
+import { Request } from 'express';
+import { getAuth, verifyToken } from '@clerk/express';
+import { supabaseAdmin, isSupabaseConfigured } from './supabaseClient';
+
+export function isClerkBackendEnabled(): boolean {
+  return Boolean(process.env.CLERK_PUBLISHABLE_KEY && process.env.CLERK_SECRET_KEY);
+}
+
+export function extractBearerToken(req: Request): string | null {
+  const authHeader = req.headers.authorization;
+  if (!authHeader || typeof authHeader !== 'string') return null;
+  const match = authHeader.match(/^Bearer\s+(.+)$/i);
+  return match?.[1]?.trim() || null;
+}
+
+export async function resolveVerifiedClerkUserId(req: Request): Promise<string | null> {
+  if (!isClerkBackendEnabled()) return null;
+
+  try {
+    const auth = getAuth(req);
+    if (auth?.userId) return auth.userId;
+  } catch {
+    // Fall through to direct JWT verification
+  }
+
+  const bearerToken = extractBearerToken(req);
+  const secretKey = process.env.CLERK_SECRET_KEY;
+  if (bearerToken && secretKey) {
+    try {
+      const verified = await verifyToken(bearerToken, { secretKey });
+      if (verified?.sub) {
+        return verified.sub;
+      }
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      console.warn('[Clerk] Bearer token verification failed:', msg);
+    }
+  }
+
+  return null;
+}
+
+export function isMissingTableError(error: { code?: string; message?: string } | null | undefined): boolean {
+  if (!error) return false;
+  const msg = (error.message || '').toLowerCase();
+  return (
+    error.code === 'PGRST205' ||
+    error.code === '42P01' ||
+    msg.includes('could not find the table') ||
+    msg.includes('schema cache') ||
+    msg.includes('does not exist')
+  );
+}
+
+export async function lookupSupabaseProfileId(clerkUserId: string): Promise<{
+  profileId: string | null;
+  schemaMissing: boolean;
+}> {
+  if (!isSupabaseConfigured()) {
+    return { profileId: null, schemaMissing: false };
+  }
+
+  const { data, error } = await supabaseAdmin
+    .from('user_profiles')
+    .select('id')
+    .eq('clerk_user_id', clerkUserId)
+    .maybeSingle();
+
+  if (error) {
+    if (isMissingTableError(error)) {
+      return { profileId: null, schemaMissing: true };
+    }
+    throw new Error(error.message);
+  }
+
+  return { profileId: data?.id || null, schemaMissing: false };
+}

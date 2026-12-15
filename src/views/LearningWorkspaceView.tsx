@@ -2057,7 +2057,7 @@ export function LearningWorkspaceView({
               type="button"
               onClick={onBack}
               aria-label="Back to workspaces"
-              className="inline-flex items-center justify-center w-9 h-9 md:w-10 md:h-10 rounded-full text-light-on-surface-variant dark:text-dark-on-surface-variant transition-colors duration-state-change ease-state-change hover:bg-light-surface-container dark:hover:bg-dark-surface-container focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary shrink-0"
+              className="inline-flex items-center justify-center w-10 h-10 rounded-full text-light-on-surface-variant dark:text-dark-on-surface-variant transition-colors duration-state-change ease-state-change hover:bg-light-surface-container dark:hover:bg-dark-surface-container focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary shrink-0"
             >
               <span className="material-symbols-outlined text-[20px]" aria-hidden="true">
                 arrow_back
@@ -2176,7 +2176,7 @@ export function LearningWorkspaceView({
             </div>
 
             {/* Mobile Tool Icon Strip (Stitch course_learning_conversation_mobile) */}
-            <div className="flex md:hidden items-center gap-1 relative" ref={mobileMenuRef}>
+            <div className="flex md:hidden items-center gap-0.5 relative" ref={mobileMenuRef}>
               <button
                 type="button"
                 aria-label="View outline"
@@ -2184,7 +2184,7 @@ export function LearningWorkspaceView({
                   setShowMobileMenu(false);
                   setActiveDrawer((d) => (d === 'outline' ? 'none' : 'outline'));
                 }}
-                className="inline-flex items-center justify-center w-9 h-9 rounded-full text-light-on-surface-variant dark:text-dark-on-surface-variant transition-colors duration-state-change ease-state-change hover:bg-light-surface-container dark:hover:bg-dark-surface-container"
+                className="inline-flex items-center justify-center w-10 h-10 rounded-full text-light-on-surface-variant dark:text-dark-on-surface-variant transition-colors duration-state-change ease-state-change hover:bg-light-surface-container dark:hover:bg-dark-surface-container"
               >
                 <span className="material-symbols-outlined text-[20px]" aria-hidden="true">
                   list_alt
@@ -2198,7 +2198,7 @@ export function LearningWorkspaceView({
                   setShowMobileMenu(false);
                   onOpenExamSetup();
                 }}
-                className="inline-flex items-center justify-center w-9 h-9 rounded-full text-light-primary dark:text-dark-primary transition-colors duration-state-change ease-state-change hover:bg-light-surface-container dark:hover:bg-dark-surface-container"
+                className="inline-flex items-center justify-center w-10 h-10 rounded-full text-light-primary dark:text-dark-primary transition-colors duration-state-change ease-state-change hover:bg-light-surface-container dark:hover:bg-dark-surface-container"
               >
                 <span className="material-symbols-outlined text-[20px]" aria-hidden="true">
                   quiz
@@ -2210,7 +2210,7 @@ export function LearningWorkspaceView({
                 aria-label="Materials and workspace settings"
                 aria-expanded={showMobileMenu}
                 onClick={() => setShowMobileMenu((open) => !open)}
-                className="inline-flex items-center justify-center w-9 h-9 rounded-full text-light-on-surface-variant dark:text-dark-on-surface-variant transition-colors duration-state-change ease-state-change hover:bg-light-surface-container dark:hover:bg-dark-surface-container"
+                className="inline-flex items-center justify-center w-10 h-10 rounded-full text-light-on-surface-variant dark:text-dark-on-surface-variant transition-colors duration-state-change ease-state-change hover:bg-light-surface-container dark:hover:bg-dark-surface-container"
               >
                 <span className="material-symbols-outlined text-[20px]" aria-hidden="true">
                   more_vert
@@ -2221,7 +2221,7 @@ export function LearningWorkspaceView({
                 <div
                   role="menu"
                   aria-label="More workspace options"
-                  className="absolute right-0 top-11 z-40 w-56 rounded-md bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant shadow-lg py-1.5 flex flex-col"
+                  className="absolute right-0 top-12 z-40 w-56 max-w-[calc(100vw-1rem)] rounded-md bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant shadow-lg py-1.5 flex flex-col"
                 >
                   <button
                     type="button"
@@ -2312,7 +2312,7 @@ export function LearningWorkspaceView({
                 type="button"
                 onClick={() => setActiveDrawer('none')}
                 aria-label="Close panel"
-                className="p-2 rounded-full hover:bg-light-surface-container text-light-on-surface-variant"
+                className="inline-flex items-center justify-center w-11 h-11 -mr-2 rounded-full hover:bg-light-surface-container text-light-on-surface-variant"
               >
                 <span className="material-symbols-outlined text-[20px]" aria-hidden="true">
                   close
@@ -2341,7 +2341,7 @@ export function LearningWorkspaceView({
                       type="button"
                       disabled={isStreaming || isRefreshingOutline}
                       onClick={handleRefreshOutlineWithAI}
-                      className="inline-flex items-center gap-1.5 font-label text-label-md text-light-primary dark:text-dark-primary hover:underline disabled:opacity-50"
+                      className="inline-flex items-center gap-1.5 min-h-[40px] text-left font-label text-label-md text-light-primary dark:text-dark-primary hover:underline disabled:opacity-50"
                     >
                       <span
                         className={`material-symbols-outlined text-[16px] ${isRefreshingOutline ? 'animate-spin' : ''}`}
@@ -2374,11 +2374,11 @@ export function LearningWorkspaceView({
                           }`}
                         >
                           <div className="flex flex-col gap-1 min-w-0">
-                            <div className="flex items-center gap-2">
-                              <span className="font-mono text-mono-sm text-light-primary tabular-nums">
+                            <div className="flex items-start gap-2">
+                              <span className="font-mono text-mono-sm text-light-primary tabular-nums shrink-0 mt-0.5">
                                 {String(idx + 1).padStart(2, '0')}
                               </span>
-                              <span className="font-label text-label-lg text-light-on-surface dark:text-dark-on-surface truncate">
+                              <span className="font-label text-label-lg text-light-on-surface dark:text-dark-on-surface line-clamp-2">
                                 {topic.title}
                               </span>
                             </div>
@@ -2394,7 +2394,7 @@ export function LearningWorkspaceView({
                             type="button"
                             disabled={isStreaming}
                             onClick={() => handleStartTopicLesson(idx)}
-                            className="rounded-full border border-light-outline-variant bg-light-surface-container-lowest px-3 py-1 font-label text-label-md text-light-primary hover:bg-light-surface-container shrink-0 disabled:opacity-50"
+                            className="min-h-[40px] rounded-full border border-light-outline-variant bg-light-surface-container-lowest px-3.5 py-1.5 font-label text-label-md text-light-primary hover:bg-light-surface-container shrink-0 disabled:opacity-50"
                           >
                             {topic.status === 'completed' ? 'Revisit' : isCurrent ? 'Teach' : 'Start'}
                           </button>
@@ -2534,7 +2534,7 @@ export function LearningWorkspaceView({
       )}
 
       {/* Single Continuous Learning Conversation */}
-      <main className="flex-1 w-full max-w-[780px] mx-auto px-4 sm:px-6 pt-5 pb-40 md:pt-8 md:pb-48 flex flex-col gap-6 md:gap-10 min-w-0">
+      <main className="flex-1 w-full max-w-[780px] mx-auto px-4 sm:px-6 pt-5 pb-44 md:pt-8 md:pb-48 flex flex-col gap-6 md:gap-10 min-w-0 overflow-x-hidden">
         {/* Top Context Banner */}
         {!hasLessonStarted && !workspace.outlineConfirmed ? (
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1 sm:gap-4 pb-3.5 md:pb-4 border-b border-light-outline-variant dark:border-dark-outline-variant">
@@ -2724,7 +2724,7 @@ export function LearningWorkspaceView({
       </main>
 
       {/* Floating Modern Composer */}
-      <div className="fixed bottom-0 inset-x-0 z-30 pointer-events-none pb-3 sm:pb-6 px-3 sm:px-6">
+      <div className="fixed bottom-0 inset-x-0 z-30 pointer-events-none pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:pb-6 px-3 sm:px-6">
         <div className="max-w-[780px] mx-auto pointer-events-auto flex flex-col gap-2">
           {isStreaming && userScrolledUp && (
             <div className="flex justify-center">
@@ -2771,7 +2771,7 @@ export function LearningWorkspaceView({
                 <button
                   type="button"
                   onClick={() => setAttachedImage(null)}
-                  className="text-light-on-surface-variant hover:text-light-on-surface text-xs shrink-0"
+                  className="text-light-on-surface-variant hover:text-light-on-surface text-xs shrink-0 min-h-[36px] px-2"
                 >
                   Remove
                 </button>
@@ -2812,7 +2812,7 @@ export function LearningWorkspaceView({
                   type="button"
                   onClick={() => setActiveDrawer('materials')}
                   aria-label="Attach course material"
-                  className="inline-flex items-center justify-center w-9 h-9 rounded-full text-light-on-surface-variant transition-colors duration-state-change ease-state-change hover:bg-light-surface-container"
+                  className="inline-flex items-center justify-center w-10 h-10 rounded-full text-light-on-surface-variant transition-colors duration-state-change ease-state-change hover:bg-light-surface-container"
                 >
                   <span className="material-symbols-outlined text-[20px]" aria-hidden="true">
                     attach_file
@@ -2822,7 +2822,7 @@ export function LearningWorkspaceView({
                   type="button"
                   onClick={() => imageInputRef.current?.click()}
                   aria-label="Upload handwritten work image"
-                  className="inline-flex items-center justify-center w-9 h-9 rounded-full text-light-on-surface-variant transition-colors duration-state-change ease-state-change hover:bg-light-surface-container"
+                  className="inline-flex items-center justify-center w-10 h-10 rounded-full text-light-on-surface-variant transition-colors duration-state-change ease-state-change hover:bg-light-surface-container"
                 >
                   <span className="material-symbols-outlined text-[20px]" aria-hidden="true">
                     image
@@ -2834,12 +2834,12 @@ export function LearningWorkspaceView({
                     disabled={voice.isTranscribing}
                     onClick={() => void voice.toggleDictation()}
                     aria-label={voice.isRecording ? 'Stop recording' : 'Dictate message'}
-                    className={`inline-flex items-center justify-center gap-1.5 h-9 rounded-full transition-colors duration-state-change ease-state-change hover:bg-light-surface-container ${
+                    className={`inline-flex items-center justify-center gap-1.5 h-10 rounded-full transition-colors duration-state-change ease-state-change hover:bg-light-surface-container ${
                       voice.isRecording
                         ? 'px-3 bg-light-error-container text-light-error'
                         : voice.isTranscribing
                           ? 'px-3 bg-light-surface-container text-light-primary'
-                          : 'w-9 text-light-on-surface-variant'
+                          : 'w-10 text-light-on-surface-variant'
                     }`}
                   >
                     <span className="material-symbols-outlined text-[20px]" aria-hidden="true">
@@ -2866,7 +2866,7 @@ export function LearningWorkspaceView({
                   type="button"
                   onClick={handleStopGeneration}
                   aria-label="Stop generating"
-                  className="inline-flex items-center justify-center gap-2 rounded-full border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface px-4 py-2 font-label text-label-lg transition-colors duration-state-change ease-state-change hover:bg-light-surface-container"
+                  className="inline-flex items-center justify-center gap-2 min-h-[40px] rounded-full border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface px-4 py-2 font-label text-label-lg transition-colors duration-state-change ease-state-change hover:bg-light-surface-container"
                 >
                   <span className="material-symbols-outlined text-[18px] text-light-error" aria-hidden="true">
                     stop_circle
@@ -2878,7 +2878,7 @@ export function LearningWorkspaceView({
                   type="submit"
                   disabled={!composerText.trim() && !attachedImage}
                   aria-label="Send response"
-                  className="inline-flex items-center justify-center gap-1.5 md:gap-2 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary px-4 md:px-5 py-2 font-label text-label-md md:text-label-lg transition-colors duration-state-change ease-state-change hover:bg-light-primary-container disabled:opacity-50"
+                  className="inline-flex items-center justify-center gap-1.5 md:gap-2 min-h-[40px] rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary px-4 md:px-5 py-2 font-label text-label-md md:text-label-lg transition-colors duration-state-change ease-state-change hover:bg-light-primary-container disabled:opacity-50"
                 >
                   <span>Send</span>
                   <span className="material-symbols-outlined text-[16px] md:text-[18px]" aria-hidden="true">

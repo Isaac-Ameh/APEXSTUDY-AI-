@@ -143,7 +143,7 @@ export function DiagramCard({ diagram }: { diagram: DiagramPayload }) {
           <button
             type="button"
             onClick={() => setExpanded(true)}
-            className="inline-flex items-center gap-1 rounded-full border border-light-outline-variant dark:border-dark-outline-variant px-3 py-1 font-label text-label-sm text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container shrink-0"
+            className="min-h-[38px] inline-flex items-center gap-1 rounded-full border border-light-outline-variant dark:border-dark-outline-variant px-3 py-1.5 font-label text-label-sm text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container shrink-0"
           >
             <span className="material-symbols-outlined text-[14px]" aria-hidden="true">
               open_in_full

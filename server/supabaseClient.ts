@@ -48,6 +48,23 @@ export function hasSupabaseServiceRole(): boolean {
   return Boolean(supabaseUrl && supabaseServiceRoleKey);
 }
 
+export function getSupabaseKeyRole(): 'service_role' | 'secret' | 'anon' | 'publishable' | 'missing' | 'unknown' {
+  if (!activeSupabaseKey) return 'missing';
+  if (activeSupabaseKey.startsWith('sb_secret_')) return 'secret';
+  if (activeSupabaseKey.startsWith('sb_publishable_')) return 'publishable';
+  const parts = activeSupabaseKey.split('.');
+  if (parts.length === 3) {
+    try {
+      const payload = JSON.parse(Buffer.from(parts[1], 'base64url').toString('utf8')) as { role?: string };
+      if (payload.role === 'service_role') return 'service_role';
+      if (payload.role === 'anon') return 'anon';
+    } catch {
+      return 'unknown';
+    }
+  }
+  return 'unknown';
+}
+
 export function isSupabaseConfigured(): boolean {
   return Boolean(supabaseUrl && activeSupabaseKey);
 }

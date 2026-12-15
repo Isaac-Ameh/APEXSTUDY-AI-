@@ -1,9 +1,29 @@
+import crypto from 'crypto';
 import fetch from 'node-fetch';
 
-const PAYSTACK_SECRET_KEY = process.env.PAYSTACK_SECRET_KEY || '';
+function getPaystackSecretKey(): string {
+  const raw = (process.env.PAYSTACK_SECRET_KEY || '').trim().replace(/^["']+|["']+$/g, '');
+  if (!raw || raw.startsWith('MY_')) return '';
+  return raw;
+}
 
 export function isPaystackConfigured(): boolean {
-  return Boolean(PAYSTACK_SECRET_KEY && !PAYSTACK_SECRET_KEY.startsWith('MY_'));
+  const key = getPaystackSecretKey();
+  return Boolean(key && key.length >= 16);
+}
+
+export function verifyPaystackWebhookSignature(rawBody: Buffer | string, signatureHeader: string | undefined): boolean {
+  const secret = getPaystackSecretKey();
+  if (!secret || !signatureHeader) return false;
+  const computed = crypto
+    .createHmac('sha512', secret)
+    .update(rawBody)
+    .digest('hex');
+
+  const a = Buffer.from(computed, 'utf8');
+  const b = Buffer.from(signatureHeader.trim(), 'utf8');
+  if (a.length !== b.length) return false;
+  return crypto.timingSafeEqual(a, b);
 }
 
 export interface PaystackInitializeResponse {
@@ -22,7 +42,7 @@ export interface PaystackVerifyResponse {
   data?: {
     status: string; // 'success', 'failed'
     reference: string;
-    amount: number;
+    amount: number; // kobo
     currency: string;
     channel: string;
     customer: { email: string };
@@ -37,19 +57,21 @@ export async function initializePaystackTransaction(params: {
   callbackUrl: string;
   metadata?: Record<string, unknown>;
 }): Promise<PaystackInitializeResponse> {
-  if (!isPaystackConfigured()) {
+  const secret = getPaystackSecretKey();
+  if (!secret) {
     throw new Error('PAYSTACK_SECRET_KEY is not configured in backend environment variables.');
   }
 
   const res = await fetch('https://api.paystack.co/transaction/initialize', {
     method: 'POST',
     headers: {
-      Authorization: `Bearer ${PAYSTACK_SECRET_KEY}`,
+      Authorization: `Bearer ${secret}`,
       'Content-Type': 'application/json',
     },
     body: JSON.stringify({
       email: params.email,
-      amount: params.amountNgn * 100, // Paystack expects amount in kobo
+      amount: Math.round(params.amountNgn * 100), // Paystack expects amount in kobo
+      currency: 'NGN',
       reference: params.reference,
       callback_url: params.callbackUrl,
       metadata: params.metadata || {},
@@ -61,14 +83,15 @@ export async function initializePaystackTransaction(params: {
 }
 
 export async function verifyPaystackTransaction(reference: string): Promise<PaystackVerifyResponse> {
-  if (!isPaystackConfigured()) {
+  const secret = getPaystackSecretKey();
+  if (!secret) {
     throw new Error('PAYSTACK_SECRET_KEY is not configured in backend environment variables.');
   }
 
   const res = await fetch(`https://api.paystack.co/transaction/verify/${encodeURIComponent(reference)}`, {
     method: 'GET',
     headers: {
-      Authorization: `Bearer ${PAYSTACK_SECRET_KEY}`,
+      Authorization: `Bearer ${secret}`,
     },
   });
 

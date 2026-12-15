@@ -28,6 +28,75 @@ export interface UserSettings {
   theme: 'light' | 'dark';
 }
 
+export type PlanId = 'free' | 'pro' | 'plus';
+export type BillingCycle = 'monthly' | 'semester' | 'yearly';
+
+export interface SubscriptionPlanPublic {
+  id: PlanId;
+  name: string;
+  tagline: string;
+  monthlyPriceNgn: number;
+  semesterPriceNgn: number;
+  yearlyPriceNgn: number;
+  maxWorkspaces: number;
+  dailyMessages: number;
+  monthlyTokenBudget: number;
+  maxExamsWeekly: number;
+  maxQuizzesWeekly: number;
+  maxMediaTurnsWeekly: number;
+  maxUploadSizeMb: number;
+  modelTier: string;
+  fallbackBudgetNgn: number;
+  highlights: string[];
+}
+
+export interface SubscriptionUsageStatus {
+  planId: PlanId;
+  planName: string;
+  planDisplayName: string;
+  planStatusBadge: string;
+  billingCycle: BillingCycle;
+  status: string;
+  tokensUsed: number;
+  tokenBudget: number;
+  tokenPercent: number;
+  dailyMessagesUsed: number;
+  dailyMessageLimit: number;
+  weeklyExamsUsed: number;
+  maxExamsWeekly: number;
+  weeklyQuizzesUsed: number;
+  maxQuizzesWeekly: number;
+  weeklyMediaUsed: number;
+  maxMediaTurnsWeekly: number;
+  workspacesCount: number;
+  maxWorkspaces: number;
+  maxUploadSizeMb: number;
+  monthlyCostUsd: number;
+  monthlyCostNgn: number;
+  fallbackSpendNgn: number;
+  fallbackBudgetNgn: number;
+  fallbackAvailable: boolean;
+  ecoModeActive: boolean;
+  warningLevel: 'normal' | 'warning_75' | 'eco_mode' | 'warning_90' | 'exhausted';
+  resetDate: string;
+  dailyResetLabel: string;
+  weeklyResetLabel: string;
+  isLocked: boolean;
+  modelTier: string;
+}
+
+export interface PaymentInvoiceRecord {
+  id: string;
+  reference: string;
+  amount_ngn: number;
+  currency: string;
+  channel: string | null;
+  status: string;
+  plan_id: string;
+  billing_cycle: string;
+  created_at: string;
+}
+
 export interface UserAccount {
   id: string;
   fullName: string;
@@ -35,6 +104,7 @@ export interface UserAccount {
   institution: string;
   studyLevel: string;
   initials: string;
+  planId?: PlanId;
   planName: string;
   planStatus: string;
   renewsOn: string;

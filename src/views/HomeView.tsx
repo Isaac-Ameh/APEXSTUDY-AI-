@@ -113,9 +113,9 @@ export function HomeView({
                             type="button"
                             onClick={() => onDeleteWorkspace(ws.id)}
                             aria-label={`Remove ${ws.title}`}
-                            className="p-1.5 rounded-full text-light-outline hover:text-light-error hover:bg-light-surface-container"
+                            className="inline-flex items-center justify-center w-10 h-10 -mr-1.5 rounded-full text-light-outline hover:text-light-error hover:bg-light-surface-container"
                           >
-                            <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
+                            <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
                               delete_outline
                             </span>
                           </button>
@@ -139,7 +139,7 @@ export function HomeView({
                     <button
                       type="button"
                       onClick={() => onOpenWorkspace(ws.id)}
-                      className="w-full flex items-center justify-between font-label text-label-lg text-light-primary dark:text-dark-primary hover:underline"
+                      className="w-full min-h-[44px] flex items-center justify-between font-label text-label-lg text-light-primary dark:text-dark-primary hover:underline"
                     >
                       <span>Continue Learning</span>
                       <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
@@ -309,9 +309,9 @@ export function HomeView({
             <button
               type="button"
               onClick={() => onNavigate('workspaces')}
-              className="font-label text-label-md md:text-label-lg text-light-primary dark:text-dark-primary hover:underline shrink-0"
+              className="inline-flex items-center min-h-[44px] px-1 font-label text-label-md md:text-label-lg text-light-primary dark:text-dark-primary hover:underline shrink-0"
             >
-              View all<span className="hidden md:inline"> workspaces</span>
+              View all<span className="hidden md:inline">&nbsp;workspaces</span>
             </button>
           </div>
 
@@ -384,7 +384,7 @@ export function HomeView({
           <button
             type="button"
             onClick={() => onNavigate('explore')}
-            className="font-label text-label-md md:text-label-lg text-light-primary dark:text-dark-primary hover:underline shrink-0"
+            className="inline-flex items-center min-h-[44px] px-1 font-label text-label-md md:text-label-lg text-light-primary dark:text-dark-primary hover:underline shrink-0"
           >
             <span className="md:hidden">Browse all</span>
             <span className="hidden md:inline">Browse catalogue</span>

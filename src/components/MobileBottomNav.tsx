@@ -17,7 +17,7 @@ export function MobileBottomNav({ activeView, onNavigate }: MobileBottomNavProps
   return (
     <nav
       aria-label="Mobile primary navigation"
-      className="md:hidden fixed bottom-0 inset-x-0 z-30 bg-light-surface-container-lowest dark:bg-dark-surface-container-low border-t border-light-outline-variant dark:border-dark-outline-variant"
+      className="md:hidden fixed bottom-0 inset-x-0 z-30 pb-[env(safe-area-inset-bottom)] bg-light-surface-container-lowest dark:bg-dark-surface-container-low border-t border-light-outline-variant dark:border-dark-outline-variant"
     >
       <div className="grid grid-cols-3 h-16">
         <button

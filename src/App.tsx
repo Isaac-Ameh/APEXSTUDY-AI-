@@ -3,12 +3,16 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ClerkFailed, SignIn, SignUp, useUser, useClerk, useAuth } from '@clerk/react';
 import {
   AppView,
   ExamAttempt,
+  PaymentInvoiceRecord,
+  PlanId,
   PreparedCourse,
+  SubscriptionPlanPublic,
+  SubscriptionUsageStatus,
   UserAccount,
   Workspace,
 } from './types';
@@ -18,9 +22,19 @@ import {
   updateStoredUser,
   computeInitials,
 } from './lib/storage';
+import {
+  deleteWorkspaceApi,
+  fetchSubscriptionStatusApi,
+  fetchWorkspacesApi,
+  setApiAuthTokenGetter,
+  syncAllWorkspacesApi,
+  upsertWorkspaceApi,
+  verifySubscriptionPaymentApi,
+} from './lib/api';
 import { LoadingScreen } from './components/LoadingScreen';
 import { AppHeader } from './components/AppHeader';
 import { MobileBottomNav } from './components/MobileBottomNav';
+import { ApexBrandLogo, APEXSTUDY_SUPPORT_WHATSAPP_URL } from './components/ApexBrandLogo';
 import { HomeView } from './views/HomeView';
 import { ExploreCoursesView } from './views/ExploreCoursesView';
 import { CreateWorkspaceView } from './views/CreateWorkspaceView';
@@ -41,8 +55,104 @@ function AuthenticatedApp() {
   const [activeWorkspaceId, setActiveWorkspaceId] = useState<string | null>(null);
   const [activeAttemptId, setActiveAttemptId] = useState<string | null>(null);
   const [pendingRevisionPriorities, setPendingRevisionPriorities] = useState<string[] | null>(null);
+  const [subscription, setSubscription] = useState<SubscriptionUsageStatus | null>(null);
+  const [plans, setPlans] = useState<Record<PlanId, SubscriptionPlanPublic> | null>(null);
+  const [invoices, setInvoices] = useState<PaymentInvoiceRecord[]>([]);
+  const [paystackConfigured, setPaystackConfigured] = useState(false);
+  const [paymentNotice, setPaymentNotice] = useState<{ kind: 'success' | 'error'; message: string } | null>(null);
+  const [workspaceLimitNotice, setWorkspaceLimitNotice] = useState<string | null>(null);
 
-  // Sync Clerk user to Supabase and initialize session
+  const getTokenRef = useRef(getToken);
+  getTokenRef.current = getToken;
+
+  const syncTimersRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
+  const pendingWorkspacesRef = useRef<Map<string, Workspace>>(new Map());
+
+  const acquireClerkToken = useCallback(async (): Promise<string | null> => {
+    for (let attempt = 0; attempt < 5; attempt++) {
+      try {
+        const t = await getTokenRef.current();
+        if (t) return t;
+      } catch {
+        // Retry briefly while Clerk session hydrates
+      }
+      await new Promise((r) => setTimeout(r, 250));
+    }
+    return null;
+  }, []);
+
+  // Register Clerk Bearer token getter globally for all AI & subscription API calls
+  useEffect(() => {
+    setApiAuthTokenGetter(acquireClerkToken);
+    return () => setApiAuthTokenGetter(null);
+  }, [acquireClerkToken]);
+
+  const applySubscriptionToUser = useCallback((sub: SubscriptionUsageStatus | null) => {
+    if (!sub) return;
+    setSubscription(sub);
+    setUser((prev) =>
+      prev
+        ? {
+            ...prev,
+            planId: sub.planId,
+            planName: sub.planDisplayName,
+            planStatus: sub.planStatusBadge,
+            renewsOn: sub.resetDate,
+          }
+        : prev
+    );
+  }, []);
+
+  const refreshSubscriptionStatus = useCallback(
+    async (tokenOverride?: string | null) => {
+      try {
+        const token = tokenOverride !== undefined ? tokenOverride : await acquireClerkToken();
+        const res = await fetchSubscriptionStatusApi(token);
+        if (res.plans) setPlans(res.plans);
+        setPaystackConfigured(Boolean(res.paystackConfigured));
+        if (Array.isArray(res.invoices)) setInvoices(res.invoices);
+        if (res.subscription) applySubscriptionToUser(res.subscription);
+      } catch (err) {
+        console.warn('[Subscription] Unable to refresh status:', err);
+      }
+    },
+    [acquireClerkToken, applySubscriptionToUser]
+  );
+
+  const syncSingleWorkspaceToCloud = useCallback(
+    async (workspace: Workspace, immediate = false) => {
+      pendingWorkspacesRef.current.set(workspace.id, workspace);
+      const existingTimer = syncTimersRef.current.get(workspace.id);
+      if (existingTimer) {
+        clearTimeout(existingTimer);
+        syncTimersRef.current.delete(workspace.id);
+      }
+
+      const execute = async () => {
+        const latest = pendingWorkspacesRef.current.get(workspace.id) || workspace;
+        pendingWorkspacesRef.current.delete(workspace.id);
+        try {
+          const token = await acquireClerkToken();
+          await upsertWorkspaceApi(latest, token);
+        } catch (err) {
+          console.warn('[Workspace Sync] Failed to persist workspace to Supabase:', err);
+        }
+      };
+
+      if (immediate) {
+        await execute();
+      } else {
+        const timer = setTimeout(() => {
+          syncTimersRef.current.delete(workspace.id);
+          void execute();
+        }, 600);
+        syncTimersRef.current.set(workspace.id, timer);
+      }
+    },
+    [acquireClerkToken]
+  );
+
+  // Sync Clerk user to Supabase and initialize workspaces from Supabase
   useEffect(() => {
     if (!clerkUser) return;
     let cancelled = false;
@@ -64,9 +174,10 @@ function AuthenticatedApp() {
       institution: profile?.institution || 'University',
       studyLevel: profile?.studyLevel || 'Undergraduate',
       initials: profile?.initials || computeInitials(profile?.fullName || fullName),
-      planName: 'ApexStudy Pro — Semester Plan',
-      planStatus: 'Pro · Active',
-      renewsOn: 'Jan 18, 2027',
+      planId: 'free',
+      planName: 'ApexStudy Free',
+      planStatus: 'Free · Active',
+      renewsOn: 'Next billing cycle',
       settings: {
         defaultExamFormat: 'theory',
         mathSymbolHelperBar: true,
@@ -77,31 +188,126 @@ function AuthenticatedApp() {
       createdAt: new Date().toISOString(),
     });
 
+    const mergeLocalBuckets = (canonicalId: string, legacyId: string): Workspace[] => {
+      const fromCanonical = loadUserWorkspaces(canonicalId);
+      const fromLegacy = legacyId !== canonicalId ? loadUserWorkspaces(legacyId) : [];
+      const map = new Map<string, Workspace>();
+      for (const ws of [...fromLegacy, ...fromCanonical]) {
+        const normalized = { ...ws, ownerId: canonicalId };
+        const existing = map.get(normalized.id);
+        if (!existing || (Date.parse(normalized.updatedAt) || 0) >= (Date.parse(existing.updatedAt) || 0)) {
+          map.set(normalized.id, normalized);
+        }
+      }
+      return Array.from(map.values());
+    };
+
     (async () => {
       try {
-        const token = await getToken().catch(() => null);
-        const res = await fetch('/api/auth/sync', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            ...(token ? { Authorization: `Bearer ${token}` } : {}),
-          },
-          body: JSON.stringify({
-            clerkUserId: clerkId,
-            email,
-            fullName,
-            institution: 'University',
-            studyLevel: 'Undergraduate',
-            initials: computeInitials(fullName),
-          }),
-        });
-        const data = res.ok ? await res.json() : {};
+        const token = await acquireClerkToken();
+
+        let data: {
+          userId?: string;
+          syncedToSupabase?: boolean;
+          profile?: { email?: string; fullName?: string; institution?: string; studyLevel?: string; initials?: string };
+        } = {};
+
+        for (let attempt = 0; attempt < 2; attempt++) {
+          const authToken = attempt === 0 ? token : await acquireClerkToken();
+          const res = await fetch('/api/auth/sync', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              ...(authToken ? { Authorization: `Bearer ${authToken}` } : {}),
+            },
+            body: JSON.stringify({
+              clerkUserId: clerkId,
+              email,
+              fullName,
+              institution: 'University',
+              studyLevel: 'Undergraduate',
+              initials: computeInitials(fullName),
+            }),
+          });
+
+          if (res.ok) {
+            data = await res.json();
+            break;
+          } else {
+            const errBody = await res.json().catch(() => ({}));
+            console.warn(`[Auth Sync] Attempt ${attempt + 1} failed (${res.status}):`, errBody?.error || '');
+          }
+        }
+
         if (cancelled) return;
         const acc = createAccount(data.userId || clerkId, data.profile);
         setUser(acc);
-        setWorkspaces(loadUserWorkspaces(acc.id));
-        setView('home');
-      } catch {
+
+        const localWorkspaces = mergeLocalBuckets(acc.id, clerkId);
+        let finalWorkspaces = localWorkspaces;
+
+        try {
+          const wsToken = token || (await acquireClerkToken());
+          if (localWorkspaces.length > 0) {
+            const synced = await syncAllWorkspacesApi(localWorkspaces, wsToken);
+            finalWorkspaces = synced.workspaces;
+          } else {
+            const fetched = await fetchWorkspacesApi(wsToken);
+            finalWorkspaces = fetched.workspaces;
+          }
+        } catch (wsErr) {
+          console.warn('[Workspace Sync] Falling back to cached local workspaces:', wsErr);
+        }
+
+        if (cancelled) return;
+        saveUserWorkspaces(acc.id, finalWorkspaces);
+        setWorkspaces(finalWorkspaces);
+
+        // Handle Paystack redirect verification (?reference=... or ?trxref=...) if returning from checkout
+        const params = new URLSearchParams(window.location.search);
+        const payRef = params.get('reference') || params.get('trxref');
+        const payPlan = params.get('planId');
+        const payCycle = params.get('billingCycle');
+
+        if (payRef) {
+          try {
+            const verified = await verifySubscriptionPaymentApi({
+              reference: payRef,
+              planId: payPlan === 'pro' || payPlan === 'plus' ? payPlan : undefined,
+              billingCycle: payCycle === 'semester' ? 'semester' : 'monthly',
+            });
+            if (!cancelled) {
+              if (verified.subscription) applySubscriptionToUser(verified.subscription);
+              if (Array.isArray(verified.invoices)) setInvoices(verified.invoices);
+              setPaymentNotice({
+                kind: 'success',
+                message: `Payment verified! Your ApexStudy ${verified.planId === 'plus' ? 'Plus' : 'Pro'} (${
+                  verified.billingCycle === 'semester' ? 'Semester Pass' : 'Monthly'
+                }) plan is now active.`,
+              });
+              setView('settings');
+            }
+          } catch (payErr) {
+            if (!cancelled) {
+              setPaymentNotice({
+                kind: 'error',
+                message:
+                  payErr instanceof Error
+                    ? payErr.message
+                    : 'Could not verify Paystack payment yet. If you were debited, refresh in a moment.',
+              });
+              setView('settings');
+            }
+          } finally {
+            window.history.replaceState({}, document.title, window.location.pathname);
+          }
+          await refreshSubscriptionStatus(token);
+        } else {
+          await refreshSubscriptionStatus(token);
+          if (!cancelled) setView('home');
+        }
+      } catch (err) {
+        console.warn('[Auth Sync] Unexpected error during login sync:', err);
         if (cancelled) return;
         const acc = createAccount(clerkId);
         setUser(acc);
@@ -113,7 +319,22 @@ function AuthenticatedApp() {
     return () => {
       cancelled = true;
     };
-  }, [clerkUser, getToken]);
+  }, [clerkUser?.id, acquireClerkToken, applySubscriptionToUser, refreshSubscriptionStatus]);
+
+  // Keep usage counters fresh whenever user opens Settings or returns to Home
+  useEffect(() => {
+    if (view === 'settings' || view === 'home') {
+      void refreshSubscriptionStatus();
+    }
+  }, [view, refreshSubscriptionStatus]);
+
+  useEffect(() => {
+    const timers = syncTimersRef.current;
+    return () => {
+      timers.forEach((timer) => clearTimeout(timer));
+      timers.clear();
+    };
+  }, []);
 
   // Sync light/dark theme class on <html>
   useEffect(() => {
@@ -143,7 +364,7 @@ function AuthenticatedApp() {
     if (clerkUser) {
       void (async () => {
         try {
-          const token = await getToken().catch(() => null);
+          const token = await acquireClerkToken();
           await fetch('/api/auth/profile', {
             method: 'PUT',
             headers: {
@@ -166,29 +387,61 @@ function AuthenticatedApp() {
     }
   };
 
-  const handleSignOut = () => {
-    signOut();
+  const handleSignOut = async () => {
+    // Flush any debounced workspace writes before Clerk signs out
+    const pendingEntries = Array.from(pendingWorkspacesRef.current.values());
+    syncTimersRef.current.forEach((timer) => clearTimeout(timer));
+    syncTimersRef.current.clear();
+    if (pendingEntries.length > 0) {
+      try {
+        const token = await acquireClerkToken();
+        await syncAllWorkspacesApi(pendingEntries, token);
+        pendingWorkspacesRef.current.clear();
+      } catch {
+        // Best-effort flush before sign out
+      }
+    }
+    await signOut();
   };
 
   const handleDeleteAccount = () => {
     if (!user) return;
-    signOut();
+    void handleSignOut();
   };
 
   const handleUpdateWorkspace = (updated: Workspace) => {
     if (!user) return;
-    const next = workspaces.map((w) => (w.id === updated.id ? updated : w));
+    const normalized: Workspace = { ...updated, ownerId: user.id };
+    const next = workspaces.map((w) => (w.id === normalized.id ? normalized : w));
     persistWorkspaces(user.id, next);
+    const isStreamingMsg = normalized.messages.some((m) => m.streamingStatus === 'streaming');
+    void syncSingleWorkspaceToCloud(normalized, !isStreamingMsg);
   };
 
   const handleDeleteWorkspace = (workspaceId: string) => {
     if (!user) return;
+    const existingTimer = syncTimersRef.current.get(workspaceId);
+    if (existingTimer) {
+      clearTimeout(existingTimer);
+      syncTimersRef.current.delete(workspaceId);
+    }
+    pendingWorkspacesRef.current.delete(workspaceId);
+
     const next = workspaces.filter((w) => w.id !== workspaceId);
     persistWorkspaces(user.id, next);
     if (activeWorkspaceId === workspaceId) {
       setActiveWorkspaceId(null);
       setView('workspaces');
     }
+
+    void (async () => {
+      try {
+        const token = await acquireClerkToken();
+        await deleteWorkspaceApi(workspaceId, token);
+      } catch (err) {
+        console.warn('[Workspace Sync] Failed to delete workspace in Supabase:', err);
+      }
+    })();
   };
 
   const handleOpenWorkspace = (workspaceId: string) => {
@@ -199,6 +452,7 @@ function AuthenticatedApp() {
       const nextSessionCount = (target.learningState?.sessionCount || 1) + 1;
       const updatedTarget: Workspace = {
         ...target,
+        ownerId: user.id,
         learningState: {
           conceptsTaught: target.learningState?.conceptsTaught || [],
           demonstratedUnderstanding: target.learningState?.demonstratedUnderstanding || [],
@@ -212,6 +466,7 @@ function AuthenticatedApp() {
       };
       const next = workspaces.map((w) => (w.id === workspaceId ? updatedTarget : w));
       persistWorkspaces(user.id, next);
+      void syncSingleWorkspaceToCloud(updatedTarget, false);
     }
     const inProgress = target?.examAttempts.find((a) => a.status === 'in_progress');
     if (inProgress) {
@@ -221,14 +476,35 @@ function AuthenticatedApp() {
     setView('learning');
   };
 
+  const maxWorkspacesAllowed = subscription?.maxWorkspaces ?? 2;
+
+  const navigateWithGuard = (next: AppView) => {
+    if (next === 'create-workspace' && workspaces.length >= maxWorkspacesAllowed) {
+      setWorkspaceLimitNotice(
+        `You've reached your ${subscription?.planName || 'Free'} plan limit of ${maxWorkspacesAllowed} Study Spaces. Delete an old space or upgrade to Pro (10 spaces) or Plus (25 spaces) in Settings.`
+      );
+      return;
+    }
+    setWorkspaceLimitNotice(null);
+    setView(next);
+  };
+
   const handleOpenPreparedCourse = (course: PreparedCourse) => {
     if (!user) return;
     const existing = workspaces.find((w) => w.preparedCourseId === course.id);
     if (existing) {
+      setWorkspaceLimitNotice(null);
       setActiveWorkspaceId(existing.id);
       setView('learning');
       return;
     }
+    if (workspaces.length >= maxWorkspacesAllowed) {
+      setWorkspaceLimitNotice(
+        `You already have ${workspaces.length} of ${maxWorkspacesAllowed} Study Spaces on your ${subscription?.planName || 'Free'} plan. Delete an unused space or upgrade in Settings → Subscription.`
+      );
+      return;
+    }
+    setWorkspaceLimitNotice(null);
 
     const firstTopic = course.topics[0];
     const newWs: Workspace = {
@@ -305,15 +581,18 @@ function AuthenticatedApp() {
 
     const next = [newWs, ...workspaces];
     persistWorkspaces(user.id, next);
+    void syncSingleWorkspaceToCloud(newWs, true);
     setActiveWorkspaceId(newWs.id);
     setView('learning');
   };
 
   const handleCreatedWorkspace = (newWs: Workspace) => {
     if (!user) return;
-    const next = [newWs, ...workspaces];
+    const normalized: Workspace = { ...newWs, ownerId: user.id };
+    const next = [normalized, ...workspaces];
     persistWorkspaces(user.id, next);
-    setActiveWorkspaceId(newWs.id);
+    void syncSingleWorkspaceToCloud(normalized, true);
+    setActiveWorkspaceId(normalized.id);
     setView('learning');
   };
 
@@ -390,7 +669,37 @@ function AuthenticatedApp() {
   return (
     <div className="min-h-screen flex flex-col bg-light-surface dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface font-body antialiased selection:bg-light-surface-variant selection:text-light-on-surface">
       {showSharedShellHeader && (
-        <AppHeader activeView={view} user={user} onNavigate={(next) => setView(next)} />
+        <AppHeader activeView={view} user={user} onNavigate={navigateWithGuard} />
+      )}
+
+      {workspaceLimitNotice && showSharedShellHeader && (
+        <div className="w-full max-w-5xl mx-auto px-4 md:px-6 pt-4">
+          <div className="rounded-md border border-amber-500/40 bg-amber-50 dark:bg-amber-950/30 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <p className="font-body text-body-sm text-light-on-surface dark:text-dark-on-surface">
+              {workspaceLimitNotice}
+            </p>
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => {
+                  setWorkspaceLimitNotice(null);
+                  setView('settings');
+                }}
+                className="min-h-[38px] rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary px-4 py-1.5 font-label text-label-md"
+              >
+                Upgrade plan
+              </button>
+              <button
+                type="button"
+                aria-label="Dismiss notice"
+                onClick={() => setWorkspaceLimitNotice(null)}
+                className="w-9 h-9 inline-flex items-center justify-center rounded-full hover:bg-black/5"
+              >
+                <span className="material-symbols-outlined text-[18px]">close</span>
+              </button>
+            </div>
+          </div>
+        </div>
       )}
 
       {(view === 'home' || view === 'workspaces') && (
@@ -398,7 +707,7 @@ function AuthenticatedApp() {
           user={user}
           workspaces={workspaces}
           mode={view === 'workspaces' ? 'workspaces' : 'home'}
-          onNavigate={(next) => setView(next)}
+          onNavigate={navigateWithGuard}
           onOpenWorkspace={handleOpenWorkspace}
           onOpenPreparedCourse={handleOpenPreparedCourse}
           onDeleteWorkspace={handleDeleteWorkspace}
@@ -468,6 +777,21 @@ function AuthenticatedApp() {
       {view === 'settings' && (
         <SettingsView
           user={user}
+          subscription={subscription}
+          plans={plans}
+          invoices={invoices}
+          paystackConfigured={paystackConfigured}
+          workspacesCount={workspaces.length}
+          paymentNotice={paymentNotice}
+          onDismissPaymentNotice={() => setPaymentNotice(null)}
+          onSubscriptionUpdated={(nextSub, nextInvoices) => {
+            if (nextSub) applySubscriptionToUser(nextSub);
+            if (Array.isArray(nextInvoices)) setInvoices(nextInvoices);
+            setPaymentNotice({
+              kind: 'success',
+              message: `Plan updated to ${nextSub?.planDisplayName || 'your new tier'}. New allowances are active immediately.`,
+            });
+          }}
           onUpdateUser={handleUpdateUser}
           onSignOut={handleSignOut}
           onDeleteAccount={handleDeleteAccount}
@@ -475,7 +799,7 @@ function AuthenticatedApp() {
       )}
 
       {showSharedShellHeader && (
-        <MobileBottomNav activeView={view} onNavigate={(next) => setView(next)} />
+        <MobileBottomNav activeView={view} onNavigate={navigateWithGuard} />
       )}
     </div>
   );
@@ -520,24 +844,42 @@ function ClerkRootContent() {
   }
 
   if (!isSignedIn) {
+    const clerkAppearance = {
+      elements: {
+        rootBox: 'w-full max-w-[420px] flex justify-center',
+        cardBox: 'w-full max-w-full shadow-sm rounded-md',
+      },
+    };
     return (
-      <div className="min-h-screen flex flex-col items-center justify-center px-4 py-12 bg-light-surface dark:bg-dark-surface">
-        <div className="flex items-center gap-2 mb-8">
-          <span className="inline-flex items-center justify-center w-10 h-10 rounded-full bg-light-primary text-light-on-primary">
-            <span className="material-symbols-outlined text-[20px]">school</span>
-          </span>
-          <span className="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface">
-            ApexStudy AI
-          </span>
+      <div className="min-h-screen flex flex-col items-center justify-center px-3 py-6 sm:px-4 sm:py-12 pb-[max(1.5rem,env(safe-area-inset-bottom))] bg-light-surface dark:bg-dark-surface overflow-x-hidden">
+        <div className="mb-6 sm:mb-8">
+          <ApexBrandLogo size="md" />
         </div>
-        {authMode === 'sign-in' ? <SignIn routing="hash" /> : <SignUp routing="hash" />}
+        <div className="w-full max-w-[420px] flex justify-center">
+          {authMode === 'sign-in' ? (
+            <SignIn routing="hash" appearance={clerkAppearance} />
+          ) : (
+            <SignUp routing="hash" appearance={clerkAppearance} />
+          )}
+        </div>
         <button
           type="button"
           onClick={() => setAuthMode((prev) => (prev === 'sign-in' ? 'sign-up' : 'sign-in'))}
-          className="mt-5 font-label text-label-md text-light-primary dark:text-dark-primary hover:underline"
+          className="mt-4 min-h-[44px] px-4 inline-flex items-center justify-center font-label text-label-md text-light-primary dark:text-dark-primary hover:underline"
         >
-          {authMode === 'sign-in' ? 'New to ApexStudy? Create an account' : 'Already have an account? Sign in'}
+          {authMode === 'sign-in' ? 'New to ApexStudy AI? Create an account' : 'Already have an account? Sign in'}
         </button>
+        <a
+          href={APEXSTUDY_SUPPORT_WHATSAPP_URL}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="mt-1 min-h-[40px] px-4 inline-flex items-center justify-center gap-1.5 font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-primary dark:hover:text-dark-primary transition-colors"
+        >
+          <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
+            support_agent
+          </span>
+          <span>ApexStudy AI Support</span>
+        </a>
       </div>
     );
   }

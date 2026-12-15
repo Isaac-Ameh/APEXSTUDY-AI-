@@ -69,7 +69,7 @@ export function ExploreCoursesView({ workspaces, onOpenCourse }: ExploreCoursesV
 
       {/* Faculty / Discipline Filter Chips */}
       <div
-        className="flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar md:flex-wrap md:overflow-visible md:pb-0"
+        className="flex items-center gap-2 overflow-x-auto -mx-4 px-4 pb-1 no-scrollbar md:mx-0 md:px-0 md:flex-wrap md:overflow-visible md:pb-0"
         role="tablist"
         aria-label="Course disciplines"
       >
@@ -84,8 +84,8 @@ export function ExploreCoursesView({ workspaces, onOpenCourse }: ExploreCoursesV
               onClick={() => setSelectedDiscipline(discipline)}
               className={
                 active
-                  ? 'rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary px-3.5 md:px-4 py-1.5 font-label text-label-md whitespace-nowrap shrink-0'
-                  : 'rounded-full border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface px-3.5 md:px-4 py-1.5 font-label text-label-md hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container-high whitespace-nowrap shrink-0'
+                  ? 'min-h-[40px] rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary px-4 py-1.5 font-label text-label-md whitespace-nowrap shrink-0'
+                  : 'min-h-[40px] rounded-full border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface px-4 py-1.5 font-label text-label-md hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container-high whitespace-nowrap shrink-0'
               }
             >
               {discipline}
@@ -154,7 +154,7 @@ export function ExploreCoursesView({ workspaces, onOpenCourse }: ExploreCoursesV
                     </p>
                   </div>
                 </div>
-                <div className="px-4 py-3 md:px-6 md:py-4 flex flex-wrap items-center justify-between gap-2 border-t border-light-surface-container dark:border-dark-surface-container">
+                <div className="px-4 py-2.5 md:px-6 md:py-4 flex flex-wrap items-center justify-between gap-2 border-t border-light-surface-container dark:border-dark-surface-container">
                   <div className="flex items-center gap-2 text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
                     <span>{driveCount > 0 ? `${driveCount} Drive PDFs` : course.examFormatLabel}</span>
                     {course.driveFolderUrl && (
@@ -162,7 +162,7 @@ export function ExploreCoursesView({ workspaces, onOpenCourse }: ExploreCoursesV
                         href={course.driveFolderUrl}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="font-label text-label-sm text-light-primary dark:text-dark-primary hover:underline"
+                        className="inline-flex items-center min-h-[40px] px-1 font-label text-label-sm text-light-primary dark:text-dark-primary hover:underline"
                       >
                         Drive ↗
                       </a>
@@ -171,7 +171,7 @@ export function ExploreCoursesView({ workspaces, onOpenCourse }: ExploreCoursesV
                   <button
                     type="button"
                     onClick={() => onOpenCourse(course)}
-                    className="font-label text-label-lg text-light-primary dark:text-dark-primary hover:underline whitespace-nowrap"
+                    className="inline-flex items-center min-h-[40px] font-label text-label-lg text-light-primary dark:text-dark-primary hover:underline whitespace-nowrap"
                   >
                     {existingWs ? 'Resume workspace →' : 'Open workspace →'}
                   </button>

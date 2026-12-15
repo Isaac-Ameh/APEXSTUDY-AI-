@@ -383,7 +383,7 @@ export function CreateWorkspaceView({ ownerId, onCancel, onCreated }: CreateWork
               type="button"
               onClick={onCancel}
               aria-label="Back to Home"
-              className="inline-flex items-center justify-center w-9 h-9 md:w-10 md:h-10 rounded-full text-light-on-surface-variant dark:text-dark-on-surface-variant transition-colors duration-state-change ease-state-change hover:bg-light-surface-container dark:hover:bg-dark-surface-container focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary shrink-0"
+              className="inline-flex items-center justify-center w-10 h-10 rounded-full text-light-on-surface-variant dark:text-dark-on-surface-variant transition-colors duration-state-change ease-state-change hover:bg-light-surface-container dark:hover:bg-dark-surface-container focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary shrink-0"
             >
               <span className="material-symbols-outlined text-[20px]" aria-hidden="true">
                 arrow_back
@@ -400,7 +400,7 @@ export function CreateWorkspaceView({ ownerId, onCancel, onCreated }: CreateWork
       </header>
 
       {/* Focused Single-Column Setup & Outline Review */}
-      <main className="flex-1 w-full max-w-[780px] mx-auto px-4 md:px-6 pt-6 pb-28 md:py-10 flex flex-col gap-7 md:gap-10">
+      <main className="flex-1 w-full max-w-[780px] mx-auto px-4 md:px-6 pt-6 pb-32 md:py-10 flex flex-col gap-7 md:gap-10">
         {errorMsg && (
           <div
             role="alert"
@@ -434,7 +434,7 @@ export function CreateWorkspaceView({ ownerId, onCancel, onCreated }: CreateWork
                 setMaterials([]);
                 setTopics([]);
               }}
-              className="font-label text-label-md text-light-primary dark:text-dark-primary hover:underline"
+              className="inline-flex items-center min-h-[40px] font-label text-label-md text-light-primary dark:text-dark-primary hover:underline"
             >
               Clear sample &amp; start blank
             </button>
@@ -694,12 +694,12 @@ export function CreateWorkspaceView({ ownerId, onCancel, onCreated }: CreateWork
               </span>
             </div>
 
-            <div className="flex items-center gap-4">
+            <div className="flex flex-wrap items-center gap-3 sm:gap-4">
               <button
                 type="button"
                 disabled={isGeneratingOutline}
                 onClick={handleRegenerateOutline}
-                className="inline-flex items-center gap-1.5 font-label text-label-md text-light-on-surface-variant hover:text-light-primary disabled:opacity-50"
+                className="inline-flex items-center gap-1.5 min-h-[40px] font-label text-label-md text-light-on-surface-variant hover:text-light-primary disabled:opacity-50"
               >
                 <span className="material-symbols-outlined text-[17px]" aria-hidden="true">
                   refresh
@@ -709,7 +709,7 @@ export function CreateWorkspaceView({ ownerId, onCancel, onCreated }: CreateWork
               <button
                 type="button"
                 onClick={() => setShowAddTopic((prev) => !prev)}
-                className="inline-flex items-center gap-1.5 font-label text-label-lg text-light-primary dark:text-dark-primary hover:underline"
+                className="inline-flex items-center gap-1.5 min-h-[40px] font-label text-label-lg text-light-primary dark:text-dark-primary hover:underline"
               >
                 <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
                   add
@@ -726,13 +726,13 @@ export function CreateWorkspaceView({ ownerId, onCancel, onCreated }: CreateWork
           </p>
 
           {showAddTopic && (
-            <div className="flex items-center gap-2 rounded-md bg-light-surface-container-low dark:bg-dark-surface-container p-3 border border-light-outline-variant dark:border-dark-outline-variant">
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 rounded-md bg-light-surface-container-low dark:bg-dark-surface-container p-3 border border-light-outline-variant dark:border-dark-outline-variant">
               <input
                 type="text"
                 value={newTopicTitle}
                 onChange={(e) => setNewTopicTitle(e.target.value)}
                 placeholder="Enter new topic title..."
-                className="flex-1 rounded-DEFAULT border border-light-outline-variant bg-light-surface-container-lowest px-3.5 py-2 font-body text-body-md text-light-on-surface focus:border-light-primary focus:ring-1 focus:ring-light-primary focus:outline-none"
+                className="flex-1 min-w-0 rounded-DEFAULT border border-light-outline-variant bg-light-surface-container-lowest px-3.5 py-2 font-body text-body-md text-light-on-surface focus:border-light-primary focus:ring-1 focus:ring-light-primary focus:outline-none"
               />
               <button
                 type="button"
@@ -751,7 +751,7 @@ export function CreateWorkspaceView({ ownerId, onCancel, onCreated }: CreateWork
                   setNewTopicTitle('');
                   setShowAddTopic(false);
                 }}
-                className="rounded-full bg-light-primary text-light-on-primary px-4 py-2 font-label text-label-md hover:bg-light-primary-container"
+                className="min-h-[42px] rounded-full bg-light-primary text-light-on-primary px-5 py-2 font-label text-label-md hover:bg-light-primary-container shrink-0"
               >
                 Add
               </button>
@@ -769,16 +769,16 @@ export function CreateWorkspaceView({ ownerId, onCancel, onCreated }: CreateWork
                   if (dragIdx !== null) moveTopic(dragIdx, idx);
                   setDragIdx(null);
                 }}
-                className="px-4 md:px-5 py-3 md:py-3.5 flex items-center justify-between gap-2 md:gap-4"
+                className="px-4 md:px-5 py-3 md:py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 md:gap-4"
               >
-                <div className="flex items-center gap-2.5 md:gap-3.5 min-w-0 flex-1">
+                <div className="flex items-start sm:items-center gap-2.5 md:gap-3.5 min-w-0 flex-1">
                   <span
                     className="hidden md:inline-block material-symbols-outlined text-[18px] text-light-outline cursor-grab shrink-0"
                     aria-hidden="true"
                   >
                     drag_indicator
                   </span>
-                  <span className="font-mono text-mono-sm text-light-primary dark:text-dark-primary tabular-nums shrink-0">
+                  <span className="font-mono text-mono-sm text-light-primary dark:text-dark-primary tabular-nums shrink-0 mt-0.5 sm:mt-0">
                     {String(idx + 1).padStart(2, '0')}
                   </span>
 
@@ -788,7 +788,7 @@ export function CreateWorkspaceView({ ownerId, onCancel, onCreated }: CreateWork
                         type="text"
                         value={editingTopicTitle}
                         onChange={(e) => setEditingTopicTitle(e.target.value)}
-                        className="flex-1 min-w-0 rounded-sm border border-light-primary bg-light-surface px-2.5 py-1 font-body text-body-md text-light-on-surface focus:outline-none"
+                        className="flex-1 min-w-0 rounded-sm border border-light-primary bg-light-surface px-2.5 py-1.5 font-body text-body-md text-light-on-surface focus:outline-none"
                       />
                       <button
                         type="button"
@@ -800,27 +800,27 @@ export function CreateWorkspaceView({ ownerId, onCancel, onCreated }: CreateWork
                           }
                           setEditingTopicId(null);
                         }}
-                        className="font-label text-label-md text-light-primary px-2 py-1 shrink-0"
+                        className="min-h-[38px] font-label text-label-md text-light-primary px-2.5 py-1 shrink-0"
                       >
                         Save
                       </button>
                     </div>
                   ) : (
-                    <span className="font-body text-body-md text-light-on-surface dark:text-dark-on-surface truncate">
+                    <span className="font-body text-body-md text-light-on-surface dark:text-dark-on-surface line-clamp-2 sm:truncate">
                       {topic.title}
                     </span>
                   )}
                 </div>
 
-                <div className="flex items-center gap-0.5 md:gap-1 shrink-0">
+                <div className="flex items-center justify-end gap-1 shrink-0 pl-7 sm:pl-0">
                   <button
                     type="button"
                     disabled={idx === 0}
                     onClick={() => moveTopic(idx, idx - 1)}
                     aria-label={`Move topic ${idx + 1} up`}
-                    className="text-light-on-surface-variant hover:text-light-on-surface p-1 rounded-full hover:bg-light-surface-container disabled:opacity-30"
+                    className="inline-flex items-center justify-center w-9 h-9 text-light-on-surface-variant hover:text-light-on-surface rounded-full hover:bg-light-surface-container disabled:opacity-30"
                   >
-                    <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
+                    <span className="material-symbols-outlined text-[17px]" aria-hidden="true">
                       arrow_upward
                     </span>
                   </button>
@@ -829,9 +829,9 @@ export function CreateWorkspaceView({ ownerId, onCancel, onCreated }: CreateWork
                     disabled={idx === topics.length - 1}
                     onClick={() => moveTopic(idx, idx + 1)}
                     aria-label={`Move topic ${idx + 1} down`}
-                    className="text-light-on-surface-variant hover:text-light-on-surface p-1 rounded-full hover:bg-light-surface-container disabled:opacity-30"
+                    className="inline-flex items-center justify-center w-9 h-9 text-light-on-surface-variant hover:text-light-on-surface rounded-full hover:bg-light-surface-container disabled:opacity-30"
                   >
-                    <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
+                    <span className="material-symbols-outlined text-[17px]" aria-hidden="true">
                       arrow_downward
                     </span>
                   </button>
@@ -842,7 +842,7 @@ export function CreateWorkspaceView({ ownerId, onCancel, onCreated }: CreateWork
                       setEditingTopicTitle(topic.title);
                     }}
                     aria-label={`Edit topic ${idx + 1}`}
-                    className="text-light-on-surface-variant hover:text-light-on-surface p-1 md:p-1.5 rounded-full hover:bg-light-surface-container"
+                    className="inline-flex items-center justify-center w-9 h-9 text-light-on-surface-variant hover:text-light-on-surface rounded-full hover:bg-light-surface-container"
                   >
                     <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
                       edit
@@ -856,7 +856,7 @@ export function CreateWorkspaceView({ ownerId, onCancel, onCreated }: CreateWork
                       )
                     }
                     aria-label={`Remove topic ${idx + 1}`}
-                    className="text-light-on-surface-variant hover:text-light-error p-1 md:p-1.5 rounded-full hover:bg-light-surface-container"
+                    className="inline-flex items-center justify-center w-9 h-9 text-light-on-surface-variant hover:text-light-error rounded-full hover:bg-light-surface-container"
                   >
                     <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
                       delete_outline
@@ -869,7 +869,7 @@ export function CreateWorkspaceView({ ownerId, onCancel, onCreated }: CreateWork
         </section>
 
         {/* Bottom Action Row (fixed bar on mobile, static row on md+) */}
-        <div className="fixed bottom-0 inset-x-0 z-30 bg-light-surface-container-lowest dark:bg-dark-surface-container-low border-t border-light-outline-variant dark:border-dark-outline-variant px-4 py-3 md:static md:bg-transparent md:dark:bg-transparent md:px-0 md:pt-4 md:pb-0 flex items-center justify-between gap-4">
+        <div className="fixed bottom-0 inset-x-0 z-30 bg-light-surface-container-lowest dark:bg-dark-surface-container-low border-t border-light-outline-variant dark:border-dark-outline-variant px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] md:static md:bg-transparent md:dark:bg-transparent md:border-t-0 md:px-0 md:pt-4 md:pb-0 flex items-center justify-between gap-4">
           <button
             type="button"
             onClick={onCancel}

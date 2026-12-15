@@ -782,7 +782,7 @@ export function Model3DCard({ payload }: { payload: Model3DPayload }) {
               key={part.id}
               type="button"
               onClick={() => setSelectedId(part.id)}
-              className={`rounded-DEFAULT px-2.5 py-1 font-label text-label-sm border transition-colors ${
+              className={`min-h-[36px] rounded-DEFAULT px-3 py-1.5 font-label text-label-sm border transition-colors ${
                 selectedPart?.id === part.id
                   ? 'border-light-primary bg-light-primary text-light-on-primary dark:border-dark-primary dark:bg-dark-primary dark:text-dark-on-primary'
                   : 'border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-low text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container'
@@ -813,7 +813,7 @@ export function Model3DCard({ payload }: { payload: Model3DPayload }) {
             <div className="font-label text-label-sm text-light-primary dark:text-dark-primary">
               Interactive 3D model · Drag to rotate, tap part to inspect
             </div>
-            <h4 className="font-headline text-headline-sm text-light-on-surface dark:text-dark-on-surface truncate">
+            <h4 className="font-headline text-headline-sm text-light-on-surface dark:text-dark-on-surface line-clamp-2 sm:truncate">
               {payload.title}
             </h4>
           </div>
@@ -823,7 +823,7 @@ export function Model3DCard({ payload }: { payload: Model3DPayload }) {
               <button
                 type="button"
                 onClick={() => setResetSignal((n) => n + 1)}
-                className="inline-flex items-center gap-1 rounded-full border border-light-outline-variant dark:border-dark-outline-variant px-3 py-1 font-label text-label-sm text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container"
+                className="min-h-[38px] inline-flex items-center gap-1 rounded-full border border-light-outline-variant dark:border-dark-outline-variant px-3 py-1.5 font-label text-label-sm text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container"
               >
                 <span className="material-symbols-outlined text-[14px]" aria-hidden="true">
                   restart_alt
@@ -840,14 +840,14 @@ export function Model3DCard({ payload }: { payload: Model3DPayload }) {
                   return next;
                 });
               }}
-              className="rounded-full border border-light-outline-variant dark:border-dark-outline-variant px-3 py-1 font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container"
+              className="min-h-[38px] rounded-full border border-light-outline-variant dark:border-dark-outline-variant px-3 py-1.5 font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container"
             >
               {use2DFallback ? 'Switch to 3D' : '2D view'}
             </button>
             <button
               type="button"
               onClick={() => setExpanded(true)}
-              className="inline-flex items-center gap-1 rounded-full border border-light-outline-variant dark:border-dark-outline-variant px-3 py-1 font-label text-label-sm text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container"
+              className="min-h-[38px] inline-flex items-center gap-1 rounded-full border border-light-outline-variant dark:border-dark-outline-variant px-3 py-1.5 font-label text-label-sm text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container"
             >
               <span className="material-symbols-outlined text-[14px]" aria-hidden="true">
                 open_in_full

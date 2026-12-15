@@ -66,10 +66,18 @@ export class AIOrchestrator implements AIProvider {
     return Boolean(this.geminiFallbackProvider || this.fallbackProvider);
   }
 
-  private canFallbackToIndependentProvider(err: NormalizedProviderError): boolean {
+  private canFallbackToIndependentProvider(
+    err: NormalizedProviderError,
+    request?: { allowPaidFallback?: boolean }
+  ): boolean {
     if (!this.hasAnyFallbackProvider()) return false;
     // Never downgrade or cross providers on user abort or exceeded token budget
     if (err.category === 'ABORTED' || err.category === 'TOKEN_LIMIT') return false;
+    // Always allow multimodal fallback for unsupported image/PDF modality on Groq,
+    // otherwise enforce the user's controlled monthly fallback spending budget.
+    if (err.category !== 'UNSUPPORTED_MODALITY' && request?.allowPaidFallback === false) {
+      return false;
+    }
     return (
       err.category === 'PROVIDER_OUTAGE' ||
       err.category === 'RATE_LIMIT' ||
@@ -80,6 +88,10 @@ export class AIOrchestrator implements AIProvider {
       err.category === 'AUTH_ERROR' ||
       (err.category === 'MISSING_CONFIG' && hasIndependentFallbackConfigured())
     );
+  }
+
+  private resolveGeminiFallbackModel(request: { fallbackPreferCheap?: boolean }): string {
+    return request.fallbackPreferCheap ? GEMINI_CONFIG.fallbackModel : GEMINI_CONFIG.primaryModel;
   }
 
   async generateResponse(request: AIProviderGenerateRequest): Promise<AIProviderGenerateResponse> {
@@ -95,18 +107,19 @@ export class AIOrchestrator implements AIProvider {
         return await this.primaryProvider.generateResponse(request);
       } catch (err) {
         const normalized = this.handleProviderError(err);
-        if (this.canFallbackToIndependentProvider(normalized)) {
+        if (this.canFallbackToIndependentProvider(normalized, request)) {
           if (this.geminiFallbackProvider) {
             const startedAt = Date.now();
             try {
               const res = await this.geminiFallbackProvider.generateResponse({
                 ...request,
-                model: GEMINI_CONFIG.primaryModel,
+                model: this.resolveGeminiFallbackModel(request),
               });
               this.usageTracker.record({
                 requestId: request.requestId || `req-${Date.now()}`,
                 idempotencyKey: request.idempotencyKey,
                 studentId: request.studentId,
+                studentPlan: request.studentPlan,
                 workspaceId: request.workspaceId,
                 provider: this.geminiFallbackProvider.name,
                 model: res.model,
@@ -121,11 +134,11 @@ export class AIOrchestrator implements AIProvider {
               });
               return res;
             } catch (geminiErr) {
-              if (!this.fallbackProvider) throw geminiErr;
+              if (!this.fallbackProvider || request.allowPaidFallback === false) throw geminiErr;
             }
           }
 
-          if (this.fallbackProvider) {
+          if (this.fallbackProvider && request.allowPaidFallback !== false && !request.fallbackPreferCheap) {
             const startedAt = Date.now();
             const res = await this.fallbackProvider.generateResponse({
               ...request,
@@ -135,6 +148,7 @@ export class AIOrchestrator implements AIProvider {
               requestId: request.requestId || `req-${Date.now()}`,
               idempotencyKey: request.idempotencyKey,
               studentId: request.studentId,
+              studentPlan: request.studentPlan,
               workspaceId: request.workspaceId,
               provider: this.fallbackProvider.name,
               model: res.model,
@@ -193,8 +207,8 @@ export class AIOrchestrator implements AIProvider {
       const anyErr = err as { afterFirstToken?: boolean };
       const normalized = this.handleProviderError(err);
 
-      // Failover to independent provider ONLY before the first token is emitted
-      if (!anyErr?.afterFirstToken && this.canFallbackToIndependentProvider(normalized)) {
+      // Failover to independent provider ONLY before the first token is emitted and within fallback budget
+      if (!anyErr?.afterFirstToken && this.canFallbackToIndependentProvider(normalized, request)) {
         if (this.geminiFallbackProvider) {
           const startedAt = Date.now();
           let geminiEmittedToken = false;
@@ -202,7 +216,7 @@ export class AIOrchestrator implements AIProvider {
             const res = await this.geminiFallbackProvider.streamResponse(
               {
                 ...request,
-                model: GEMINI_CONFIG.primaryModel,
+                model: this.resolveGeminiFallbackModel(request),
               },
               {
                 ...callbacks,
@@ -216,6 +230,7 @@ export class AIOrchestrator implements AIProvider {
               requestId: request.requestId || `req-${Date.now()}`,
               idempotencyKey: request.idempotencyKey,
               studentId: request.studentId,
+              studentPlan: request.studentPlan,
               workspaceId: request.workspaceId,
               provider: this.geminiFallbackProvider.name,
               model: res.model,
@@ -230,11 +245,13 @@ export class AIOrchestrator implements AIProvider {
             });
             return res;
           } catch (geminiErr) {
-            if (geminiEmittedToken || !this.fallbackProvider) throw geminiErr;
+            if (geminiEmittedToken || !this.fallbackProvider || request.allowPaidFallback === false) {
+              throw geminiErr;
+            }
           }
         }
 
-        if (this.fallbackProvider) {
+        if (this.fallbackProvider && request.allowPaidFallback !== false && !request.fallbackPreferCheap) {
           const startedAt = Date.now();
           const res = await this.fallbackProvider.streamResponse(
             {
@@ -247,6 +264,7 @@ export class AIOrchestrator implements AIProvider {
             requestId: request.requestId || `req-${Date.now()}`,
             idempotencyKey: request.idempotencyKey,
             studentId: request.studentId,
+            studentPlan: request.studentPlan,
             workspaceId: request.workspaceId,
             provider: this.fallbackProvider.name,
             model: res.model,
@@ -302,13 +320,33 @@ export class AIOrchestrator implements AIProvider {
     language?: string;
     requestId?: string;
     studentId?: string;
+    studentPlan?: 'free' | 'pro' | 'plus';
     workspaceId?: string;
+    allowPaidFallback?: boolean;
   }): Promise<{ text: string; provider: string; model: string; credentialId: string }> {
     try {
       return await this.primaryProvider.transcribeAudio(params);
     } catch (err) {
-      if (this.geminiFallbackProvider) {
-        return await this.geminiFallbackProvider.transcribeAudio(params);
+      if (this.geminiFallbackProvider && params.allowPaidFallback !== false) {
+        const startedAt = Date.now();
+        const res = await this.geminiFallbackProvider.transcribeAudio(params);
+        this.usageTracker.record({
+          requestId: params.requestId || `stt-fb-${Date.now()}`,
+          studentId: params.studentId,
+          studentPlan: params.studentPlan,
+          workspaceId: params.workspaceId,
+          provider: this.geminiFallbackProvider.name,
+          model: res.model,
+          credentialId: res.credentialId,
+          endpointTag: 'audio.transcribe.fallback',
+          inputTokens: 0,
+          outputTokens: 0,
+          totalTokens: 0,
+          durationMs: Date.now() - startedAt,
+          status: 'completed',
+          retryCount: 1,
+        });
+        return res;
       }
       throw err;
     }

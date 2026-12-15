@@ -1,20 +1,43 @@
 import {
   AIReviewReport,
+  BillingCycle,
   EvaluationFeedback,
   ExamFormat,
   ExamQuestionObjective,
   ExamQuestionTheory,
   LearningState,
   LessonPayload,
+  PaymentInvoiceRecord,
+  PlanId,
+  SubscriptionPlanPublic,
+  SubscriptionUsageStatus,
   TutorLoadingStage,
   TutorStreamStatePayload,
   UploadedMaterial,
+  Workspace,
 } from '../types';
 
+let authTokenGetter: (() => Promise<string | null>) | null = null;
+
+export function setApiAuthTokenGetter(getter: (() => Promise<string | null>) | null) {
+  authTokenGetter = getter;
+}
+
+async function getAuthHeaders(): Promise<Record<string, string>> {
+  if (!authTokenGetter) return {};
+  try {
+    const token = await authTokenGetter();
+    return token ? { Authorization: `Bearer ${token}` } : {};
+  } catch {
+    return {};
+  }
+}
+
 async function postJson<T>(url: string, body: unknown): Promise<T> {
+  const authHeaders = await getAuthHeaders();
   const res = await fetch(url, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', ...authHeaders },
     body: JSON.stringify(body),
   });
   const data = await res.json().catch(() => ({}));
@@ -89,9 +112,10 @@ export async function streamTutorApi(
     signal?: AbortSignal;
   }
 ): Promise<void> {
+  const authHeaders = await getAuthHeaders();
   const res = await fetch('/api/tutor/stream', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', ...authHeaders },
     body: JSON.stringify(payload),
     signal: handlers.signal,
   });
@@ -341,3 +365,133 @@ export async function generateAIReviewApi(payload: {
 }): Promise<{ review: Omit<AIReviewReport, 'attemptId' | 'createdAt'> }> {
   return postJson('/api/exams/review', payload);
 }
+
+export async function fetchWorkspacesApi(token: string | null): Promise<{
+  workspaces: Workspace[];
+  storage: string;
+}> {
+  const res = await fetch('/api/workspaces', {
+    method: 'GET',
+    headers: {
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(data?.error || `Failed to load workspaces (${res.status})`);
+  }
+  return data as { workspaces: Workspace[]; storage: string };
+}
+
+export async function syncAllWorkspacesApi(
+  workspaces: Workspace[],
+  token: string | null
+): Promise<{ workspaces: Workspace[]; storage: string }> {
+  const res = await fetch('/api/workspaces', {
+    method: 'PUT',
+    headers: {
+      'Content-Type': 'application/json',
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
+    body: JSON.stringify({ workspaces }),
+    keepalive: true,
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(data?.error || `Failed to sync workspaces (${res.status})`);
+  }
+  return data as { workspaces: Workspace[]; storage: string };
+}
+
+export async function upsertWorkspaceApi(
+  workspace: Workspace,
+  token: string | null
+): Promise<{ workspace: Workspace; storage: string }> {
+  const res = await fetch(`/api/workspaces/${encodeURIComponent(workspace.id)}`, {
+    method: 'PUT',
+    headers: {
+      'Content-Type': 'application/json',
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
+    body: JSON.stringify({ workspace }),
+    keepalive: true,
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(data?.error || `Failed to save workspace (${res.status})`);
+  }
+  return data as { workspace: Workspace; storage: string };
+}
+
+export async function deleteWorkspaceApi(workspaceId: string, token: string | null): Promise<void> {
+  const res = await fetch(`/api/workspaces/${encodeURIComponent(workspaceId)}`, {
+    method: 'DELETE',
+    headers: {
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
+    keepalive: true,
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(data?.error || `Failed to delete workspace (${res.status})`);
+  }
+}
+
+export async function fetchSubscriptionStatusApi(token?: string | null): Promise<{
+  ok: boolean;
+  subscription: SubscriptionUsageStatus;
+  plans: Record<PlanId, SubscriptionPlanPublic>;
+  paystackConfigured: boolean;
+  invoices: PaymentInvoiceRecord[];
+}> {
+  const authHeaders = token ? { Authorization: `Bearer ${token}` } : await getAuthHeaders();
+  const res = await fetch('/api/subscription/status', {
+    method: 'GET',
+    headers: authHeaders,
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(data?.error || `Failed to load subscription status (${res.status})`);
+  }
+  return data as {
+    ok: boolean;
+    subscription: SubscriptionUsageStatus;
+    plans: Record<PlanId, SubscriptionPlanPublic>;
+    paystackConfigured: boolean;
+    invoices: PaymentInvoiceRecord[];
+  };
+}
+
+export async function startSubscriptionCheckoutApi(payload: {
+  email: string;
+  planId: 'pro' | 'plus';
+  billingCycle: 'monthly' | 'semester';
+  callbackUrl: string;
+}): Promise<{
+  ok: boolean;
+  simulation: boolean;
+  authorizationUrl: string;
+  reference: string;
+  planId: 'pro' | 'plus';
+  billingCycle: BillingCycle;
+  amountNgn: number;
+}> {
+  return postJson('/api/subscription/checkout', payload);
+}
+
+export async function verifySubscriptionPaymentApi(payload: {
+  reference: string;
+  planId?: 'pro' | 'plus';
+  billingCycle?: BillingCycle;
+}): Promise<{
+  ok: boolean;
+  simulation?: boolean;
+  planId: PlanId;
+  billingCycle: BillingCycle;
+  renewsOn: string;
+  subscription?: SubscriptionUsageStatus | null;
+  invoices?: PaymentInvoiceRecord[];
+}> {
+  return postJson('/api/subscription/verify', payload);
+}
+

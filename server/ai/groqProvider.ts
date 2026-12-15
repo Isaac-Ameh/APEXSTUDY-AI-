@@ -202,7 +202,10 @@ export class GroqProvider implements AIProvider {
   }
 
   private async resolveModelForInput(
-    request: Pick<AIProviderGenerateRequest, 'endpointTag' | 'model' | 'preferredTier' | 'studentPlan' | 'allowModelDowngrade' | 'input'>
+    request: Pick<
+      AIProviderGenerateRequest,
+      'endpointTag' | 'model' | 'preferredTier' | 'studentPlan' | 'ecoModeActive' | 'allowModelDowngrade' | 'input'
+    >
   ): Promise<{ model: string; hasImage: boolean }> {
     if (hasFileContent(request.input)) {
       const err = this.handleProviderError({
@@ -238,6 +241,7 @@ export class GroqProvider implements AIProvider {
       explicitModel: request.model,
       preferredTier: request.preferredTier,
       studentPlan: request.studentPlan,
+      ecoModeActive: request.ecoModeActive,
       allowModelDowngrade: request.allowModelDowngrade,
     });
     return { model: route.model, hasImage: false };
@@ -690,6 +694,7 @@ export class GroqProvider implements AIProvider {
           requestId,
           idempotencyKey: request.idempotencyKey,
           studentId: request.studentId,
+          studentPlan: request.studentPlan,
           workspaceId: request.workspaceId,
           provider: this.name,
           model,
@@ -741,6 +746,7 @@ export class GroqProvider implements AIProvider {
       requestId,
       idempotencyKey: request.idempotencyKey,
       studentId: request.studentId,
+      studentPlan: request.studentPlan,
       workspaceId: request.workspaceId,
       provider: this.name,
       model,
@@ -1000,6 +1006,7 @@ export class GroqProvider implements AIProvider {
           requestId,
           idempotencyKey: request.idempotencyKey,
           studentId: request.studentId,
+          studentPlan: request.studentPlan,
           workspaceId: request.workspaceId,
           provider: this.name,
           model,
@@ -1043,6 +1050,7 @@ export class GroqProvider implements AIProvider {
             requestId,
             idempotencyKey: request.idempotencyKey,
             studentId: request.studentId,
+            studentPlan: request.studentPlan,
             workspaceId: request.workspaceId,
             provider: this.name,
             model,
@@ -1079,6 +1087,7 @@ export class GroqProvider implements AIProvider {
       requestId,
       idempotencyKey: request.idempotencyKey,
       studentId: request.studentId,
+      studentPlan: request.studentPlan,
       workspaceId: request.workspaceId,
       provider: this.name,
       model,
@@ -1103,6 +1112,7 @@ export class GroqProvider implements AIProvider {
     language?: string;
     requestId?: string;
     studentId?: string;
+    studentPlan?: 'free' | 'pro' | 'plus';
     workspaceId?: string;
   }): Promise<{ text: string; provider: string; model: string; credentialId: string }> {
     const requestId = params.requestId || `stt-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
@@ -1198,6 +1208,7 @@ export class GroqProvider implements AIProvider {
         this.usageTracker.record({
           requestId,
           studentId: params.studentId,
+          studentPlan: params.studentPlan,
           workspaceId: params.workspaceId,
           provider: this.name,
           model,

@@ -410,7 +410,7 @@ export function ExamSetupView({
               type="button"
               onClick={onBack}
               aria-label={`Back to ${workspace.courseCode || 'Workspace'}`}
-              className="inline-flex items-center justify-center w-9 h-9 md:w-auto md:h-auto gap-1.5 rounded-full border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface md:px-3.5 md:py-1.5 font-label text-label-md transition-colors duration-state-change ease-state-change hover:bg-light-surface-container-low focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary shrink-0 whitespace-nowrap"
+              className="inline-flex items-center justify-center w-10 h-10 md:w-auto md:h-auto gap-1.5 rounded-full border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface md:px-3.5 md:py-1.5 font-label text-label-md transition-colors duration-state-change ease-state-change hover:bg-light-surface-container-low focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary shrink-0 whitespace-nowrap"
             >
               <span className="material-symbols-outlined text-[18px] md:text-[16px]" aria-hidden="true">
                 arrow_back
@@ -441,7 +441,7 @@ export function ExamSetupView({
       </header>
 
       {/* Main Configuration Grid */}
-      <main className="flex-1 w-full max-w-6xl mx-auto px-4 md:px-6 pt-5 pb-28 lg:py-8 grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start">
+      <main className="flex-1 w-full max-w-6xl mx-auto px-4 md:px-6 pt-5 pb-32 lg:py-8 grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start">
         {/* Left: Configuration Form (8 cols) */}
         <div className="lg:col-span-8 flex flex-col gap-6 md:gap-7">
           {/* Mode Switch: Full Practice Exam vs Topic Quiz */}
@@ -644,13 +644,13 @@ export function ExamSetupView({
               <button
                 type="button"
                 onClick={toggleAllTopics}
-                className="rounded-full border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface px-3 md:px-3.5 py-1 md:py-1.5 font-label text-label-md hover:bg-light-surface-container-low shrink-0 whitespace-nowrap"
+                className="min-h-[40px] rounded-full border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface px-3.5 py-1.5 font-label text-label-md hover:bg-light-surface-container-low shrink-0 whitespace-nowrap"
               >
                 {allSelected ? 'Keep only Topic 1' : `Select all (${workspace.topics.length})`}
               </button>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 md:gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 md:gap-3">
               {workspace.topics.map((topic, idx) => {
                 const checked = selectedTopicIds.includes(topic.id);
                 const statusSub =
@@ -662,7 +662,7 @@ export function ExamSetupView({
                 return (
                   <label
                     key={topic.id}
-                    className={`flex items-center gap-3 rounded-DEFAULT px-3.5 md:px-4 py-2.5 md:py-3 cursor-pointer transition-colors duration-state-change ease-state-change ${
+                    className={`flex items-center gap-3 rounded-DEFAULT px-3.5 md:px-4 py-3 cursor-pointer transition-colors duration-state-change ease-state-change ${
                       checked
                         ? 'border-2 border-light-primary dark:border-dark-primary bg-light-surface-container-low dark:bg-dark-surface-container'
                         : 'border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface-container-low hover:bg-light-surface-container-low'
@@ -672,10 +672,10 @@ export function ExamSetupView({
                       type="checkbox"
                       checked={checked}
                       onChange={() => toggleTopic(topic.id)}
-                      className="w-4 h-4 rounded-sm text-light-primary border-light-outline focus:ring-light-primary shrink-0"
+                      className="w-5 h-5 sm:w-4 sm:h-4 rounded-sm text-light-primary border-light-outline focus:ring-light-primary shrink-0"
                     />
                     <div className="flex flex-col min-w-0">
-                      <span className="font-body text-body-md md:font-label md:text-label-lg text-light-on-surface dark:text-dark-on-surface truncate">
+                      <span className="font-body text-body-md md:font-label md:text-label-lg text-light-on-surface dark:text-dark-on-surface line-clamp-2 sm:truncate">
                         {idx + 1}. {topic.title}
                       </span>
                       <span
@@ -728,8 +728,8 @@ export function ExamSetupView({
                           onClick={() => setObjectiveCount(cnt)}
                           className={
                             pressed
-                              ? 'rounded-DEFAULT bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary px-3.5 py-1.5 font-mono text-mono-sm tabular-nums'
-                              : 'rounded-DEFAULT border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface px-3.5 py-1.5 font-mono text-mono-sm tabular-nums hover:bg-light-surface-container-low'
+                              ? 'min-h-[40px] rounded-DEFAULT bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary px-3.5 py-1.5 font-mono text-mono-sm tabular-nums'
+                              : 'min-h-[40px] rounded-DEFAULT border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface px-3.5 py-1.5 font-mono text-mono-sm tabular-nums hover:bg-light-surface-container-low'
                           }
                         >
                           {cnt} MCQs
@@ -761,8 +761,8 @@ export function ExamSetupView({
                           onClick={() => setTheoryCount(cnt)}
                           className={
                             pressed
-                              ? 'rounded-DEFAULT bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary px-3.5 py-1.5 font-mono text-mono-sm tabular-nums'
-                              : 'rounded-DEFAULT border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface px-3.5 py-1.5 font-mono text-mono-sm tabular-nums hover:bg-light-surface-container-low'
+                              ? 'min-h-[40px] rounded-DEFAULT bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary px-3.5 py-1.5 font-mono text-mono-sm tabular-nums'
+                              : 'min-h-[40px] rounded-DEFAULT border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface px-3.5 py-1.5 font-mono text-mono-sm tabular-nums hover:bg-light-surface-container-low'
                           }
                         >
                           {cnt === 1 ? '1 Q' : `1–${cnt} (${cnt} Qs)`}
@@ -805,7 +805,7 @@ export function ExamSetupView({
                         setTimeLimitMinutes(Math.round(num));
                       }
                     }}
-                    className="w-20 rounded-DEFAULT border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface-container px-2.5 py-1 font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface"
+                    className="w-24 min-h-[40px] rounded-DEFAULT border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface-container px-2.5 py-1.5 font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface"
                   />
                 </div>
               </div>
@@ -824,8 +824,8 @@ export function ExamSetupView({
                       }}
                       className={
                         pressed
-                          ? 'rounded-DEFAULT bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary px-3.5 py-1.5 font-mono text-mono-sm tabular-nums'
-                          : 'rounded-DEFAULT border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface px-3.5 py-1.5 font-mono text-mono-sm tabular-nums hover:bg-light-surface-container-low'
+                          ? 'min-h-[40px] rounded-DEFAULT bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary px-3.5 py-1.5 font-mono text-mono-sm tabular-nums'
+                          : 'min-h-[40px] rounded-DEFAULT border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface px-3.5 py-1.5 font-mono text-mono-sm tabular-nums hover:bg-light-surface-container-low'
                       }
                     >
                       {opt.label}
@@ -946,7 +946,7 @@ export function ExamSetupView({
       </main>
 
       {/* Fixed Mobile Bottom Summary & Start Bar */}
-      <div className="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-light-surface-container-lowest dark:bg-dark-surface-container-low border-t border-light-outline-variant dark:border-dark-outline-variant px-4 py-3 flex items-center justify-between gap-3">
+      <div className="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-light-surface-container-lowest dark:bg-dark-surface-container-low border-t border-light-outline-variant dark:border-dark-outline-variant px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] flex items-center justify-between gap-3">
         <div className="flex flex-col min-w-0">
           <span className="font-label text-label-md text-light-on-surface dark:text-dark-on-surface tabular-nums truncate">
             {mode === 'quiz' ? 'Quiz' : 'Exam'} · {summaryQuestionsLabel}

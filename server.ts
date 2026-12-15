@@ -14,7 +14,22 @@ import {
   getConfiguredModels,
   validateAiEnvironmentAtStartup,
 } from './server/ai/index';
-import { handleAuthSync, handleUpdateProfile, handleGetSubscriptionStatus, handleCheckout, handleVerifyPayment } from './server/subscriptionRouter';
+import {
+  handleAuthSync,
+  handleUpdateProfile,
+  handleGetSubscriptionStatus,
+  handleGetInvoices,
+  handleCheckout,
+  handleVerifyPayment,
+  handlePaystackWebhook,
+} from './server/subscriptionRouter';
+import { attachUsageLedgerToTracker, checkQuotaAllowance } from './server/usageLedger';
+import {
+  handleDeleteWorkspace,
+  handleListWorkspaces,
+  handleSyncAllWorkspaces,
+  handleUpsertWorkspace,
+} from './server/workspaceRouter';
 import { isSupabaseConfigured, hasSupabaseServiceRole, supabaseAdmin } from './server/supabaseClient';
 import { clerkMiddleware } from '@clerk/express';
 
@@ -76,6 +91,7 @@ async function extractDocxText(base64Data: string): Promise<string> {
 }
 
 validateAiEnvironmentAtStartup();
+attachUsageLedgerToTracker(getAiOrchestrator().usageTracker);
 
 const clerkPublishableKey =
   sanitizeClerkKey(process.env.CLERK_PUBLISHABLE_KEY, ['pk_test_', 'pk_live_']) ||
@@ -100,7 +116,15 @@ if (clerkSecretKey) {
 const isClerkBackendConfigured = Boolean(clerkPublishableKey && clerkSecretKey);
 
 const app = express();
-app.use(express.json({ limit: '50mb' }));
+app.set('trust proxy', 1);
+app.use(
+  express.json({
+    limit: '50mb',
+    verify: (req, _res, buf) => {
+      (req as express.Request & { rawBody?: Buffer }).rawBody = buf;
+    },
+  })
+);
 
 if (isClerkBackendConfigured && clerkPublishableKey && clerkSecretKey) {
   app.use(
@@ -135,12 +159,14 @@ app.get('/api/health', async (_req, res) => {
 
   if (supabaseConfigured) {
     try {
-      const { error } = await supabaseAdmin
-        .from('user_profiles')
-        .select('id')
-        .limit(1);
-      if (error) {
-        supabaseStatusMessage = error.message;
+      const [{ error: profileErr }, { error: wsErr }] = await Promise.all([
+        supabaseAdmin.from('user_profiles').select('id').limit(1),
+        supabaseAdmin.from('user_workspaces').select('id').limit(1),
+      ]);
+      if (profileErr) {
+        supabaseStatusMessage = profileErr.message;
+      } else if (wsErr) {
+        supabaseStatusMessage = wsErr.message;
       } else {
         supabaseTablesReady = true;
       }
@@ -188,14 +214,26 @@ app.post('/api/audio/transcribe', async (req, res) => {
       return res.status(400).json({ error: 'Audio recording data is required.' });
     }
 
+    const quota = await checkQuotaAllowance(req, { kind: 'media_turn' });
+    if (!quota.allowed) {
+      return res.status(quota.status).json({
+        error: quota.message,
+        code: quota.code,
+        limitType: quota.limitType,
+        usage: quota.usage,
+      });
+    }
+
     const result = await orchestrator.transcribeAudio({
       audioBase64,
       mimeType: mimeType || 'audio/webm',
       filename,
       language,
       requestId,
-      studentId,
+      studentId: quota.aiOptions.studentId || studentId,
+      studentPlan: quota.aiOptions.studentPlan,
       workspaceId,
+      allowPaidFallback: quota.aiOptions.allowPaidFallback,
     });
 
     return res.json(result);
@@ -209,8 +247,16 @@ app.post('/api/audio/transcribe', async (req, res) => {
 app.post('/api/auth/sync', handleAuthSync);
 app.put('/api/auth/profile', handleUpdateProfile);
 app.get('/api/subscription/status', handleGetSubscriptionStatus);
+app.get('/api/subscription/invoices', handleGetInvoices);
 app.post('/api/subscription/checkout', handleCheckout);
 app.post('/api/subscription/verify', handleVerifyPayment);
+app.post('/api/subscription/webhook', handlePaystackWebhook);
+
+// Persistent Workspace Routes (Supabase-backed)
+app.get('/api/workspaces', handleListWorkspaces);
+app.put('/api/workspaces', handleSyncAllWorkspaces);
+app.put('/api/workspaces/:id', handleUpsertWorkspace);
+app.delete('/api/workspaces/:id', handleDeleteWorkspace);
 
 // 1. Extract & validate uploaded material
 app.post('/api/materials/extract', async (req, res) => {
@@ -226,6 +272,22 @@ app.post('/api/materials/extract', async (req, res) => {
 
     if (!filename) {
       return res.status(400).json({ error: 'Filename is required.' });
+    }
+
+    const estimatedBytes = base64Data
+      ? Math.floor((base64Data.length * 3) / 4)
+      : Buffer.byteLength(textContent || '', 'utf8');
+    const uploadQuota = await checkQuotaAllowance(req, {
+      kind: 'material_upload',
+      sizeBytes: estimatedBytes,
+    });
+    if (!uploadQuota.allowed) {
+      return res.status(uploadQuota.status).json({
+        error: uploadQuota.message,
+        code: uploadQuota.code,
+        limitType: uploadQuota.limitType,
+        usage: uploadQuota.usage,
+      });
     }
 
     const lowerName = filename.toLowerCase();
@@ -246,6 +308,18 @@ app.post('/api/materials/extract', async (req, res) => {
         label: 'Unsupported file format',
         errorMessage: 'Supported formats: PDF, DOCX, TXT, MD, PNG, JPG, or WEBP.',
       });
+    }
+
+    if (isImage) {
+      const mediaQuota = await checkQuotaAllowance(req, { kind: 'media_turn' });
+      if (!mediaQuota.allowed) {
+        return res.status(mediaQuota.status).json({
+          error: mediaQuota.message,
+          code: mediaQuota.code,
+          limitType: mediaQuota.limitType,
+          usage: mediaQuota.usage,
+        });
+      }
     }
 
     if (isTextLike) {
@@ -412,7 +486,11 @@ Otherwise set readable=true, estimate unitSummary (e.g., "12 pages" or "15 past 
         : await provider.generateResponse({
             requestId: req.body?.requestId,
             idempotencyKey: req.body?.idempotencyKey,
-            studentId: req.body?.studentId,
+            studentId: uploadQuota.aiOptions.studentId || req.body?.studentId,
+            studentPlan: uploadQuota.aiOptions.studentPlan,
+            ecoModeActive: uploadQuota.aiOptions.ecoModeActive,
+            allowPaidFallback: uploadQuota.aiOptions.allowPaidFallback,
+            fallbackPreferCheap: uploadQuota.aiOptions.fallbackPreferCheap,
             workspaceId: req.body?.workspaceId,
             endpointTag: 'materials.extract.image',
             input: [
@@ -504,10 +582,24 @@ ${materialBlock || 'No uploaded materials yet; propose a complete, realistic sem
 
 Return all ordered topics with a concise 1-sentence learning objective/summary and exact source reference.`;
 
+    const outlineQuota = await checkQuotaAllowance(req, { kind: 'ai_utility' });
+    if (!outlineQuota.allowed) {
+      return res.status(outlineQuota.status).json({
+        error: outlineQuota.message,
+        code: outlineQuota.code,
+        limitType: outlineQuota.limitType,
+        usage: outlineQuota.usage,
+      });
+    }
+
     const response = await provider.generateResponse({
       requestId,
       idempotencyKey,
-      studentId,
+      studentId: outlineQuota.aiOptions.studentId || studentId,
+      studentPlan: outlineQuota.aiOptions.studentPlan,
+      ecoModeActive: outlineQuota.aiOptions.ecoModeActive,
+      allowPaidFallback: outlineQuota.aiOptions.allowPaidFallback,
+      fallbackPreferCheap: outlineQuota.aiOptions.fallbackPreferCheap,
       workspaceId,
       endpointTag: 'outlines.generate',
       input: prompt,
@@ -605,10 +697,24 @@ Produce a clear, thorough, warm-academic full-topic lesson:
 - Include a compact 3-row recap table.
 - End with an Understanding Check containing 2 concrete questions matching the student's exam style.`;
 
+    const lessonQuota = await checkQuotaAllowance(req, { kind: 'tutor_message' });
+    if (!lessonQuota.allowed) {
+      return res.status(lessonQuota.status).json({
+        error: lessonQuota.message,
+        code: lessonQuota.code,
+        limitType: lessonQuota.limitType,
+        usage: lessonQuota.usage,
+      });
+    }
+
     const response = await provider.generateResponse({
       requestId,
       idempotencyKey,
-      studentId,
+      studentId: lessonQuota.aiOptions.studentId || studentId,
+      studentPlan: lessonQuota.aiOptions.studentPlan,
+      ecoModeActive: lessonQuota.aiOptions.ecoModeActive,
+      allowPaidFallback: lessonQuota.aiOptions.allowPaidFallback,
+      fallbackPreferCheap: lessonQuota.aiOptions.fallbackPreferCheap,
       workspaceId,
       endpointTag: 'tutor.lesson',
       input: prompt,
@@ -749,11 +855,28 @@ app.post('/api/tutor/respond', async (req, res) => {
       workspaceId?: string;
     };
 
+    const respondQuota = await checkQuotaAllowance(req, {
+      kind: 'tutor_message',
+      hasImage: Boolean(imageBase64),
+    });
+    if (!respondQuota.allowed) {
+      return res.status(respondQuota.status).json({
+        error: respondQuota.message,
+        code: respondQuota.code,
+        limitType: respondQuota.limitType,
+        usage: respondQuota.usage,
+      });
+    }
+
     if (mode === 'hint') {
       const resp = await provider.generateResponse({
         requestId,
         idempotencyKey,
-        studentId,
+        studentId: respondQuota.aiOptions.studentId || studentId,
+        studentPlan: respondQuota.aiOptions.studentPlan,
+        ecoModeActive: respondQuota.aiOptions.ecoModeActive,
+        allowPaidFallback: respondQuota.aiOptions.allowPaidFallback,
+        fallbackPreferCheap: respondQuota.aiOptions.fallbackPreferCheap,
         workspaceId,
         endpointTag: 'tutor.respond.hint',
         reasoningEffort: 'low',
@@ -775,7 +898,11 @@ Give a concise, helpful hint for these questions without revealing the final ans
       const resp = await provider.generateResponse({
         requestId,
         idempotencyKey,
-        studentId,
+        studentId: respondQuota.aiOptions.studentId || studentId,
+        studentPlan: respondQuota.aiOptions.studentPlan,
+        ecoModeActive: respondQuota.aiOptions.ecoModeActive,
+        allowPaidFallback: respondQuota.aiOptions.allowPaidFallback,
+        fallbackPreferCheap: respondQuota.aiOptions.fallbackPreferCheap,
         workspaceId,
         endpointTag: 'tutor.respond.revision',
         reasoningEffort: 'medium',
@@ -846,9 +973,13 @@ Determine whether the student is:
     const resp = await provider.generateResponse({
       requestId,
       idempotencyKey,
-      studentId,
+      studentId: respondQuota.aiOptions.studentId || studentId,
+      studentPlan: respondQuota.aiOptions.studentPlan,
+      ecoModeActive: respondQuota.aiOptions.ecoModeActive,
+      allowPaidFallback: respondQuota.aiOptions.allowPaidFallback,
+      fallbackPreferCheap: respondQuota.aiOptions.fallbackPreferCheap,
       workspaceId,
-      endpointTag: 'tutor.respond.auto',
+      endpointTag: imageBase64 ? 'tutor.respond.auto.media' : 'tutor.respond.auto',
       reasoningEffort: 'medium',
       instructions: TUTOR_SYSTEM_INSTRUCTION,
       input: [{ role: 'user', content: contentParts }],
@@ -1051,6 +1182,21 @@ Set "evaluationPassed":true and "topicCompleted":true ONLY when the student demo
 // 4B. Progressive SSE Streaming Tutor Endpoint (powered by AIOrchestrator -> Groq GPT-OSS models)
 app.post('/api/tutor/stream', async (req, res) => {
   const orchestrator = getAiOrchestrator();
+
+  // Enforce plan quotas BEFORE opening SSE headers so clients receive a clean 429 JSON error
+  const streamQuota = await checkQuotaAllowance(req, {
+    kind: 'tutor_message',
+    hasImage: Boolean(req.body?.imageBase64),
+  });
+  if (!streamQuota.allowed) {
+    return res.status(streamQuota.status).json({
+      error: streamQuota.message,
+      code: streamQuota.code,
+      limitType: streamQuota.limitType,
+      usage: streamQuota.usage,
+    });
+  }
+
   res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
   res.setHeader('Cache-Control', 'no-cache, no-transform');
   res.setHeader('Connection', 'keep-alive');
@@ -1258,9 +1404,13 @@ ${evidence}`;
       {
         requestId: reqId,
         idempotencyKey,
-        studentId,
+        studentId: streamQuota.aiOptions.studentId || studentId,
+        studentPlan: streamQuota.aiOptions.studentPlan,
+        ecoModeActive: streamQuota.aiOptions.ecoModeActive,
+        allowPaidFallback: streamQuota.aiOptions.allowPaidFallback,
+        fallbackPreferCheap: streamQuota.aiOptions.fallbackPreferCheap,
         workspaceId,
-        endpointTag: `tutor.stream.${requestType}`,
+        endpointTag: imageBase64 ? `tutor.stream.${requestType}.media` : `tutor.stream.${requestType}`,
         instructions: TUTOR_SYSTEM_INSTRUCTION,
         input: inputMessages,
         reasoningEffort: imageBase64 ? 'medium' : 'low',
@@ -1388,6 +1538,19 @@ app.post('/api/exams/generate', async (req, res) => {
       workspaceId?: string;
     };
 
+    const examQuota = await checkQuotaAllowance(req, {
+      kind: mode === 'quiz' ? 'exam_quiz' : 'exam_full',
+    });
+    if (!examQuota.allowed) {
+      return res.status(examQuota.status).json({
+        error: examQuota.message,
+        code: examQuota.code,
+        limitType: examQuota.limitType,
+        usage: examQuota.usage,
+      });
+    }
+
+    const examReqBaseId = requestId || `${mode === 'quiz' ? 'quiz' : 'exam'}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
     const safeTopics = Array.isArray(topics) && topics.length > 0 ? topics : ['General Course Topics'];
     const safeCoveredTopics = Array.isArray(coveredTopics) ? coveredTopics : [];
     const safeSparseTopics = Array.isArray(sparseTopics) ? sparseTopics : [];
@@ -1550,13 +1713,18 @@ Requirements:
         return Array.isArray(parsed?.objectiveQuestions) ? parsed.objectiveQuestions : [];
       };
 
+      const objEndpointTag = mode === 'quiz' ? 'exams.generate.quiz.objective' : 'exams.generate.exam.objective';
       try {
         const resp = await provider.generateResponse({
-          requestId: requestId ? `${requestId}-obj-${batchIndex}` : undefined,
+          requestId: `${examReqBaseId}-obj-${batchIndex}`,
           idempotencyKey: idempotencyKey ? `${idempotencyKey}-obj-${batchIndex}` : undefined,
-          studentId,
+          studentId: examQuota.aiOptions.studentId || studentId,
+          studentPlan: examQuota.aiOptions.studentPlan,
+          ecoModeActive: examQuota.aiOptions.ecoModeActive,
+          allowPaidFallback: examQuota.aiOptions.allowPaidFallback,
+          fallbackPreferCheap: examQuota.aiOptions.fallbackPreferCheap,
           workspaceId,
-          endpointTag: 'exams.generate.objective',
+          endpointTag: objEndpointTag,
           input: prompt,
           reasoningEffort: 'low',
           maxOutputTokens: 4096,
@@ -1567,10 +1735,14 @@ Requirements:
         const msg = batchErr instanceof Error ? batchErr.message.toLowerCase() : '';
         if (msg.includes('jsonschema') || msg.includes('failed_generation') || msg.includes('schema')) {
           const retryResp = await provider.generateResponse({
-            requestId: requestId ? `${requestId}-obj-${batchIndex}-r` : undefined,
-            studentId,
+            requestId: `${examReqBaseId}-obj-${batchIndex}-r`,
+            studentId: examQuota.aiOptions.studentId || studentId,
+            studentPlan: examQuota.aiOptions.studentPlan,
+            ecoModeActive: examQuota.aiOptions.ecoModeActive,
+            allowPaidFallback: examQuota.aiOptions.allowPaidFallback,
+            fallbackPreferCheap: examQuota.aiOptions.fallbackPreferCheap,
             workspaceId,
-            endpointTag: 'exams.generate.objective',
+            endpointTag: objEndpointTag,
             input: `${prompt}\n\nIMPORTANT: Output ONLY valid JSON {"objectiveQuestions":[...]}.`,
             reasoningEffort: 'low',
             maxOutputTokens: 4096,
@@ -1602,11 +1774,15 @@ Requirements:
 - Use clean Unicode math symbols rather than raw LaTeX backslashes, and provide a thorough \`markingGuide\` awarding explicit partial marks for each sub-part.`;
 
       const resp = await provider.generateResponse({
-        requestId: requestId ? `${requestId}-th` : undefined,
+        requestId: `${examReqBaseId}-th`,
         idempotencyKey: idempotencyKey ? `${idempotencyKey}-th` : undefined,
-        studentId,
+        studentId: examQuota.aiOptions.studentId || studentId,
+        studentPlan: examQuota.aiOptions.studentPlan,
+        ecoModeActive: examQuota.aiOptions.ecoModeActive,
+        allowPaidFallback: examQuota.aiOptions.allowPaidFallback,
+        fallbackPreferCheap: examQuota.aiOptions.fallbackPreferCheap,
         workspaceId,
-        endpointTag: 'exams.generate.theory',
+        endpointTag: mode === 'quiz' ? 'exams.generate.quiz.theory' : 'exams.generate.exam.theory',
         input: prompt,
         reasoningEffort: 'medium',
         maxOutputTokens: 4096,
@@ -1730,6 +1906,19 @@ app.post('/api/exams/grade-theory', async (req, res) => {
       }>;
     };
 
+    const hasHandwrittenImage = (items || []).some((it) => Boolean(it.imageBase64));
+    const gradeQuota = await checkQuotaAllowance(req, {
+      kind: hasHandwrittenImage ? 'media_turn' : 'ai_utility',
+    });
+    if (!gradeQuota.allowed) {
+      return res.status(gradeQuota.status).json({
+        error: gradeQuota.message,
+        code: gradeQuota.code,
+        limitType: gradeQuota.limitType,
+        usage: gradeQuota.usage,
+      });
+    }
+
     const gradeSingleItem = async (item: (typeof items)[number]) => {
       if (!item.studentAnswer?.trim() && !item.imageBase64) {
         return {
@@ -1765,10 +1954,14 @@ Award partial credit fairly across every sub-part and return concise, specific f
       });
 
       const resp = await provider.generateResponse({
-        requestId: req.body?.requestId,
-        studentId: req.body?.studentId,
+        requestId: req.body?.requestId ? `${req.body.requestId}-${item.id}` : undefined,
+        studentId: gradeQuota.aiOptions.studentId || req.body?.studentId,
+        studentPlan: gradeQuota.aiOptions.studentPlan,
+        ecoModeActive: gradeQuota.aiOptions.ecoModeActive,
+        allowPaidFallback: gradeQuota.aiOptions.allowPaidFallback,
+        fallbackPreferCheap: gradeQuota.aiOptions.fallbackPreferCheap,
         workspaceId: req.body?.workspaceId,
-        endpointTag: 'exams.grade_theory',
+        endpointTag: item.imageBase64 ? 'exams.grade_theory.media' : 'exams.grade_theory',
         input: [{ role: 'user', content: contentParts }],
         reasoningEffort: 'low',
         jsonSchema: {
@@ -1832,10 +2025,24 @@ Rules:
 Attempt data:
 ${JSON.stringify(attemptSummary).slice(0, 12000)}`;
 
+    const reviewQuota = await checkQuotaAllowance(req, { kind: 'ai_utility' });
+    if (!reviewQuota.allowed) {
+      return res.status(reviewQuota.status).json({
+        error: reviewQuota.message,
+        code: reviewQuota.code,
+        limitType: reviewQuota.limitType,
+        usage: reviewQuota.usage,
+      });
+    }
+
     const resp = await provider.generateResponse({
       requestId,
       idempotencyKey,
-      studentId,
+      studentId: reviewQuota.aiOptions.studentId || studentId,
+      studentPlan: reviewQuota.aiOptions.studentPlan,
+      ecoModeActive: reviewQuota.aiOptions.ecoModeActive,
+      allowPaidFallback: reviewQuota.aiOptions.allowPaidFallback,
+      fallbackPreferCheap: reviewQuota.aiOptions.fallbackPreferCheap,
       workspaceId,
       endpointTag: 'exams.review',
       input: prompt,

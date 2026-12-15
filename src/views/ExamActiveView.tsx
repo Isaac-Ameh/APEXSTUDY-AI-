@@ -394,13 +394,13 @@ export function ExamActiveView({
               type="button"
               onClick={onExitWithoutSubmit}
               aria-label="Save and exit exam"
-              className="inline-flex items-center justify-center w-9 h-9 rounded-full text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container shrink-0"
+              className="inline-flex items-center justify-center w-10 h-10 rounded-full text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container shrink-0"
             >
               <span className="material-symbols-outlined text-[20px]" aria-hidden="true">
                 arrow_back
               </span>
             </button>
-            <h1 className="font-headline text-headline-sm text-light-on-surface dark:text-dark-on-surface truncate">
+            <h1 className="font-headline text-body-lg sm:text-headline-sm font-semibold text-light-on-surface dark:text-dark-on-surface truncate">
               {headerTitle}
             </h1>
             <span
@@ -463,7 +463,7 @@ export function ExamActiveView({
       </header>
 
       {/* Exam Workspace Grid */}
-      <main className="flex-1 w-full max-w-6xl mx-auto px-4 sm:px-6 pt-4 pb-24 lg:py-8 grid grid-cols-1 lg:grid-cols-12 gap-5 lg:gap-8 items-start">
+      <main className="flex-1 w-full max-w-6xl mx-auto px-4 sm:px-6 pt-4 pb-28 lg:py-8 grid grid-cols-1 lg:grid-cols-12 gap-5 lg:gap-8 items-start">
         {/* Left: Question Area (8 cols) */}
         <div className="lg:col-span-8 flex flex-col gap-5 lg:gap-6 min-w-0">
           {/* Mobile Provenance & Autosave Strip */}
@@ -768,7 +768,7 @@ export function ExamActiveView({
                         type="button"
                         disabled={voice.isTranscribing}
                         onClick={() => toggleDictation(currentQuestion.id)}
-                        className={`inline-flex items-center gap-1 sm:gap-1.5 rounded-full border px-2.5 py-1 sm:px-3.5 sm:py-1.5 font-label text-label-sm sm:text-label-md ${
+                        className={`inline-flex items-center gap-1 sm:gap-1.5 min-h-[38px] rounded-full border px-3 py-1.5 font-label text-label-sm sm:text-label-md ${
                           voice.isRecording
                             ? 'border-light-error bg-light-error-container text-light-error'
                             : voice.isTranscribing
@@ -777,7 +777,7 @@ export function ExamActiveView({
                         }`}
                       >
                         <span
-                          className={`material-symbols-outlined text-[14px] sm:text-[16px] ${
+                          className={`material-symbols-outlined text-[15px] sm:text-[16px] ${
                             voice.isRecording ? 'text-light-error' : 'text-light-primary dark:text-dark-primary'
                           }`}
                           aria-hidden="true"
@@ -808,10 +808,10 @@ export function ExamActiveView({
                     <button
                       type="button"
                       onClick={() => fileInputRef.current?.click()}
-                      className="inline-flex items-center gap-1 sm:gap-1.5 rounded-full border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface px-2.5 py-1 sm:px-3.5 sm:py-1.5 font-label text-label-sm sm:text-label-md hover:bg-light-surface-container-low"
+                      className="inline-flex items-center gap-1 sm:gap-1.5 min-h-[38px] rounded-full border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface px-3 py-1.5 font-label text-label-sm sm:text-label-md hover:bg-light-surface-container-low"
                     >
                       <span
-                        className="material-symbols-outlined text-[14px] sm:text-[16px] text-light-primary dark:text-dark-primary"
+                        className="material-symbols-outlined text-[15px] sm:text-[16px] text-light-primary dark:text-dark-primary"
                         aria-hidden="true"
                       >
                         upload_file
@@ -833,7 +833,7 @@ export function ExamActiveView({
                         key={sym}
                         type="button"
                         onClick={() => handleInsertSymbol(currentQuestion.id, sym)}
-                        className="rounded-sm bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant px-2 py-0.5 font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container"
+                        className="min-w-[34px] min-h-[34px] sm:min-w-[28px] sm:min-h-[28px] inline-flex items-center justify-center rounded-sm bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant px-2 py-0.5 font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container"
                       >
                         {sym}
                       </button>
@@ -963,7 +963,7 @@ export function ExamActiveView({
                       aria-current={isCurrent ? 'true' : undefined}
                       aria-label={`Question ${idx + 1}, ${answered ? 'answered' : 'unanswered'}${flagged ? ', flagged' : ''}`}
                       onClick={() => setQuestionIdx(idx)}
-                      className={`w-10 h-10 shrink-0 rounded-DEFAULT font-mono text-mono-sm tabular-nums flex items-center justify-center gap-0.5 ${
+                      className={`w-11 h-11 shrink-0 rounded-DEFAULT font-mono text-mono-sm tabular-nums flex items-center justify-center gap-0.5 ${
                         isCurrent ? 'ring-2 ring-light-primary dark:ring-dark-primary ' : ''
                       }${
                         flagged
@@ -1002,7 +1002,7 @@ export function ExamActiveView({
                       type="button"
                       aria-current={isCurrent ? 'true' : undefined}
                       onClick={() => setQuestionIdx(idx)}
-                      className={`h-10 rounded-DEFAULT font-mono text-mono-sm tabular-nums flex items-center justify-center gap-1 ${
+                      className={`h-11 rounded-DEFAULT font-mono text-mono-sm tabular-nums flex items-center justify-center gap-1 ${
                         isCurrent ? 'ring-2 ring-light-primary dark:ring-dark-primary ' : ''
                       }${
                         flagged
@@ -1197,7 +1197,7 @@ export function ExamActiveView({
       </main>
 
       {/* Mobile Bottom Prev / Next Bar */}
-      <div className="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-light-surface-container-lowest dark:bg-dark-surface-container-low border-t border-light-outline-variant dark:border-dark-outline-variant px-4 py-3 flex items-center justify-between gap-3">
+      <div className="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-light-surface-container-lowest dark:bg-dark-surface-container-low border-t border-light-outline-variant dark:border-dark-outline-variant px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] flex items-center justify-between gap-3">
         <button
           type="button"
           disabled={questionIdx === 0 && (section === 'objective' || !hasObjective)}
@@ -1209,7 +1209,7 @@ export function ExamActiveView({
               setQuestionIdx(attempt.objectiveQuestions.length - 1);
             }
           }}
-          className="inline-flex items-center justify-center gap-1.5 rounded-full border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface px-4 py-2 font-label text-label-lg disabled:opacity-40"
+          className="min-h-[44px] inline-flex items-center justify-center gap-1.5 rounded-full border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface px-4 py-2 font-label text-label-lg disabled:opacity-40"
         >
           <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
             arrow_back
@@ -1222,7 +1222,7 @@ export function ExamActiveView({
             <button
               type="button"
               onClick={() => setQuestionIdx((i) => i + 1)}
-              className="inline-flex items-center justify-center gap-1.5 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary px-5 py-2 font-label text-label-lg hover:bg-light-primary-container"
+              className="min-h-[44px] inline-flex items-center justify-center gap-1.5 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary px-5 py-2 font-label text-label-lg hover:bg-light-primary-container"
             >
               <span>Next</span>
               <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
@@ -1236,7 +1236,7 @@ export function ExamActiveView({
                 setSection('theory');
                 setQuestionIdx(0);
               }}
-              className="inline-flex items-center justify-center gap-1.5 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary px-5 py-2 font-label text-label-lg hover:bg-light-primary-container"
+              className="min-h-[44px] inline-flex items-center justify-center gap-1.5 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary px-5 py-2 font-label text-label-lg hover:bg-light-primary-container"
             >
               <span>Section B</span>
               <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
@@ -1250,7 +1250,7 @@ export function ExamActiveView({
               onClick={() =>
                 unansweredCount > 0 ? setShowSubmitConfirm(true) : void handleFinalizeExam(false)
               }
-              className="inline-flex items-center justify-center gap-1.5 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary px-5 py-2 font-label text-label-lg hover:bg-light-primary-container disabled:opacity-60"
+              className="min-h-[44px] inline-flex items-center justify-center gap-1.5 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary px-5 py-2 font-label text-label-lg hover:bg-light-primary-container disabled:opacity-60"
             >
               <span>{isSubmitting ? 'Grading...' : 'Review & submit'}</span>
             </button>
@@ -1259,7 +1259,7 @@ export function ExamActiveView({
           <button
             type="button"
             onClick={() => setQuestionIdx((i) => i + 1)}
-            className="inline-flex items-center justify-center gap-1.5 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary px-5 py-2 font-label text-label-lg hover:bg-light-primary-container"
+            className="min-h-[44px] inline-flex items-center justify-center gap-1.5 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary px-5 py-2 font-label text-label-lg hover:bg-light-primary-container"
           >
             <span>Next</span>
             <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
@@ -1273,7 +1273,7 @@ export function ExamActiveView({
             onClick={() =>
               unansweredCount > 0 ? setShowSubmitConfirm(true) : void handleFinalizeExam(false)
             }
-            className="inline-flex items-center justify-center gap-1.5 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary px-5 py-2 font-label text-label-lg hover:bg-light-primary-container disabled:opacity-60"
+            className="min-h-[44px] inline-flex items-center justify-center gap-1.5 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary px-5 py-2 font-label text-label-lg hover:bg-light-primary-container disabled:opacity-60"
           >
             <span>{isSubmitting ? 'Grading...' : 'Submit exam'}</span>
           </button>

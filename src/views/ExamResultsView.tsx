@@ -324,7 +324,7 @@ export function ExamResultsView({
                 Objective<span className="hidden md:inline"> section</span>
               </span>
               <div className="flex flex-wrap items-baseline gap-1.5 md:gap-2">
-                <span className="font-headline text-headline-lg md:font-display md:text-display-lg text-light-primary dark:text-dark-primary tabular-nums">
+                <span className="font-headline text-headline-md sm:text-headline-lg md:font-display md:text-display-lg text-light-primary dark:text-dark-primary tabular-nums">
                   {obj.earned} / {obj.total}
                 </span>
                 <span className="hidden md:inline font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">
@@ -354,7 +354,7 @@ export function ExamResultsView({
                 </span>
               </div>
               <div className="flex flex-wrap items-baseline gap-1.5 md:gap-2">
-                <span className="font-headline text-headline-lg md:font-display md:text-display-lg text-light-on-surface dark:text-dark-on-surface tabular-nums">
+                <span className="font-headline text-headline-md sm:text-headline-lg md:font-display md:text-display-lg text-light-on-surface dark:text-dark-on-surface tabular-nums">
                   {th.earned} / {th.total}
                 </span>
                 <span className="hidden md:inline font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">
@@ -377,7 +377,7 @@ export function ExamResultsView({
               Time used
             </span>
             <div className="flex items-baseline gap-2">
-              <span className="font-headline text-headline-lg md:font-display md:text-display-lg text-light-on-surface dark:text-dark-on-surface tabular-nums">
+              <span className="font-headline text-headline-md sm:text-headline-lg md:font-display md:text-display-lg text-light-on-surface dark:text-dark-on-surface tabular-nums">
                 {formatDuration(attempt.timeUsedSeconds)}
               </span>
             </div>
@@ -557,7 +557,7 @@ export function ExamResultsView({
                     key={idx}
                     className="rounded-md bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-4 md:p-6 flex flex-col gap-2.5 md:gap-3"
                   >
-                    <header className="flex flex-wrap items-center justify-between gap-2 md:gap-3">
+                    <header className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center justify-between gap-1.5 sm:gap-2 md:gap-3">
                       <div className="flex items-center gap-2 md:gap-2.5">
                         <span className={`material-symbols-outlined text-[18px] md:text-[20px] ${iconClass}`} aria-hidden="true">
                           {iconName}
@@ -593,7 +593,7 @@ export function ExamResultsView({
                   key={idx}
                   className="rounded-md bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-4 md:p-6 flex flex-col gap-2.5 md:gap-3"
                 >
-                  <header className="flex flex-wrap items-center justify-between gap-2 md:gap-3">
+                  <header className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center justify-between gap-1.5 sm:gap-2 md:gap-3">
                     <div className="flex items-center gap-2 md:gap-2.5">
                       <span
                         className={`material-symbols-outlined text-[18px] md:text-[20px] ${
@@ -634,11 +634,11 @@ export function ExamResultsView({
       </main>
 
       {/* Bottom Targeted Revision Bar (Mobile) */}
-      <div className="md:hidden fixed bottom-0 inset-x-0 z-30 bg-light-surface-container-lowest dark:bg-dark-surface-container-low border-t border-light-outline-variant dark:border-dark-outline-variant px-4 py-3 flex items-center gap-2.5">
+      <div className="md:hidden fixed bottom-0 inset-x-0 z-30 bg-light-surface-container-lowest dark:bg-dark-surface-container-low border-t border-light-outline-variant dark:border-dark-outline-variant px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] flex items-center gap-2.5">
         <button
           type="button"
           onClick={onRetakeExam}
-          className="inline-flex items-center justify-center rounded-full border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface px-4 py-2.5 font-label text-label-md shrink-0 whitespace-nowrap"
+          className="min-h-[44px] inline-flex items-center justify-center rounded-full border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface px-4 py-2.5 font-label text-label-md shrink-0 whitespace-nowrap"
         >
           New exam
         </button>
@@ -646,7 +646,7 @@ export function ExamResultsView({
           type="button"
           disabled={isStartingRevision}
           onClick={handleTargetedRevisionClick}
-          className="flex-1 inline-flex items-center justify-center gap-2 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary px-4 py-2.5 font-label text-label-lg disabled:opacity-60 whitespace-nowrap"
+          className="flex-1 min-h-[44px] inline-flex items-center justify-center gap-2 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary px-4 py-2.5 font-label text-label-lg disabled:opacity-60 whitespace-nowrap"
         >
           <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
             auto_awesome
