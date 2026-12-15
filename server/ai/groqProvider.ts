@@ -482,7 +482,10 @@ export class GroqProvider implements AIProvider {
     }
 
     const triedCredentialIds = new Set<string>();
-    const maxAttempts = 1 + GROQ_CONFIG.maxRetriesBeforeFirstToken;
+    const maxAttempts = Math.max(
+      1 + GROQ_CONFIG.maxRetriesBeforeFirstToken,
+      this.credentialManager.getCount() + 1
+    );
     let lastError: NormalizedProviderError | null = null;
     let retryCount = 0;
 
@@ -570,21 +573,19 @@ export class GroqProvider implements AIProvider {
           });
           lastError = parsedErr;
 
-          if (!parsedErr.retryable || attempt === maxAttempts - 1) {
+          const hasUnusedCred = triedCredentialIds.size < this.credentialManager.getCount();
+          const shouldRotateOnQuota = parsedErr.category === 'QUOTA_EXHAUSTED' && hasUnusedCred;
+          if ((!parsedErr.retryable && !shouldRotateOnQuota) || attempt === maxAttempts - 1) {
             break;
           }
 
-          if (parsedErr.sharedOrgExhausted && parsedErr.category === 'RATE_LIMIT') {
-            // Do NOT rotate keys to circumvent shared org rate limit; only retry if Retry-After is tiny (<2.5s)
-            if (!parsedErr.retryAfterMs || parsedErr.retryAfterMs > 2500) {
-              break;
-            }
-            triedCredentialIds.delete(cred.id);
-          }
-
           retryCount += 1;
-          if (parsedErr.category === 'AUTH_ERROR') {
-            // Immediate rotation to next healthy credential
+          if (
+            parsedErr.category === 'AUTH_ERROR' ||
+            parsedErr.category === 'RATE_LIMIT' ||
+            parsedErr.category === 'QUOTA_EXHAUSTED'
+          ) {
+            // Immediate rotation to next configured API key
             continue;
           }
           const delayMs = computeJitterBackoffMs(attempt, parsedErr.retryAfterMs);
@@ -723,7 +724,10 @@ export class GroqProvider implements AIProvider {
     }
 
     const triedCredentialIds = new Set<string>();
-    const maxAttempts = 1 + GROQ_CONFIG.maxRetriesBeforeFirstToken;
+    const maxAttempts = Math.max(
+      1 + GROQ_CONFIG.maxRetriesBeforeFirstToken,
+      this.credentialManager.getCount() + 1
+    );
     let retryCount = 0;
     let lastError: NormalizedProviderError | null = null;
 
@@ -805,19 +809,18 @@ export class GroqProvider implements AIProvider {
           });
           lastError = parsedErr;
 
-          if (!parsedErr.retryable || attempt === maxAttempts - 1) {
+          const hasUnusedCred = triedCredentialIds.size < this.credentialManager.getCount();
+          const shouldRotateOnQuota = parsedErr.category === 'QUOTA_EXHAUSTED' && hasUnusedCred;
+          if ((!parsedErr.retryable && !shouldRotateOnQuota) || attempt === maxAttempts - 1) {
             break;
           }
 
-          if (parsedErr.sharedOrgExhausted && parsedErr.category === 'RATE_LIMIT') {
-            if (!parsedErr.retryAfterMs || parsedErr.retryAfterMs > 2500) {
-              break;
-            }
-            triedCredentialIds.delete(cred.id);
-          }
-
           retryCount += 1;
-          if (parsedErr.category === 'AUTH_ERROR') {
+          if (
+            parsedErr.category === 'AUTH_ERROR' ||
+            parsedErr.category === 'RATE_LIMIT' ||
+            parsedErr.category === 'QUOTA_EXHAUSTED'
+          ) {
             continue;
           }
           await sleep(computeJitterBackoffMs(attempt, parsedErr.retryAfterMs), request.signal);

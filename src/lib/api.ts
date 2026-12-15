@@ -280,10 +280,14 @@ export async function sendTutorMessageApi(payload: {
 export async function generateExamQuestionsApi(payload: {
   courseTitle: string;
   courseCode?: string;
+  mode?: 'exam' | 'quiz';
   format: ExamFormat;
   questionCount: number;
+  objectiveCount?: number;
+  theoryCount?: number;
   topics: string[];
   groundingContext?: string;
+  pastQuestionsContext?: string;
 }): Promise<{
   objectiveQuestions: Array<
     Omit<ExamQuestionObjective, 'id' | 'kind' | 'topicId' | 'marks' | 'provenance' | 'provenanceNote'>
@@ -301,6 +305,7 @@ export async function gradeTheoryApi(payload: {
     topicTitle: string;
     partAPrompt: string;
     partBPrompt: string;
+    subParts?: Array<{ label: string; prompt: string; marks: number }>;
     maxMarks: number;
     markingGuide: string;
     studentAnswer: string;

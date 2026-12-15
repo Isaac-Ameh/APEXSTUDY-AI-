@@ -14,11 +14,11 @@ export type AppView =
 export type ExamFormat = 'objective' | 'theory' | 'mixed';
 export type AssessmentPreference = 'theory' | 'objective' | 'both' | 'unsure';
 export type DisciplineCategory =
-  | 'All disciplines'
-  | 'AI & Quantum'
-  | 'Life Sciences'
-  | 'Law & Policy'
-  | 'Economics';
+  | 'All courses'
+  | 'Biological Sciences'
+  | 'Physical Sciences'
+  | 'Mathematics & Engineering'
+  | 'General Studies (GST)';
 
 export interface UserSettings {
   defaultExamFormat: ExamFormat;
@@ -214,11 +214,21 @@ export interface VisualEdgeSpec {
   dashed?: boolean;
 }
 
+export type VennRegionKey =
+  | 'onlyA'
+  | 'onlyB'
+  | 'intersection'
+  | 'union'
+  | 'complement'
+  | 'symmetric_diff'
+  | 'all';
+
 export interface VisualPayload {
   kind:
     | 'flowchart'
     | 'cs_structure'
     | 'math_plot'
+    | 'venn_diagram'
     | 'physics_circuit'
     | 'physics_diagram'
     | 'biology_diagram'
@@ -235,6 +245,7 @@ export interface VisualPayload {
     description: string;
     highlightIds?: string[];
     sliderOverrides?: Record<string, number>;
+    activeOperation?: VennRegionKey;
   }>;
   mathConfig?: {
     xMin?: number;
@@ -253,6 +264,18 @@ export interface VisualPayload {
       y: number;
       label: string;
     }>;
+  };
+  vennConfig?: {
+    universalLabel?: string;
+    setA?: { label: string; elements?: string[] };
+    setB?: { label: string; elements?: string[] };
+    regions?: {
+      onlyA?: string[];
+      intersection?: string[];
+      onlyB?: string[];
+      outside?: string[];
+    };
+    activeOperation?: VennRegionKey;
   };
   physicsConfig?: {
     mode?: 'series_circuit' | 'parallel_circuit' | 'wave' | 'vectors' | 'projectile';
@@ -419,6 +442,12 @@ export interface ExamQuestionObjective {
   provenanceNote: string;
 }
 
+export interface ExamQuestionTheorySubPart {
+  label: string;
+  prompt: string;
+  marks: number;
+}
+
 export interface ExamQuestionTheory {
   id: string;
   kind: 'theory';
@@ -429,15 +458,21 @@ export interface ExamQuestionTheory {
   partAMarks: number;
   partBPrompt: string;
   partBMarks: number;
+  subParts?: ExamQuestionTheorySubPart[];
   markingGuide: string;
   provenance: 'verified_past_question' | 'generated_practice';
   provenanceNote: string;
 }
 
+export type AssessmentMode = 'exam' | 'quiz';
+
 export interface ExamConfig {
+  mode?: AssessmentMode;
   format: ExamFormat;
   selectedTopicIds: string[];
   questionCount: number;
+  objectiveCount?: number;
+  theoryCount?: number;
   timeLimitMinutes: number | null; // null = Untimed
 }
 
@@ -490,11 +525,17 @@ export interface ExamAttempt {
   aiReview?: AIReviewReport;
 }
 
+export interface PreparedCourseDriveMaterial {
+  title: string;
+  role: 'notes' | 'outline' | 'past_questions';
+  driveUrl: string;
+}
+
 export interface PreparedCourse {
   id: string;
   code: string;
   tag: string;
-  discipline: Exclude<DisciplineCategory, 'All disciplines'>;
+  discipline: Exclude<DisciplineCategory, 'All courses'>;
   title: string;
   shortTitle: string;
   description: string;
@@ -503,6 +544,8 @@ export interface PreparedCourse {
   supportedFormats: ExamFormat[];
   imageUrl: string;
   imageAlt: string;
+  driveFolderUrl?: string;
+  driveMaterials?: PreparedCourseDriveMaterial[];
   topics: Array<{
     id: string;
     title: string;

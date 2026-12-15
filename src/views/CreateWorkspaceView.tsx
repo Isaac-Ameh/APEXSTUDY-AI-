@@ -13,35 +13,25 @@ const MAX_FILE_SIZE_BYTES = 35 * 1024 * 1024; // 35 MB
 const SAMPLE_PHY_MATERIALS: UploadedMaterial[] = [
   {
     id: 'mat-phy-1',
-    filename: 'PHY205_Lecture_Notes_W1-6.pdf',
+    filename: 'PHY101_Mechanics_and_Thermal_Physics.pdf',
     mimeType: 'application/pdf',
-    sizeBytes: 1820000,
+    sizeBytes: 2420000,
     role: 'notes',
     status: 'extracted',
-    label: 'Extracted · 42 pages · Lecture notes',
+    label: 'Extracted · 10 chapters · Lecture notes',
     extractedText:
-      'Weeks 1-6 Classical Mechanics: 1. Newtonian Kinematics & Inertial/Rotating Reference Frames (Coriolis and centrifugal accelerations). 2. Work, Conservative Forces & Potential Energy (-grad V). 3. Central Forces & Orbital Motion (Kepler laws, effective potential). 4. Rigid Body Rotation & Moments of Inertia (parallel-axis theorem, angular momentum). 5. Lagrangian Mechanics & Generalized Coordinates (Euler-Lagrange equations).',
+      'PHY 101 Mechanics, Thermal Physics & Properties of Matter: Ch.1 Units & Dimensional Analysis; Ch.2 Vectors & Relative Velocity; Ch.3 Rectilinear Kinematics (SUVAT); Ch.4 Projectile Motion; Ch.5 Newton Laws & Friction; Ch.6 Work, Energy & Power; Ch.7 Linear Momentum & Collisions; Ch.8 Circular Motion & Gravitation; Ch.9 Elasticity (Young Modulus) & Hydrostatics; Ch.10 Thermal Expansion, Heat Transfer & Carnot Thermodynamics.',
   },
   {
     id: 'mat-phy-2',
-    filename: 'Mechanics_Past_Questions_2024.pdf',
+    filename: 'PHY101_Past_Questions_2021_2024.pdf',
     mimeType: 'application/pdf',
-    sizeBytes: 610000,
+    sizeBytes: 680000,
     role: 'past_questions',
     status: 'extracted',
-    label: 'Extracted · 18 past questions',
+    label: 'Extracted · 45 past questions',
     extractedText:
-      'Past paper problems: Derive Euler-Lagrange equation for a double pendulum; compute moment of inertia of a solid cylinder; show angular momentum conservation under central forces.',
-  },
-  {
-    id: 'mat-phy-3',
-    filename: 'Scan_Ch3_Handwritten.jpg',
-    mimeType: 'image/jpeg',
-    sizeBytes: 420000,
-    role: 'notes',
-    status: 'failed',
-    label: 'Unreadable scan — upload a clearer photo or remove',
-    errorMessage: 'Unreadable scan — upload a clearer photo or remove',
+      'Past paper problems: Compute Carnot engine work output between 227 C and 127 C; calculate rate of thermal conduction through glass window; derive projectile horizontal range; compute total hydrostatic pressure at 5m ocean depth; verify dimensions of Young modulus and universal gravitational constant G.',
   },
 ];
 
@@ -49,41 +39,81 @@ const SAMPLE_PHY_TOPICS: OutlineTopic[] = [
   {
     id: 'phy-t1',
     order: 1,
-    title: 'Newtonian Kinematics & Reference Frames',
-    summary: 'Position, velocity, and acceleration vectors in inertial and rotating reference frames.',
-    sourceRef: 'PHY205_Lecture_Notes_W1-6.pdf',
+    title: 'Units, Measurements & Dimensional Analysis',
+    summary: 'SI base units, [M][L][T] dimensional homogeneity, and experimental error bounds.',
+    sourceRef: 'PHY101_Mechanics_and_Thermal_Physics.pdf',
     status: 'not_started',
   },
   {
     id: 'phy-t2',
     order: 2,
-    title: 'Work, Conservative Forces & Potential Energy',
-    summary: 'Line integrals, curl-free force fields, and conservation of mechanical energy.',
-    sourceRef: 'PHY205_Lecture_Notes_W1-6.pdf',
+    title: 'Scalars, Vectors & Relative Velocity',
+    summary: 'Component resolution, resultant magnitude/direction, and relative motion problems.',
+    sourceRef: 'PHY101_Mechanics_and_Thermal_Physics.pdf',
     status: 'not_started',
   },
   {
     id: 'phy-t3',
     order: 3,
-    title: 'Central Forces & Orbital Motion',
-    summary: 'Effective potential diagrams, angular momentum conservation, and conic orbits.',
-    sourceRef: 'PHY205_Lecture_Notes_W1-6.pdf',
+    title: 'Rectilinear Kinematics & Motion Graphs',
+    summary: 'Uniformly accelerated motion (SUVAT), velocity-time graphs, and free fall.',
+    sourceRef: 'PHY101_Mechanics_and_Thermal_Physics.pdf',
     status: 'not_started',
   },
   {
     id: 'phy-t4',
     order: 4,
-    title: 'Rigid Body Rotation & Moments of Inertia',
-    summary: 'Inertia tensor, parallel-axis theorem, and Euler equations for rotating bodies.',
-    sourceRef: 'PHY205_Lecture_Notes_W1-6.pdf',
+    title: 'Projectile Motion (Horizontal & Angled Launches)',
+    summary: 'Time of flight, maximum height, horizontal range, and trajectory equations.',
+    sourceRef: 'PHY101_Mechanics_and_Thermal_Physics.pdf',
     status: 'not_started',
   },
   {
     id: 'phy-t5',
     order: 5,
-    title: 'Lagrangian Mechanics & Generalized Coordinates',
-    summary: 'Principle of least action, Euler-Lagrange equations, and cyclic coordinates.',
-    sourceRef: 'PHY205_Lecture_Notes_W1-6.pdf',
+    title: 'Newton’s Laws, Friction & Inclined Planes',
+    summary: 'Free-body diagrams, static/kinetic friction, pulleys, and connected bodies.',
+    sourceRef: 'PHY101_Mechanics_and_Thermal_Physics.pdf',
+    status: 'not_started',
+  },
+  {
+    id: 'phy-t6',
+    order: 6,
+    title: 'Work, Energy, Power & Mechanical Conservation',
+    summary: 'Work-energy theorem, conservative forces, elastic potential energy, and efficiency.',
+    sourceRef: 'PHY101_Mechanics_and_Thermal_Physics.pdf',
+    status: 'not_started',
+  },
+  {
+    id: 'phy-t7',
+    order: 7,
+    title: 'Linear Momentum, Impulse & Collisions',
+    summary: 'Conservation of linear momentum, elastic vs. inelastic collisions, and restitution.',
+    sourceRef: 'PHY101_Mechanics_and_Thermal_Physics.pdf',
+    status: 'not_started',
+  },
+  {
+    id: 'phy-t8',
+    order: 8,
+    title: 'Circular Motion & Universal Gravitation',
+    summary: 'Centripetal force, Kepler’s laws, orbital speed, and escape velocity.',
+    sourceRef: 'PHY101_Mechanics_and_Thermal_Physics.pdf',
+    status: 'not_started',
+  },
+  {
+    id: 'phy-t9',
+    order: 9,
+    title: 'Elasticity (Young’s Modulus) & Hydrostatic Pressure',
+    summary: 'Tensile stress/strain, Hooke’s law, fluid pressure P = P₀ + ρgh, and upthrust.',
+    sourceRef: 'PHY101_Past_Questions_2021_2024.pdf',
+    status: 'not_started',
+  },
+  {
+    id: 'phy-t10',
+    order: 10,
+    title: 'Thermal Physics, Heat Transfer & Carnot Cycles',
+    summary: 'Thermal conduction (kAΔT/L), radiation (εσAT⁴), first law, and Carnot efficiency.',
+    sourceRef: 'PHY101_Past_Questions_2021_2024.pdf',
     status: 'not_started',
   },
 ];
@@ -111,9 +141,9 @@ function readFileAsText(file: File): Promise<string> {
 }
 
 export function CreateWorkspaceView({ ownerId, onCancel, onCreated }: CreateWorkspaceViewProps) {
-  const [workspaceName, setWorkspaceName] = useState('PHY 205 — Classical Mechanics');
-  const [courseCode, setCourseCode] = useState('PHY 205');
-  const [institutionContext, setInstitutionContext] = useState('200-level Engineering Physics · Calculus-based');
+  const [workspaceName, setWorkspaceName] = useState('PHY 101 — Mechanics & Thermal Physics');
+  const [courseCode, setCourseCode] = useState('PHY 101');
+  const [institutionContext, setInstitutionContext] = useState('100-level Physical Sciences · First Semester');
   const [customInstructions, setCustomInstructions] = useState('');
   const [examStyle, setExamStyle] = useState<AssessmentPreference>('both');
 
@@ -328,30 +358,30 @@ export function CreateWorkspaceView({ ownerId, onCancel, onCreated }: CreateWork
     <div className="min-h-screen flex flex-col bg-light-surface dark:bg-dark-surface">
       {/* Task Flow Header */}
       <header className="sticky top-0 z-30 bg-light-surface dark:bg-dark-surface border-b border-light-outline-variant dark:border-dark-outline-variant">
-        <div className="max-w-4xl mx-auto px-6 h-16 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
+        <div className="max-w-4xl mx-auto px-3 md:px-6 h-14 md:h-16 flex items-center justify-between gap-2 md:gap-4">
+          <div className="flex items-center gap-1.5 md:gap-3 min-w-0">
             <button
               type="button"
               onClick={onCancel}
               aria-label="Back to Home"
-              className="inline-flex items-center justify-center w-10 h-10 rounded-full text-light-on-surface-variant dark:text-dark-on-surface-variant transition-colors duration-state-change ease-state-change hover:bg-light-surface-container dark:hover:bg-dark-surface-container focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary"
+              className="inline-flex items-center justify-center w-9 h-9 md:w-10 md:h-10 rounded-full text-light-on-surface-variant dark:text-dark-on-surface-variant transition-colors duration-state-change ease-state-change hover:bg-light-surface-container dark:hover:bg-dark-surface-container focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary shrink-0"
             >
               <span className="material-symbols-outlined text-[20px]" aria-hidden="true">
                 arrow_back
               </span>
             </button>
-            <h1 className="font-headline text-headline-sm text-light-on-surface dark:text-dark-on-surface">
+            <h1 className="font-headline text-headline-sm text-light-on-surface dark:text-dark-on-surface truncate">
               Create Workspace
             </h1>
           </div>
-          <span className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-            Step 2 of 2 · Review materials &amp; outline
+          <span className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant shrink-0">
+            Step 2 of 2<span className="hidden sm:inline"> · Review materials &amp; outline</span>
           </span>
         </div>
       </header>
 
       {/* Focused Single-Column Setup & Outline Review */}
-      <main className="flex-1 w-full max-w-[780px] mx-auto px-6 py-10 flex flex-col gap-10">
+      <main className="flex-1 w-full max-w-[780px] mx-auto px-4 md:px-6 pt-6 pb-28 md:py-10 flex flex-col gap-7 md:gap-10">
         {errorMsg && (
           <div
             role="alert"
@@ -365,13 +395,13 @@ export function CreateWorkspaceView({ ownerId, onCancel, onCreated }: CreateWork
         )}
 
         {/* Course Identity */}
-        <section className="flex flex-col gap-5">
-          <header className="flex flex-wrap items-baseline justify-between gap-3">
+        <section className="flex flex-col gap-4 md:gap-5">
+          <header className="flex flex-wrap items-baseline justify-between gap-2 md:gap-3">
             <div className="flex flex-col gap-1">
-              <h2 className="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface">
+              <h2 className="font-headline text-headline-sm md:text-headline-md text-light-on-surface dark:text-dark-on-surface">
                 Course details
               </h2>
-              <p className="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
+              <p className="font-body text-body-sm md:text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
                 Only the workspace name is required. Add institution or exam details if they apply to you.
               </p>
             </div>
@@ -400,7 +430,7 @@ export function CreateWorkspaceView({ ownerId, onCancel, onCreated }: CreateWork
                 type="text"
                 value={workspaceName}
                 onChange={(e) => setWorkspaceName(e.target.value)}
-                placeholder="e.g. PHY 205 — Classical Mechanics"
+                placeholder="e.g. CHM 101 — General Chemistry I"
                 className="w-full rounded-DEFAULT border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container px-4 py-2.5 font-body text-body-md text-light-on-surface dark:text-dark-on-surface focus:border-light-primary focus:ring-1 focus:ring-light-primary focus:outline-none"
               />
             </label>
@@ -413,7 +443,7 @@ export function CreateWorkspaceView({ ownerId, onCancel, onCreated }: CreateWork
                 type="text"
                 value={courseCode}
                 onChange={(e) => setCourseCode(e.target.value)}
-                placeholder="e.g. PHY 205"
+                placeholder="e.g. CHM 101"
                 className="w-full rounded-DEFAULT border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container px-4 py-2.5 font-mono text-mono-md text-light-on-surface dark:text-dark-on-surface focus:border-light-primary focus:ring-1 focus:ring-light-primary focus:outline-none"
               />
             </label>
@@ -427,7 +457,7 @@ export function CreateWorkspaceView({ ownerId, onCancel, onCreated }: CreateWork
               type="text"
               value={institutionContext}
               onChange={(e) => setInstitutionContext(e.target.value)}
-              placeholder="e.g. 200-level Physics, semester 1"
+              placeholder="e.g. 100-level Physical Sciences, Semester 1"
               className="w-full rounded-DEFAULT border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container px-4 py-2.5 font-body text-body-md text-light-on-surface dark:text-dark-on-surface placeholder:text-light-outline focus:border-light-primary focus:ring-1 focus:ring-light-primary focus:outline-none"
             />
           </label>
@@ -488,8 +518,8 @@ export function CreateWorkspaceView({ ownerId, onCancel, onCreated }: CreateWork
         </section>
 
         {/* Course Materials & Extraction Status */}
-        <section className="flex flex-col gap-4">
-          <div className="flex flex-wrap items-center justify-between gap-4">
+        <section className="flex flex-col gap-3 md:gap-4">
+          <div className="flex flex-wrap items-center justify-between gap-3 md:gap-4">
             <div className="flex flex-col gap-0.5">
               <h2 className="font-headline text-headline-sm text-light-on-surface dark:text-dark-on-surface">
                 Course materials
@@ -498,12 +528,12 @@ export function CreateWorkspaceView({ ownerId, onCancel, onCreated }: CreateWork
                 PDF, DOCX, TXT, MD, or clear photos of handwritten notes (max 35 MB per file).
               </p>
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <select
                 aria-label="Material type for upload"
                 value={uploadRole}
                 onChange={(e) => setUploadRole(e.target.value as 'notes' | 'outline' | 'past_questions')}
-                className="rounded-full border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container px-3.5 py-2 font-label text-label-md text-light-on-surface dark:text-dark-on-surface focus:border-light-primary focus:ring-light-primary"
+                className="rounded-full border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container px-3 md:px-3.5 py-1.5 md:py-2 font-label text-label-md text-light-on-surface dark:text-dark-on-surface focus:border-light-primary focus:ring-light-primary"
               >
                 <option value="notes">Lecture notes</option>
                 <option value="outline">Official syllabus</option>
@@ -523,9 +553,9 @@ export function CreateWorkspaceView({ ownerId, onCancel, onCreated }: CreateWork
                   setReplaceTargetId(null);
                   fileInputRef.current?.click();
                 }}
-                className="inline-flex items-center justify-center gap-2 rounded-full border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface px-4 py-2 font-label text-label-lg transition-colors duration-state-change ease-state-change hover:bg-light-surface-container-low whitespace-nowrap"
+                className="inline-flex items-center justify-center gap-1.5 md:gap-2 rounded-full border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface px-3.5 md:px-4 py-1.5 md:py-2 font-label text-label-md md:text-label-lg transition-colors duration-state-change ease-state-change hover:bg-light-surface-container-low whitespace-nowrap"
               >
-                <span className="material-symbols-outlined text-[18px] text-light-primary dark:text-dark-primary" aria-hidden="true">
+                <span className="material-symbols-outlined text-[16px] md:text-[18px] text-light-primary dark:text-dark-primary" aria-hidden="true">
                   upload_file
                 </span>
                 <span>Add files</span>
@@ -534,8 +564,8 @@ export function CreateWorkspaceView({ ownerId, onCancel, onCreated }: CreateWork
           </div>
 
           {materials.length === 0 ? (
-            <div className="rounded-md bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-dashed border-light-outline-variant dark:border-dark-outline-variant p-6 text-center flex flex-col items-center gap-2">
-              <p className="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
+            <div className="rounded-md bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-dashed border-light-outline-variant dark:border-dark-outline-variant p-5 md:p-6 text-center flex flex-col items-center gap-2">
+              <p className="font-body text-body-sm md:text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
                 No files attached yet. Upload lecture notes, a syllabus, or past questions—or generate an outline directly from your course title.
               </p>
             </div>
@@ -546,10 +576,10 @@ export function CreateWorkspaceView({ ownerId, onCancel, onCreated }: CreateWork
                   return (
                     <div
                       key={mat.id}
-                      className="px-5 py-3.5 bg-light-error-container flex items-center justify-between gap-4"
+                      className="px-4 md:px-5 py-3 md:py-3.5 bg-light-error-container flex items-center justify-between gap-2.5 md:gap-4"
                     >
-                      <div className="flex items-center gap-3 min-w-0">
-                        <span className="material-symbols-outlined text-[20px] text-light-on-error-container shrink-0" aria-hidden="true">
+                      <div className="flex items-center gap-2.5 md:gap-3 min-w-0">
+                        <span className="material-symbols-outlined text-[18px] md:text-[20px] text-light-on-error-container shrink-0" aria-hidden="true">
                           error
                         </span>
                         <div className="flex flex-col min-w-0">
@@ -561,14 +591,14 @@ export function CreateWorkspaceView({ ownerId, onCancel, onCreated }: CreateWork
                           </span>
                         </div>
                       </div>
-                      <div className="flex items-center gap-2 shrink-0">
+                      <div className="flex items-center gap-1.5 md:gap-2 shrink-0">
                         <button
                           type="button"
                           onClick={() => {
                             setReplaceTargetId(mat.id);
                             fileInputRef.current?.click();
                           }}
-                          className="rounded-full bg-light-surface-container-lowest text-light-on-error-container px-3 py-1 font-label text-label-md hover:bg-light-surface-container-low"
+                          className="rounded-full bg-light-surface-container-lowest text-light-on-error-container px-2.5 md:px-3 py-1 font-label text-label-md hover:bg-light-surface-container-low"
                         >
                           Replace
                         </button>
@@ -588,10 +618,10 @@ export function CreateWorkspaceView({ ownerId, onCancel, onCreated }: CreateWork
                 }
 
                 return (
-                  <div key={mat.id} className="px-5 py-3.5 flex items-center justify-between gap-4">
-                    <div className="flex items-center gap-3 min-w-0">
+                  <div key={mat.id} className="px-4 md:px-5 py-3 md:py-3.5 flex items-center justify-between gap-3 md:gap-4">
+                    <div className="flex items-center gap-2.5 md:gap-3 min-w-0">
                       <span
-                        className={`material-symbols-outlined text-[20px] shrink-0 ${
+                        className={`material-symbols-outlined text-[18px] md:text-[20px] shrink-0 ${
                           mat.status === 'processing'
                             ? 'text-light-secondary animate-spin'
                             : 'text-light-primary dark:text-dark-primary'
@@ -613,7 +643,7 @@ export function CreateWorkspaceView({ ownerId, onCancel, onCreated }: CreateWork
                       type="button"
                       onClick={() => setMaterials((prev) => prev.filter((m) => m.id !== mat.id))}
                       aria-label={`Remove ${mat.filename}`}
-                      className="text-light-on-surface-variant hover:text-light-on-surface p-1.5 rounded-full hover:bg-light-surface-container"
+                      className="text-light-on-surface-variant hover:text-light-on-surface p-1.5 rounded-full hover:bg-light-surface-container shrink-0"
                     >
                       <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
                         close
@@ -627,21 +657,21 @@ export function CreateWorkspaceView({ ownerId, onCancel, onCreated }: CreateWork
         </section>
 
         {/* Proposed Outline Review */}
-        <section className="flex flex-col gap-4">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex flex-wrap items-center gap-3">
-              <h2 className="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface">
-                Proposed outline
+        <section className="flex flex-col gap-3 md:gap-4">
+          <div className="flex flex-wrap items-center justify-between gap-2 md:gap-3">
+            <div className="flex flex-wrap items-center gap-2 md:gap-3">
+              <h2 className="font-headline text-headline-sm md:text-headline-md text-light-on-surface dark:text-dark-on-surface">
+                Proposed outline ({topics.length} topics)
               </h2>
               <span
                 role="status"
                 className={
                   outlineOrigin === 'provided'
-                    ? 'inline-flex items-center gap-1.5 rounded-full bg-light-surface-variant text-light-on-surface px-3 py-1 font-label text-label-md'
-                    : 'inline-flex items-center gap-1.5 rounded-full bg-light-secondary-container text-light-on-secondary-container px-3 py-1 font-label text-label-md'
+                    ? 'inline-flex items-center gap-1.5 rounded-full bg-light-surface-variant text-light-on-surface px-2.5 md:px-3 py-0.5 md:py-1 font-label text-label-md'
+                    : 'inline-flex items-center gap-1.5 rounded-full bg-light-secondary-container text-light-on-secondary-container px-2.5 md:px-3 py-0.5 md:py-1 font-label text-label-md'
                 }
               >
-                {outlineOrigin === 'provided' ? 'From uploaded syllabus' : 'Inferred from materials'}
+                {outlineOrigin === 'provided' ? 'From uploaded syllabus' : 'AI extracted from materials'}
               </span>
             </div>
 
@@ -655,7 +685,7 @@ export function CreateWorkspaceView({ ownerId, onCancel, onCreated }: CreateWork
                 <span className="material-symbols-outlined text-[17px]" aria-hidden="true">
                   refresh
                 </span>
-                <span>{isGeneratingOutline ? 'Building outline...' : 'Regenerate from materials'}</span>
+                <span>{isGeneratingOutline ? 'Analyzing materials...' : 'Analyze materials with AI'}</span>
               </button>
               <button
                 type="button"
@@ -672,8 +702,8 @@ export function CreateWorkspaceView({ ownerId, onCancel, onCreated }: CreateWork
 
           <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant text-pretty">
             {outlineOrigin === 'provided'
-              ? 'An official outline was attached and used as your primary topic sequence. You can still reorder, rename, or remove topics below.'
-              : 'No official syllabus was attached, so ApexStudy inferred this sequence from your lecture notes. Reorder, rename, or remove topics before teaching begins.'}
+              ? 'An official syllabus was detected and preserved across all units. Reorder, rename, or remove topics below.'
+              : 'AI maps the full sequence of topics directly from your uploaded outline, lecture notes, and past questions without arbitrary caps. Reorder or customize anything before starting.'}
           </p>
 
           {showAddTopic && (
@@ -720,11 +750,11 @@ export function CreateWorkspaceView({ ownerId, onCancel, onCreated }: CreateWork
                   if (dragIdx !== null) moveTopic(dragIdx, idx);
                   setDragIdx(null);
                 }}
-                className="px-5 py-3.5 flex items-center justify-between gap-4"
+                className="px-4 md:px-5 py-3 md:py-3.5 flex items-center justify-between gap-2 md:gap-4"
               >
-                <div className="flex items-center gap-3.5 min-w-0 flex-1">
+                <div className="flex items-center gap-2.5 md:gap-3.5 min-w-0 flex-1">
                   <span
-                    className="material-symbols-outlined text-[18px] text-light-outline cursor-grab shrink-0"
+                    className="hidden md:inline-block material-symbols-outlined text-[18px] text-light-outline cursor-grab shrink-0"
                     aria-hidden="true"
                   >
                     drag_indicator
@@ -734,12 +764,12 @@ export function CreateWorkspaceView({ ownerId, onCancel, onCreated }: CreateWork
                   </span>
 
                   {editingTopicId === topic.id ? (
-                    <div className="flex items-center gap-2 flex-1">
+                    <div className="flex items-center gap-2 flex-1 min-w-0">
                       <input
                         type="text"
                         value={editingTopicTitle}
                         onChange={(e) => setEditingTopicTitle(e.target.value)}
-                        className="flex-1 rounded-sm border border-light-primary bg-light-surface px-2.5 py-1 font-body text-body-md text-light-on-surface focus:outline-none"
+                        className="flex-1 min-w-0 rounded-sm border border-light-primary bg-light-surface px-2.5 py-1 font-body text-body-md text-light-on-surface focus:outline-none"
                       />
                       <button
                         type="button"
@@ -751,7 +781,7 @@ export function CreateWorkspaceView({ ownerId, onCancel, onCreated }: CreateWork
                           }
                           setEditingTopicId(null);
                         }}
-                        className="font-label text-label-md text-light-primary px-2 py-1"
+                        className="font-label text-label-md text-light-primary px-2 py-1 shrink-0"
                       >
                         Save
                       </button>
@@ -763,7 +793,7 @@ export function CreateWorkspaceView({ ownerId, onCancel, onCreated }: CreateWork
                   )}
                 </div>
 
-                <div className="flex items-center gap-1 shrink-0">
+                <div className="flex items-center gap-0.5 md:gap-1 shrink-0">
                   <button
                     type="button"
                     disabled={idx === 0}
@@ -793,7 +823,7 @@ export function CreateWorkspaceView({ ownerId, onCancel, onCreated }: CreateWork
                       setEditingTopicTitle(topic.title);
                     }}
                     aria-label={`Edit topic ${idx + 1}`}
-                    className="text-light-on-surface-variant hover:text-light-on-surface p-1.5 rounded-full hover:bg-light-surface-container"
+                    className="text-light-on-surface-variant hover:text-light-on-surface p-1 md:p-1.5 rounded-full hover:bg-light-surface-container"
                   >
                     <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
                       edit
@@ -807,7 +837,7 @@ export function CreateWorkspaceView({ ownerId, onCancel, onCreated }: CreateWork
                       )
                     }
                     aria-label={`Remove topic ${idx + 1}`}
-                    className="text-light-on-surface-variant hover:text-light-error p-1.5 rounded-full hover:bg-light-surface-container"
+                    className="text-light-on-surface-variant hover:text-light-error p-1 md:p-1.5 rounded-full hover:bg-light-surface-container"
                   >
                     <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
                       delete_outline
@@ -819,12 +849,12 @@ export function CreateWorkspaceView({ ownerId, onCancel, onCreated }: CreateWork
           </ol>
         </section>
 
-        {/* Bottom Action Row */}
-        <div className="flex items-center justify-between gap-4 pt-4 border-t border-light-outline-variant dark:border-dark-outline-variant">
+        {/* Bottom Action Row (fixed bar on mobile, static row on md+) */}
+        <div className="fixed bottom-0 inset-x-0 z-30 bg-light-surface-container-lowest dark:bg-dark-surface-container-low border-t border-light-outline-variant dark:border-dark-outline-variant px-4 py-3 md:static md:bg-transparent md:dark:bg-transparent md:px-0 md:pt-4 md:pb-0 flex items-center justify-between gap-4">
           <button
             type="button"
             onClick={onCancel}
-            className="rounded-full border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface px-5 py-2.5 font-label text-label-lg hover:bg-light-surface-container-low"
+            className="hidden md:inline-flex rounded-full border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface px-5 py-2.5 font-label text-label-lg hover:bg-light-surface-container-low"
           >
             Cancel
           </button>
@@ -832,7 +862,7 @@ export function CreateWorkspaceView({ ownerId, onCancel, onCreated }: CreateWork
           <button
             type="button"
             onClick={handleConfirm}
-            className="inline-flex items-center justify-center gap-2 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary px-6 py-2.5 font-label text-label-lg transition-colors duration-state-change ease-state-change hover:bg-light-primary-container focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary focus-visible:ring-offset-2 focus-visible:ring-offset-light-surface"
+            className="w-full md:w-auto inline-flex items-center justify-center gap-2 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary px-6 py-3 md:py-2.5 font-label text-label-lg transition-colors duration-state-change ease-state-change hover:bg-light-primary-container focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary focus-visible:ring-offset-2 focus-visible:ring-offset-light-surface"
           >
             <span>Confirm outline &amp; start learning</span>
             <span className="material-symbols-outlined text-[18px]" aria-hidden="true">

@@ -8,7 +8,7 @@ import {
   UserSettings,
   Workspace,
 } from '../types';
-import { extractMaterialApi, StreamTutorRequest, streamTutorApi } from '../lib/api';
+import { extractMaterialApi, generateOutlineApi, StreamTutorRequest, streamTutorApi } from '../lib/api';
 import { DiagramCard } from '../components/DiagramCard';
 import { MarkdownRenderer } from '../components/MarkdownRenderer';
 
@@ -70,7 +70,10 @@ interface MessageRowProps {
   isLatestTutorMsg: boolean;
   hasLessonStarted: boolean;
   isStreaming: boolean;
+  isRefreshingOutline?: boolean;
+  outlineRefreshError?: string;
   onConfirmOutlineAndStart: () => void;
+  onRefreshOutlineWithAI?: () => void;
   onStartTopicLesson: (idx: number) => void;
   onOpenOutlineDrawer: () => void;
   onRequestHint: () => void;
@@ -87,7 +90,10 @@ const ConversationMessageRow = memo(function ConversationMessageRow({
   isLatestTutorMsg,
   hasLessonStarted,
   isStreaming,
+  isRefreshingOutline,
+  outlineRefreshError,
   onConfirmOutlineAndStart,
+  onRefreshOutlineWithAI,
   onStartTopicLesson,
   onOpenOutlineDrawer,
   onRequestHint,
@@ -116,14 +122,14 @@ const ConversationMessageRow = memo(function ConversationMessageRow({
   if (msg.kind === 'orientation') {
     const firstTopic = workspace.topics[0];
     return (
-      <article className="flex flex-col gap-6">
-        <p className="font-body text-body-lg text-light-on-surface dark:text-dark-on-surface text-pretty max-w-prose leading-[1.7]">
+      <article className="flex flex-col gap-4 md:gap-6 min-w-0">
+        <p className="font-body text-body-md md:text-body-lg text-light-on-surface dark:text-dark-on-surface text-pretty max-w-prose leading-[1.65] md:leading-[1.7]">
           {msg.text}
         </p>
 
         {!workspace.outlineConfirmed && (
-          <div className="rounded-md bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-6 flex flex-col gap-4">
-            <div className="flex items-center justify-between gap-3">
+          <div className="rounded-md bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-4 md:p-6 flex flex-col gap-3.5 md:gap-4">
+            <div className="flex flex-wrap items-center justify-between gap-2 md:gap-3">
               <span className="font-headline text-headline-sm text-light-on-surface dark:text-dark-on-surface">
                 Proposed course sequence
               </span>
@@ -131,25 +137,30 @@ const ConversationMessageRow = memo(function ConversationMessageRow({
                 {workspace.topics.length} topics
               </span>
             </div>
-            <ol className="flex flex-col gap-2">
+            <ol className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-2">
               {workspace.topics.map((t, i) => (
                 <li
                   key={t.id}
-                  className="flex items-baseline gap-3 font-body text-body-md text-light-on-surface dark:text-dark-on-surface"
+                  className="flex items-baseline gap-2.5 font-body text-body-sm md:text-body-md text-light-on-surface dark:text-dark-on-surface min-w-0"
                 >
-                  <span className="font-mono text-mono-sm text-light-primary dark:text-dark-primary tabular-nums">
+                  <span className="font-mono text-mono-sm text-light-primary dark:text-dark-primary tabular-nums shrink-0">
                     {String(i + 1).padStart(2, '0')}
                   </span>
-                  <span>{t.title}</span>
+                  <span className="min-w-0 text-pretty">{t.title}</span>
                 </li>
               ))}
             </ol>
-            <div className="flex flex-wrap items-center gap-3 pt-2">
+            {outlineRefreshError && (
+              <p role="alert" className="font-body text-body-sm text-light-error">
+                {outlineRefreshError}
+              </p>
+            )}
+            <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-2.5 sm:gap-3 pt-1 md:pt-2">
               <button
                 type="button"
-                disabled={isStreaming}
+                disabled={isStreaming || isRefreshingOutline}
                 onClick={onConfirmOutlineAndStart}
-                className="inline-flex items-center justify-center gap-2 rounded-full bg-light-primary text-light-on-primary px-6 py-2.5 font-label text-label-lg hover:bg-light-primary-container disabled:opacity-60"
+                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-full bg-light-primary text-light-on-primary px-5 md:px-6 py-2.5 font-label text-label-lg hover:bg-light-primary-container disabled:opacity-60"
               >
                 <span>Confirm outline &amp; begin Topic 1</span>
                 <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
@@ -158,37 +169,58 @@ const ConversationMessageRow = memo(function ConversationMessageRow({
               </button>
               <button
                 type="button"
+                disabled={isStreaming || isRefreshingOutline}
                 onClick={onOpenOutlineDrawer}
-                className="inline-flex items-center justify-center gap-2 rounded-full border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface px-5 py-2.5 font-label text-label-lg hover:bg-light-surface-container-low"
+                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-full border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface px-5 py-2 md:py-2.5 font-label text-label-md md:text-label-lg hover:bg-light-surface-container-low disabled:opacity-60"
               >
                 <span>Adjust outline</span>
               </button>
+              {onRefreshOutlineWithAI && (
+                <button
+                  type="button"
+                  disabled={isStreaming || isRefreshingOutline}
+                  onClick={onRefreshOutlineWithAI}
+                  className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 rounded-full px-4 py-2 font-label text-label-md text-light-primary dark:text-dark-primary hover:bg-light-surface-container disabled:opacity-60"
+                >
+                  <span
+                    className={`material-symbols-outlined text-[17px] ${isRefreshingOutline ? 'animate-spin' : ''}`}
+                    aria-hidden="true"
+                  >
+                    {isRefreshingOutline ? 'progress_activity' : 'auto_awesome'}
+                  </span>
+                  <span>
+                    {isRefreshingOutline
+                      ? 'Analyzing materials & past questions...'
+                      : 'Re-analyze topics from materials (AI)'}
+                  </span>
+                </button>
+              )}
             </div>
           </div>
         )}
 
         {workspace.outlineConfirmed && firstTopic && !hasLessonStarted && (
-          <article className="rounded-md bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-6 flex flex-col gap-4">
-            <div className="flex items-center justify-between gap-3">
+          <article className="rounded-md bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-4 md:p-6 flex flex-col gap-3.5 md:gap-4">
+            <div className="flex flex-wrap items-center justify-between gap-2 md:gap-3">
               <span className="font-label text-label-md text-light-primary dark:text-dark-primary tabular-nums">
                 Up first · Topic {workspace.currentTopicIndex + 1} of {workspace.topics.length}
               </span>
-              <span className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+              <span className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant truncate max-w-full">
                 {currentTopic?.sourceRef || workspace.materials[0]?.filename || workspace.courseCode}
               </span>
             </div>
-            <h3 className="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface">
+            <h3 className="font-headline text-headline-sm md:text-headline-md text-light-on-surface dark:text-dark-on-surface">
               {currentTopic?.title}
             </h3>
-            <p className="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant text-pretty">
+            <p className="font-body text-body-sm md:text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant text-pretty">
               {currentTopic?.summary}
             </p>
-            <div className="flex flex-wrap items-center gap-3 pt-2">
+            <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-2 sm:gap-3 pt-1 md:pt-2">
               <button
                 type="button"
                 disabled={isStreaming}
                 onClick={() => onStartTopicLesson(workspace.currentTopicIndex)}
-                className="inline-flex items-center justify-center gap-2 rounded-full bg-light-primary text-light-on-primary px-6 py-2.5 font-label text-label-lg hover:bg-light-primary-container disabled:opacity-60"
+                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-full bg-light-primary text-light-on-primary px-5 md:px-6 py-2.5 font-label text-label-lg hover:bg-light-primary-container disabled:opacity-60"
               >
                 <span>{isStreaming ? 'Starting lesson...' : `Begin Topic ${workspace.currentTopicIndex + 1}`}</span>
                 <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
@@ -198,7 +230,7 @@ const ConversationMessageRow = memo(function ConversationMessageRow({
               <button
                 type="button"
                 onClick={onOpenOutlineDrawer}
-                className="inline-flex items-center justify-center gap-2 rounded-full border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface px-5 py-2.5 font-label text-label-lg hover:bg-light-surface-container-low"
+                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-full border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface px-5 py-2 md:py-2.5 font-label text-label-md md:text-label-lg hover:bg-light-surface-container-low"
               >
                 <span>Adjust outline</span>
               </button>
@@ -221,7 +253,7 @@ const ConversationMessageRow = memo(function ConversationMessageRow({
               setIsEditingUser(false);
               onEditAndResendUserMessage(msg.id, trimmed);
             }}
-            className="w-full max-w-[580px] rounded-lg bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-primary dark:border-dark-primary p-4 flex flex-col gap-3 shadow-sm"
+            className="w-full max-w-[92%] md:max-w-[580px] rounded-lg bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-primary dark:border-dark-primary p-3.5 md:p-4 flex flex-col gap-3 shadow-sm"
           >
             <label htmlFor={`edit-msg-${msg.id}`} className="font-label text-label-sm text-light-primary dark:text-dark-primary">
               Edit message &amp; resend from here
@@ -271,7 +303,7 @@ const ConversationMessageRow = memo(function ConversationMessageRow({
           </form>
         ) : (
           <>
-            <div className="max-w-[560px] rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant px-5 py-3.5 flex flex-col gap-2">
+            <div className="max-w-[86%] md:max-w-[560px] rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant px-4 py-3 md:px-5 md:py-3.5 flex flex-col gap-2 min-w-0">
               {msg.attachedImageUrl && (
                 <img
                   src={msg.attachedImageUrl}
@@ -279,7 +311,7 @@ const ConversationMessageRow = memo(function ConversationMessageRow({
                   className="rounded-sm max-h-48 object-contain border border-light-outline-variant"
                 />
               )}
-              <p className="font-body text-body-md text-light-on-surface dark:text-dark-on-surface text-pretty whitespace-pre-line">
+              <p className="font-body text-body-md text-light-on-surface dark:text-dark-on-surface text-pretty whitespace-pre-line break-words">
                 {msg.text}
               </p>
               {msg.editedAt && (
@@ -289,7 +321,7 @@ const ConversationMessageRow = memo(function ConversationMessageRow({
               )}
             </div>
 
-            <div className="flex items-center gap-3 px-1 opacity-85 sm:opacity-0 sm:group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
+            <div className="flex items-center gap-3 px-1 opacity-90 md:opacity-0 md:group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
               <button
                 type="button"
                 onClick={() => handleCopyText(msg.text || '')}
@@ -345,7 +377,7 @@ const ConversationMessageRow = memo(function ConversationMessageRow({
     const modelAnswers = msg.checkModelAnswers || [];
 
     return (
-      <article className="flex flex-col gap-4">
+      <article className="flex flex-col gap-3.5 md:gap-4 min-w-0">
         {isThinking ? (
           <div className="flex items-center gap-3 text-light-on-surface-variant dark:text-dark-on-surface-variant py-2" role="status">
             <span className="material-symbols-outlined text-[18px] text-light-primary dark:text-dark-primary animate-spin" aria-hidden="true">
@@ -371,7 +403,7 @@ const ConversationMessageRow = memo(function ConversationMessageRow({
         )}
 
         {status === 'aborted' && (
-          <div className="rounded-DEFAULT bg-light-surface-container-low dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant px-4 py-2.5 flex items-center justify-between gap-3">
+          <div className="rounded-DEFAULT bg-light-surface-container-low dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant px-4 py-2.5 flex flex-wrap items-center justify-between gap-2.5 sm:gap-3">
             <span className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
               {content.length > 0
                 ? 'Response paused — partial explanation saved.'
@@ -403,9 +435,9 @@ const ConversationMessageRow = memo(function ConversationMessageRow({
         {status === 'error' && (
           <div
             role="alert"
-            className="rounded-DEFAULT bg-light-error-container text-light-on-error-container px-4 py-3 font-body text-body-sm flex items-center justify-between gap-3"
+            className="rounded-DEFAULT bg-light-error-container text-light-on-error-container px-4 py-3 font-body text-body-sm flex flex-wrap items-center justify-between gap-2.5 sm:gap-3"
           >
-            <span>{msg.errorText || 'The response was interrupted before finishing.'}</span>
+            <span className="min-w-0">{msg.errorText || 'The response was interrupted before finishing.'}</span>
             <div className="flex items-center gap-3 shrink-0">
               {content.length > 0 && (
                 <button
@@ -530,8 +562,8 @@ const ConversationMessageRow = memo(function ConversationMessageRow({
         )}
 
         {status === 'complete' && isLatestTutorMsg && hasPendingCheck && (
-          <div className="rounded-DEFAULT bg-light-surface-container-low dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant p-4 flex flex-col gap-3">
-            <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="rounded-DEFAULT bg-light-surface-container-low dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant p-3.5 md:p-4 flex flex-col gap-3">
+            <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center justify-between gap-2.5 sm:gap-3">
               <span className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
                 Reply below in your own words, or attach a photo of your steps.
               </span>
@@ -540,7 +572,7 @@ const ConversationMessageRow = memo(function ConversationMessageRow({
                   <button
                     type="button"
                     onClick={() => setShowModelAnswer((v) => !v)}
-                    className="inline-flex items-center justify-center gap-1.5 rounded-full border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-low text-light-on-surface dark:text-dark-on-surface px-4 py-1.5 font-label text-label-md hover:bg-light-surface-container"
+                    className="inline-flex items-center justify-center gap-1.5 rounded-full border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-low text-light-on-surface dark:text-dark-on-surface px-3.5 md:px-4 py-1.5 font-label text-label-md hover:bg-light-surface-container"
                   >
                     <span className="material-symbols-outlined text-[16px] text-light-primary dark:text-dark-primary" aria-hidden="true">
                       {showModelAnswer ? 'visibility_off' : 'visibility'}
@@ -552,7 +584,7 @@ const ConversationMessageRow = memo(function ConversationMessageRow({
                   type="button"
                   disabled={isStreaming}
                   onClick={onRequestHint}
-                  className="inline-flex items-center justify-center gap-1.5 rounded-full border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-low text-light-on-surface dark:text-dark-on-surface px-4 py-1.5 font-label text-label-md transition-colors duration-state-change ease-state-change hover:bg-light-surface-container disabled:opacity-50"
+                  className="inline-flex items-center justify-center gap-1.5 rounded-full border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-low text-light-on-surface dark:text-dark-on-surface px-3.5 md:px-4 py-1.5 font-label text-label-md transition-colors duration-state-change ease-state-change hover:bg-light-surface-container disabled:opacity-50"
                 >
                   <span className="material-symbols-outlined text-[16px] text-light-secondary" aria-hidden="true">
                     lightbulb
@@ -584,7 +616,7 @@ const ConversationMessageRow = memo(function ConversationMessageRow({
               type="button"
               disabled={isStreaming}
               onClick={() => onStartTopicLesson(workspace.currentTopicIndex + 1)}
-              className="inline-flex items-center gap-2 rounded-full bg-light-primary text-light-on-primary px-5 py-2 font-label text-label-lg hover:bg-light-primary-container disabled:opacity-50"
+              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-full bg-light-primary text-light-on-primary px-5 py-2 font-label text-label-lg hover:bg-light-primary-container disabled:opacity-50"
             >
               <span>Continue to Topic {workspace.currentTopicIndex + 2}</span>
               <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
@@ -600,49 +632,49 @@ const ConversationMessageRow = memo(function ConversationMessageRow({
   if (msg.kind === 'lesson' && msg.lesson) {
     const lesson = msg.lesson;
     return (
-      <article className="flex flex-col gap-8">
-        <header className="flex flex-col gap-2">
+      <article className="flex flex-col gap-6 md:gap-8 min-w-0">
+        <header className="flex flex-col gap-1.5 md:gap-2">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="font-headline text-headline-lg text-light-on-surface dark:text-dark-on-surface text-balance">
+            <h2 className="font-headline text-headline-md md:text-headline-lg text-light-on-surface dark:text-dark-on-surface text-balance">
               {lesson.topicTitle}
             </h2>
             <span className="font-body text-body-sm text-light-on-surface-variant">
               Grounded in <span className="font-medium text-light-on-surface dark:text-dark-on-surface">{lesson.groundingSource}</span>
             </span>
           </div>
-          <p className="font-body text-body-lg text-light-on-surface-variant dark:text-dark-on-surface-variant text-pretty">
+          <p className="font-body text-body-md md:text-body-lg text-light-on-surface-variant dark:text-dark-on-surface-variant text-pretty">
             {lesson.subtitle}
           </p>
         </header>
 
         {lesson.sections.map((sec, sIdx) => (
-          <section key={sIdx} className="flex flex-col gap-4">
-            <h3 className="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface text-balance">
+          <section key={sIdx} className="flex flex-col gap-3 md:gap-4 min-w-0">
+            <h3 className="font-headline text-headline-sm md:text-headline-md text-light-on-surface dark:text-dark-on-surface text-balance">
               {sec.heading}
             </h3>
             {sec.paragraphs.map((p, pIdx) => (
               <p
                 key={pIdx}
-                className="font-body text-body-lg text-light-on-surface dark:text-dark-on-surface text-pretty max-w-prose"
+                className="font-body text-body-md md:text-body-lg text-light-on-surface dark:text-dark-on-surface text-pretty max-w-prose"
               >
                 {p}
               </p>
             ))}
 
             {sec.formulaRows && sec.formulaRows.length > 0 && (
-              <div className="rounded-md bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-6 flex flex-col gap-4">
-                <div className="flex flex-col gap-2 font-mono text-mono-md text-light-on-surface dark:text-dark-on-surface tabular-nums">
+              <div className="rounded-md bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-4 md:p-6 flex flex-col gap-3 md:gap-4 overflow-x-auto max-w-full">
+                <div className="flex flex-col gap-2 font-mono text-mono-sm md:text-mono-md text-light-on-surface dark:text-dark-on-surface tabular-nums">
                   {sec.formulaRows.map((row, rIdx) => (
                     <div
                       key={rIdx}
-                      className={`flex items-center justify-between gap-4 py-1 ${
+                      className={`flex items-center justify-between gap-3 md:gap-4 py-1 ${
                         rIdx > 0 ? 'border-t border-light-surface-container dark:border-dark-surface-container' : ''
                       }`}
                     >
                       <span className={rIdx === sec.formulaRows!.length - 1 ? 'text-light-primary dark:text-dark-primary font-bold' : ''}>
                         {row.expression}
                       </span>
-                      <span className="font-body text-body-sm text-light-on-surface-variant">{row.note}</span>
+                      <span className="font-body text-body-sm text-light-on-surface-variant shrink-0">{row.note}</span>
                     </div>
                   ))}
                 </div>
@@ -650,9 +682,9 @@ const ConversationMessageRow = memo(function ConversationMessageRow({
             )}
 
             {(sec.matrixExample || (sec.workedSteps && sec.workedSteps.length > 0)) && (
-              <div className="rounded-md bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-6 flex flex-col gap-5">
+              <div className="rounded-md bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-4 md:p-6 flex flex-col gap-4 md:gap-5 overflow-x-auto max-w-full">
                 {sec.matrixExample && (
-                  <div className="flex flex-wrap items-center gap-6 font-mono text-mono-md text-light-on-surface dark:text-dark-on-surface tabular-nums">
+                  <div className="flex flex-wrap items-center gap-4 md:gap-6 font-mono text-mono-sm md:text-mono-md text-light-on-surface dark:text-dark-on-surface tabular-nums">
                     <div className="flex items-center gap-3">
                       <span className="font-bold">{sec.matrixExample.leftLabel}</span>
                       <div className="inline-grid grid-cols-2 gap-x-4 gap-y-1 px-3 py-1.5 border-l-2 border-r-2 border-light-on-surface rounded-sm text-center">
@@ -687,12 +719,12 @@ const ConversationMessageRow = memo(function ConversationMessageRow({
         {lesson.diagram && lesson.diagram.nodes?.length > 0 && <DiagramCard diagram={lesson.diagram} />}
 
         {lesson.recapRows && lesson.recapRows.length > 0 && (
-          <article className="rounded-md bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-6 flex flex-col gap-4">
-            <header className="flex items-center justify-between gap-4">
+          <article className="rounded-md bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-4 md:p-6 flex flex-col gap-3 md:gap-4 min-w-0 max-w-full">
+            <header className="flex items-center justify-between gap-2 md:gap-4">
               <h3 className="font-headline text-headline-sm text-light-on-surface dark:text-dark-on-surface">
                 {lesson.recapTitle}
               </h3>
-              <span className="font-label text-label-md text-light-on-surface-variant tabular-nums">
+              <span className="font-label text-label-md text-light-on-surface-variant tabular-nums shrink-0">
                 {workspace.courseCode}
               </span>
             </header>
@@ -700,15 +732,15 @@ const ConversationMessageRow = memo(function ConversationMessageRow({
               <table className="w-full text-left border-collapse">
                 <thead>
                   <tr className="border-b border-light-outline-variant dark:border-dark-outline-variant">
-                    <th className="py-2 pr-4 font-label text-label-md text-light-on-surface-variant">Concept</th>
+                    <th className="py-2 pr-3 md:pr-4 font-label text-label-md text-light-on-surface-variant">Concept</th>
                     <th className="py-2 font-label text-label-md text-light-on-surface-variant">Key takeaway</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-light-surface-container dark:divide-dark-surface-container font-body text-body-md text-light-on-surface dark:text-dark-on-surface">
+                <tbody className="divide-y divide-light-surface-container dark:divide-dark-surface-container font-body text-body-sm md:text-body-md text-light-on-surface dark:text-dark-on-surface">
                   {lesson.recapRows.map((row, rIdx) => (
                     <tr key={rIdx}>
-                      <td className="py-2.5 pr-4 font-medium">{row.concept}</td>
-                      <td className="py-2.5 font-mono text-mono-sm">{row.takeaway}</td>
+                      <td className="py-2 md:py-2.5 pr-3 md:pr-4 font-medium">{row.concept}</td>
+                      <td className="py-2 md:py-2.5 font-mono text-mono-sm">{row.takeaway}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -718,9 +750,9 @@ const ConversationMessageRow = memo(function ConversationMessageRow({
         )}
 
         {lesson.checkQuestions && lesson.checkQuestions.length > 0 && (
-          <article className="rounded-md bg-light-surface-container-low dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant p-6 flex flex-col gap-5">
-            <header className="flex flex-wrap items-center justify-between gap-3">
-              <div className="flex items-center gap-2.5">
+          <article className="rounded-md bg-light-surface-container-low dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant p-4 md:p-6 flex flex-col gap-4 md:gap-5">
+            <header className="flex flex-wrap items-center justify-between gap-2 md:gap-3">
+              <div className="flex flex-wrap items-center gap-2 md:gap-2.5">
                 <span
                   role="status"
                   className="inline-flex items-center gap-1.5 rounded-full bg-light-secondary-container text-light-on-secondary-container px-3 py-1 font-label text-label-md"
@@ -741,7 +773,7 @@ const ConversationMessageRow = memo(function ConversationMessageRow({
               ))}
             </div>
 
-            <footer className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-light-outline-variant dark:border-dark-outline-variant">
+            <footer className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center justify-between gap-3 pt-2 border-t border-light-outline-variant dark:border-dark-outline-variant">
               <span className="font-body text-body-sm text-light-on-surface-variant">
                 Reply below in your own words, or upload a photo of your steps.
               </span>
@@ -749,7 +781,7 @@ const ConversationMessageRow = memo(function ConversationMessageRow({
                 type="button"
                 disabled={isStreaming}
                 onClick={onRequestHint}
-                className="inline-flex items-center justify-center gap-1.5 rounded-full border border-light-outline-variant bg-light-surface-container-lowest text-light-on-surface px-4 py-1.5 font-label text-label-md transition-colors duration-state-change ease-state-change hover:bg-light-surface-container"
+                className="self-start sm:self-auto inline-flex items-center justify-center gap-1.5 rounded-full border border-light-outline-variant bg-light-surface-container-lowest text-light-on-surface px-4 py-1.5 font-label text-label-md transition-colors duration-state-change ease-state-change hover:bg-light-surface-container"
               >
                 <span className="material-symbols-outlined text-[16px] text-light-secondary" aria-hidden="true">
                   lightbulb
@@ -765,25 +797,25 @@ const ConversationMessageRow = memo(function ConversationMessageRow({
 
   if (msg.kind === 'diagram_followup') {
     return (
-      <article className="flex flex-col gap-5">
+      <article className="flex flex-col gap-4 md:gap-5 min-w-0">
         {msg.text && (
-          <h2 className="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface">
+          <h2 className="font-headline text-headline-sm md:text-headline-md text-light-on-surface dark:text-dark-on-surface">
             {msg.text}
           </h2>
         )}
         {msg.answerParagraphs?.map((para, idx) => (
           <p
             key={idx}
-            className="font-body text-body-lg text-light-on-surface dark:text-dark-on-surface text-pretty max-w-prose"
+            className="font-body text-body-md md:text-body-lg text-light-on-surface dark:text-dark-on-surface text-pretty max-w-prose"
           >
             {para}
           </p>
         ))}
         {msg.diagram && <DiagramCard diagram={msg.diagram} />}
         {msg.continuityPrompt && (
-          <div className="rounded-md bg-light-surface-container-low dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant p-4 flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-2.5">
-              <span className="material-symbols-outlined text-[18px] text-light-primary dark:text-dark-primary" aria-hidden="true">
+          <div className="rounded-md bg-light-surface-container-low dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant p-4 flex flex-col sm:flex-row sm:flex-wrap sm:items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <span className="material-symbols-outlined text-[18px] text-light-primary dark:text-dark-primary shrink-0" aria-hidden="true">
                 bookmark
               </span>
               <span className="font-body text-body-sm text-light-on-surface dark:text-dark-on-surface">
@@ -794,7 +826,7 @@ const ConversationMessageRow = memo(function ConversationMessageRow({
               type="button"
               disabled={isStreaming}
               onClick={() => onStartTopicLesson(workspace.currentTopicIndex)}
-              className="rounded-full bg-light-primary text-light-on-primary px-4 py-1.5 font-label text-label-md hover:bg-light-primary-container"
+              className="w-full sm:w-auto rounded-full bg-light-primary text-light-on-primary px-4 py-2 sm:py-1.5 font-label text-label-md hover:bg-light-primary-container shrink-0"
             >
               Continue lesson →
             </button>
@@ -806,7 +838,7 @@ const ConversationMessageRow = memo(function ConversationMessageRow({
 
   if (msg.kind === 'hint') {
     return (
-      <div className="rounded-md bg-light-secondary-container text-light-on-secondary-container px-5 py-4 flex items-start gap-3">
+      <div className="rounded-md bg-light-secondary-container text-light-on-secondary-container px-4 py-3.5 md:px-5 md:py-4 flex items-start gap-3">
         <span className="material-symbols-outlined text-[20px] shrink-0 mt-0.5" aria-hidden="true">
           lightbulb
         </span>
@@ -819,33 +851,33 @@ const ConversationMessageRow = memo(function ConversationMessageRow({
     const ev = msg.evaluation;
     const hasNextTopic = workspace.currentTopicIndex + 1 < workspace.topics.length;
     return (
-      <article className="flex flex-col gap-6">
+      <article className="flex flex-col gap-4 md:gap-6 min-w-0">
         <div className="flex items-center gap-2.5 text-light-on-surface-variant dark:text-dark-on-surface-variant">
-          <span className="material-symbols-outlined text-[18px] text-light-primary dark:text-dark-primary" aria-hidden="true">
+          <span className="material-symbols-outlined text-[18px] text-light-primary dark:text-dark-primary shrink-0" aria-hidden="true">
             fact_check
           </span>
           <span className="font-body text-body-sm">{ev.summaryLine}</span>
         </div>
 
-        <div className="rounded-md bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-6 flex flex-col gap-4">
-          <header className="flex items-center justify-between gap-3">
+        <div className="rounded-md bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-4 md:p-6 flex flex-col gap-3.5 md:gap-4">
+          <header className="flex flex-wrap items-center justify-between gap-2 md:gap-3">
             <h2 className="font-headline text-headline-sm text-light-on-surface dark:text-dark-on-surface">
               Feedback on your check
             </h2>
             <span
               className={
                 ev.passed
-                  ? 'inline-flex items-center rounded-full bg-light-surface-variant text-light-primary px-3 py-1 font-label text-label-md'
-                  : 'inline-flex items-center rounded-full bg-light-secondary-container text-light-on-secondary-container px-3 py-1 font-label text-label-md'
+                  ? 'inline-flex items-center rounded-full bg-light-surface-variant text-light-primary px-3 py-1 font-label text-label-md shrink-0'
+                  : 'inline-flex items-center rounded-full bg-light-secondary-container text-light-on-secondary-container px-3 py-1 font-label text-label-md shrink-0'
               }
             >
               {ev.badgeText}
             </span>
           </header>
 
-          <div className="flex flex-col gap-3">
+          <div className="flex flex-col gap-2.5 md:gap-3">
             {ev.itemFeedback.map((item, i) => (
-              <div key={i} className="flex items-start gap-2.5">
+              <div key={i} className="flex items-start gap-2 md:gap-2.5">
                 <span
                   className={`material-symbols-outlined text-[18px] mt-0.5 shrink-0 ${
                     item.isCorrect ? 'text-light-primary' : 'text-light-secondary'
@@ -854,7 +886,7 @@ const ConversationMessageRow = memo(function ConversationMessageRow({
                 >
                   {item.isCorrect ? 'check_circle' : 'error_outline'}
                 </span>
-                <p className="font-body text-body-md text-light-on-surface dark:text-dark-on-surface">
+                <p className="font-body text-body-sm md:text-body-md text-light-on-surface dark:text-dark-on-surface">
                   <span className="font-semibold">{item.label}: </span>
                   {item.text}
                 </p>
@@ -868,7 +900,7 @@ const ConversationMessageRow = memo(function ConversationMessageRow({
                 type="button"
                 disabled={isStreaming}
                 onClick={() => onStartTopicLesson(workspace.currentTopicIndex + 1)}
-                className="inline-flex items-center gap-2 rounded-full bg-light-primary text-light-on-primary px-5 py-2 font-label text-label-lg hover:bg-light-primary-container"
+                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-full bg-light-primary text-light-on-primary px-5 py-2 font-label text-label-lg hover:bg-light-primary-container"
               >
                 <span>Continue to Topic {workspace.currentTopicIndex + 2}</span>
                 <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
@@ -880,22 +912,22 @@ const ConversationMessageRow = memo(function ConversationMessageRow({
         </div>
 
         {!ev.passed && ev.reteachingHeading && (
-          <section className="flex flex-col gap-3">
-            <h3 className="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface">
+          <section className="flex flex-col gap-2 md:gap-3">
+            <h3 className="font-headline text-headline-sm md:text-headline-md text-light-on-surface dark:text-dark-on-surface">
               {ev.reteachingHeading}
             </h3>
-            <p className="font-body text-body-lg text-light-on-surface dark:text-dark-on-surface text-pretty max-w-prose">
+            <p className="font-body text-body-md md:text-body-lg text-light-on-surface dark:text-dark-on-surface text-pretty max-w-prose">
               {ev.reteachingBody}
             </p>
           </section>
         )}
 
         {!ev.passed && ev.recheckQuestion && (
-          <article className="rounded-md bg-light-surface-container-low dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant p-5 flex flex-col gap-3">
+          <article className="rounded-md bg-light-surface-container-low dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant p-4 md:p-5 flex flex-col gap-2.5 md:gap-3">
             <span className="font-label text-label-md text-light-on-secondary-container">
               Quick re-check before Topic {workspace.currentTopicIndex + 2}
             </span>
-            <p className="font-body text-body-md text-light-on-surface dark:text-dark-on-surface">
+            <p className="font-body text-body-sm md:text-body-md text-light-on-surface dark:text-dark-on-surface">
               {ev.recheckQuestion}
             </p>
           </article>
@@ -906,24 +938,24 @@ const ConversationMessageRow = memo(function ConversationMessageRow({
 
   if (msg.kind === 'revision' && msg.revisionData) {
     return (
-      <article className="rounded-md bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-6 flex flex-col gap-4">
+      <article className="rounded-md bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-4 md:p-6 flex flex-col gap-3.5 md:gap-4">
         <div className="flex items-center gap-2">
           <span className="rounded-full bg-light-secondary-container text-light-on-secondary-container px-3 py-1 font-label text-label-md">
             Targeted revision
           </span>
         </div>
-        <h2 className="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface">
+        <h2 className="font-headline text-headline-sm md:text-headline-md text-light-on-surface dark:text-dark-on-surface">
           {msg.revisionData.heading}
         </h2>
         {msg.revisionData.explanationParagraphs.map((p, i) => (
-          <p key={i} className="font-body text-body-md text-light-on-surface dark:text-dark-on-surface">
+          <p key={i} className="font-body text-body-sm md:text-body-md text-light-on-surface dark:text-dark-on-surface">
             {p}
           </p>
         ))}
-        <div className="rounded-DEFAULT bg-light-surface-container-low dark:bg-dark-surface-container p-4 flex flex-col gap-2">
+        <div className="rounded-DEFAULT bg-light-surface-container-low dark:bg-dark-surface-container p-3.5 md:p-4 flex flex-col gap-2">
           <span className="font-label text-label-md text-light-primary">Fresh practice questions</span>
           {msg.revisionData.practiceQuestions.map((q, i) => (
-            <p key={i} className="font-body text-body-md text-light-on-surface dark:text-dark-on-surface">
+            <p key={i} className="font-body text-body-sm md:text-body-md text-light-on-surface dark:text-dark-on-surface">
               {i + 1}. {q}
             </p>
           ))}
@@ -932,7 +964,7 @@ const ConversationMessageRow = memo(function ConversationMessageRow({
           <button
             type="button"
             onClick={onOpenExamSetup}
-            className="inline-flex items-center gap-2 rounded-full bg-light-primary text-light-on-primary px-5 py-2 font-label text-label-lg hover:bg-light-primary-container"
+            className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-full bg-light-primary text-light-on-primary px-5 py-2 font-label text-label-lg hover:bg-light-primary-container"
           >
             <span>Take another Practice Exam</span>
             <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
@@ -946,23 +978,23 @@ const ConversationMessageRow = memo(function ConversationMessageRow({
 
   if (msg.kind === 'course_complete') {
     return (
-      <article className="rounded-md bg-light-surface-container-low dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant p-6 flex flex-col gap-4">
+      <article className="rounded-md bg-light-surface-container-low dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant p-4 md:p-6 flex flex-col gap-4">
         <div className="flex items-center gap-2">
           <span className="material-symbols-outlined text-[20px] text-light-primary" aria-hidden="true">
             workspace_premium
           </span>
-          <h2 className="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface">
+          <h2 className="font-headline text-headline-sm md:text-headline-md text-light-on-surface dark:text-dark-on-surface">
             Course sequence complete
           </h2>
         </div>
-        <p className="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
+        <p className="font-body text-body-sm md:text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
           {msg.text}
         </p>
-        <div className="flex flex-wrap items-center gap-3">
+        <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-2.5 sm:gap-3">
           <button
             type="button"
             onClick={onOpenExamSetup}
-            className="inline-flex items-center gap-2 rounded-full bg-light-primary text-light-on-primary px-5 py-2.5 font-label text-label-lg hover:bg-light-primary-container"
+            className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-full bg-light-primary text-light-on-primary px-5 py-2.5 font-label text-label-lg hover:bg-light-primary-container"
           >
             <span>Take Practice Exam</span>
             <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
@@ -972,7 +1004,7 @@ const ConversationMessageRow = memo(function ConversationMessageRow({
           <button
             type="button"
             onClick={onOpenOutlineDrawer}
-            className="rounded-full border border-light-outline-variant bg-light-surface-container-lowest text-light-on-surface px-5 py-2.5 font-label text-label-lg hover:bg-light-surface-container"
+            className="w-full sm:w-auto rounded-full border border-light-outline-variant bg-light-surface-container-lowest text-light-on-surface px-5 py-2.5 font-label text-label-lg hover:bg-light-surface-container"
           >
             Review topics first
           </button>
@@ -996,6 +1028,8 @@ export function LearningWorkspaceView({
 }: LearningWorkspaceViewProps) {
   const [composerText, setComposerText] = useState('');
   const [isStreaming, setIsStreaming] = useState(false);
+  const [isRefreshingOutline, setIsRefreshingOutline] = useState(false);
+  const [outlineRefreshError, setOutlineRefreshError] = useState('');
   const [aiError, setAiError] = useState('');
   const [userScrolledUp, setUserScrolledUp] = useState(false);
   const [showReturnBanner, setShowReturnBanner] = useState(false);
@@ -1005,6 +1039,7 @@ export function LearningWorkspaceView({
   const [confirmClearChat, setConfirmClearChat] = useState(false);
 
   const [activeDrawer, setActiveDrawer] = useState<'none' | 'outline' | 'materials' | 'settings'>('none');
+  const [showMobileMenu, setShowMobileMenu] = useState(false);
   const [attachedImage, setAttachedImage] = useState<{
     name: string;
     base64: string;
@@ -1016,6 +1051,7 @@ export function LearningWorkspaceView({
   const bottomRef = useRef<HTMLDivElement | null>(null);
   const imageInputRef = useRef<HTMLInputElement | null>(null);
   const materialInputRef = useRef<HTMLInputElement | null>(null);
+  const mobileMenuRef = useRef<HTMLDivElement | null>(null);
 
   const workspaceRef = useRef(workspace);
   workspaceRef.current = workspace;
@@ -1042,6 +1078,26 @@ export function LearningWorkspaceView({
   useEffect(() => {
     setTitleDraft(workspace.title);
   }, [workspace.title]);
+
+  useEffect(() => {
+    if (!showMobileMenu) return;
+    const handleClickOutside = (event: MouseEvent | TouchEvent) => {
+      if (mobileMenuRef.current && !mobileMenuRef.current.contains(event.target as Node)) {
+        setShowMobileMenu(false);
+      }
+    };
+    const handleEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setShowMobileMenu(false);
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    document.addEventListener('touchstart', handleClickOutside);
+    document.addEventListener('keydown', handleEscape);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener('touchstart', handleClickOutside);
+      document.removeEventListener('keydown', handleEscape);
+    };
+  }, [showMobileMenu]);
 
   // Show contextual returning-session strip only if student is returning to an active workspace
   useEffect(() => {
@@ -1906,7 +1962,7 @@ export function LearningWorkspaceView({
       (window as unknown as { webkitSpeechRecognition?: new () => unknown }).webkitSpeechRecognition;
 
     if (!SpeechRec) {
-      setAiError('Voice dictation is not supported in this browser; please type or upload handwritten work.');
+      setAiError('Voice dictation requires Google Chrome, Microsoft Edge, or Safari with microphone access. (Firefox does not support Web Speech API natively — please type or upload handwritten work.)');
       return;
     }
 
@@ -1927,12 +1983,25 @@ export function LearningWorkspaceView({
         }
         setIsListening(false);
       };
-      recognition.onerror = () => setIsListening(false);
+      recognition.onerror = (event: { error?: string }) => {
+        setIsListening(false);
+        const errType = event?.error || 'unknown';
+        if (errType === 'not-allowed' || errType === 'security') {
+          setAiError('Microphone permission was denied or blocked. Please allow microphone access in your browser site settings.');
+        } else {
+          setAiError(`Voice dictation error (${errType}). Please check your microphone connection and permissions.`);
+        }
+      };
       recognition.onend = () => setIsListening(false);
       setIsListening(true);
       recognition.start();
-    } catch {
+    } catch (err) {
       setIsListening(false);
+      setAiError(
+        err instanceof Error
+          ? `Could not start microphone: ${err.message}`
+          : 'Could not start microphone. Ensure microphone permissions are allowed in your browser address bar.'
+      );
     }
   };
 
@@ -1943,26 +2012,75 @@ export function LearningWorkspaceView({
     return null;
   }, [workspace.messages]);
 
+  const handleRefreshOutlineWithAI = useCallback(async () => {
+    if (isRefreshingOutline || isStreaming) return;
+    const latest = workspaceRef.current;
+    setOutlineRefreshError('');
+    setIsRefreshingOutline(true);
+    try {
+      const res = await generateOutlineApi({
+        workspaceName: latest.title,
+        courseCode: latest.courseCode,
+        institutionContext: latest.institutionContext,
+        materials: latest.materials,
+      });
+      if (!res.topics || res.topics.length === 0) {
+        setOutlineRefreshError('No topics were returned from your materials.');
+        return;
+      }
+      applyWorkspaceUpdate((cur) => {
+        const previousByTitle = new Map(
+          cur.topics.map((t) => [t.title.trim().toLowerCase(), t])
+        );
+        const rebuiltTopics = res.topics.map((t, idx) => {
+          const prev = previousByTitle.get(t.title.trim().toLowerCase());
+          return {
+            id: prev?.id || `topic-ai-${Date.now()}-${idx}`,
+            order: idx + 1,
+            title: t.title,
+            summary: t.summary,
+            sourceRef: t.sourceRef,
+            status: prev?.status || ('not_started' as const),
+            masteryPercent: prev?.masteryPercent,
+          };
+        });
+        return {
+          ...cur,
+          outlineOrigin: res.origin,
+          topics: rebuiltTopics,
+          currentTopicIndex: Math.min(cur.currentTopicIndex, Math.max(0, rebuiltTopics.length - 1)),
+          summaryPreview: `Outline updated (${rebuiltTopics.length} topics from notes & past questions).`,
+          lastActivityLabel: 'Just now',
+          updatedAt: new Date().toISOString(),
+        };
+      });
+    } catch (err) {
+      setOutlineRefreshError(err instanceof Error ? err.message : 'Unable to refresh outline.');
+    } finally {
+      setIsRefreshingOutline(false);
+    }
+  }, [applyWorkspaceUpdate, isRefreshingOutline, isStreaming]);
+
   const handleOpenOutlineDrawer = useCallback(() => setActiveDrawer('outline'), []);
 
   return (
     <div className="min-h-screen flex flex-col bg-light-surface dark:bg-dark-surface">
       {/* Discreet Top Header */}
       <header className="sticky top-0 z-30 bg-light-surface dark:bg-dark-surface border-b border-light-outline-variant dark:border-dark-outline-variant">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-3 min-w-0">
+        <div className="max-w-6xl mx-auto px-3 md:px-6 h-14 md:h-16 flex items-center justify-between gap-2 md:gap-4">
+          <div className="flex items-center gap-1.5 md:gap-3 min-w-0 flex-1">
             <button
               type="button"
               onClick={onBack}
               aria-label="Back to workspaces"
-              className="inline-flex items-center justify-center w-10 h-10 rounded-full text-light-on-surface-variant dark:text-dark-on-surface-variant transition-colors duration-state-change ease-state-change hover:bg-light-surface-container dark:hover:bg-dark-surface-container focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary shrink-0"
+              className="inline-flex items-center justify-center w-9 h-9 md:w-10 md:h-10 rounded-full text-light-on-surface-variant dark:text-dark-on-surface-variant transition-colors duration-state-change ease-state-change hover:bg-light-surface-container dark:hover:bg-dark-surface-container focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary shrink-0"
             >
               <span className="material-symbols-outlined text-[20px]" aria-hidden="true">
                 arrow_back
               </span>
             </button>
 
-            <div className="flex items-center gap-2 min-w-0">
+            <div className="flex items-center gap-2 min-w-0 flex-1">
               {isEditingTitle ? (
                 <form
                   onSubmit={(e) => {
@@ -1972,16 +2090,16 @@ export function LearningWorkspaceView({
                     }
                     setIsEditingTitle(false);
                   }}
-                  className="flex items-center gap-1.5"
+                  className="flex items-center gap-1.5 min-w-0 flex-1"
                 >
                   <input
                     type="text"
                     value={titleDraft}
                     onChange={(e) => setTitleDraft(e.target.value)}
                     autoFocus
-                    className="rounded-sm border border-light-primary bg-light-surface-container-lowest dark:bg-dark-surface-container px-2.5 py-1 font-headline text-headline-sm text-light-on-surface dark:text-dark-on-surface focus:outline-none"
+                    className="w-full max-w-[180px] sm:max-w-xs rounded-sm border border-light-primary bg-light-surface-container-lowest dark:bg-dark-surface-container px-2.5 py-1 font-headline text-headline-sm text-light-on-surface dark:text-dark-on-surface focus:outline-none"
                   />
-                  <button type="submit" className="font-label text-label-md text-light-primary px-2 py-1">
+                  <button type="submit" className="font-label text-label-md text-light-primary px-2 py-1 shrink-0">
                     Save
                   </button>
                 </form>
@@ -1994,7 +2112,7 @@ export function LearningWorkspaceView({
                     type="button"
                     onClick={() => setIsEditingTitle(true)}
                     aria-label="Rename workspace"
-                    className="inline-flex items-center justify-center w-7 h-7 rounded-full text-light-outline transition-colors duration-state-change ease-state-change hover:bg-light-surface-container hover:text-light-on-surface shrink-0"
+                    className="hidden md:inline-flex items-center justify-center w-7 h-7 rounded-full text-light-outline transition-colors duration-state-change ease-state-change hover:bg-light-surface-container hover:text-light-on-surface shrink-0"
                   >
                     <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
                       edit
@@ -2005,70 +2123,191 @@ export function LearningWorkspaceView({
             </div>
           </div>
 
-          <nav aria-label="Workspace tools" className="flex items-center gap-2 shrink-0">
-            <button
-              type="button"
-              onClick={() => setActiveDrawer((d) => (d === 'outline' ? 'none' : 'outline'))}
-              className="inline-flex items-center justify-center gap-2 rounded-full border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface px-3.5 sm:px-4 py-1.5 font-label text-label-lg transition-colors duration-state-change ease-state-change hover:bg-light-surface-container-low whitespace-nowrap"
-            >
-              <span className="material-symbols-outlined text-[18px] text-light-on-surface-variant" aria-hidden="true">
-                list_alt
-              </span>
-              <span className="hidden sm:inline">Outline</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setActiveDrawer((d) => (d === 'materials' ? 'none' : 'materials'))}
-              className="inline-flex items-center justify-center gap-2 rounded-full border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface px-3.5 sm:px-4 py-1.5 font-label text-label-lg transition-colors duration-state-change ease-state-change hover:bg-light-surface-container-low whitespace-nowrap"
-            >
-              <span className="material-symbols-outlined text-[18px] text-light-on-surface-variant" aria-hidden="true">
-                folder_open
-              </span>
-              <span className="hidden sm:inline">Materials</span>
-              <span
-                role="status"
-                className="inline-flex items-center justify-center min-w-[20px] h-[20px] rounded-full bg-light-surface-container-high dark:bg-dark-surface-container-high text-light-on-surface dark:text-dark-on-surface px-1.5 font-label text-label-sm tabular-nums"
-              >
-                {workspace.materials.length}
-              </span>
-            </button>
-
-            <button
-              type="button"
-              onClick={onOpenExamSetup}
-              className="inline-flex items-center justify-center gap-2 rounded-full border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface px-3.5 sm:px-4 py-1.5 font-label text-label-lg transition-colors duration-state-change ease-state-change hover:bg-light-surface-container-low whitespace-nowrap"
-            >
-              <span className="material-symbols-outlined text-[18px] text-light-primary dark:text-dark-primary" aria-hidden="true">
-                quiz
-              </span>
-              <span className="hidden md:inline">Practice Exam</span>
-            </button>
-
-            {hasLessonStarted && (
+          <nav aria-label="Workspace tools" className="flex items-center shrink-0">
+            {/* Desktop Tool Controls */}
+            <div className="hidden md:flex items-center gap-2">
               <button
                 type="button"
-                onClick={() => setConfirmClearChat(true)}
-                aria-label="Clear chat and start fresh"
-                className="inline-flex items-center justify-center gap-1.5 rounded-full border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container text-light-on-surface-variant dark:text-dark-on-surface-variant px-3 sm:px-3.5 py-1.5 font-label text-label-lg transition-colors duration-state-change ease-state-change hover:bg-light-surface-container-low hover:text-light-on-surface whitespace-nowrap"
+                onClick={() => setActiveDrawer((d) => (d === 'outline' ? 'none' : 'outline'))}
+                className="inline-flex items-center justify-center gap-2 rounded-full border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface px-4 py-1.5 font-label text-label-lg transition-colors duration-state-change ease-state-change hover:bg-light-surface-container-low whitespace-nowrap"
               >
-                <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
-                  restart_alt
+                <span className="material-symbols-outlined text-[18px] text-light-on-surface-variant" aria-hidden="true">
+                  list_alt
                 </span>
-                <span className="hidden lg:inline">Clear chat</span>
+                <span>Outline</span>
               </button>
-            )}
 
-            <button
-              type="button"
-              onClick={() => setActiveDrawer((d) => (d === 'settings' ? 'none' : 'settings'))}
-              aria-label="Workspace settings"
-              className="inline-flex items-center justify-center w-9 h-9 rounded-full text-light-on-surface-variant dark:text-dark-on-surface-variant transition-colors duration-state-change ease-state-change hover:bg-light-surface-container dark:hover:bg-dark-surface-container"
-            >
-              <span className="material-symbols-outlined text-[20px]" aria-hidden="true">
-                tune
-              </span>
-            </button>
+              <button
+                type="button"
+                onClick={() => setActiveDrawer((d) => (d === 'materials' ? 'none' : 'materials'))}
+                className="inline-flex items-center justify-center gap-2 rounded-full border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface px-4 py-1.5 font-label text-label-lg transition-colors duration-state-change ease-state-change hover:bg-light-surface-container-low whitespace-nowrap"
+              >
+                <span className="material-symbols-outlined text-[18px] text-light-on-surface-variant" aria-hidden="true">
+                  folder_open
+                </span>
+                <span>Materials</span>
+                <span
+                  role="status"
+                  className="inline-flex items-center justify-center min-w-[20px] h-[20px] rounded-full bg-light-surface-container-high dark:bg-dark-surface-container-high text-light-on-surface dark:text-dark-on-surface px-1.5 font-label text-label-sm tabular-nums"
+                >
+                  {workspace.materials.length}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={onOpenExamSetup}
+                className="inline-flex items-center justify-center gap-2 rounded-full border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface px-4 py-1.5 font-label text-label-lg transition-colors duration-state-change ease-state-change hover:bg-light-surface-container-low whitespace-nowrap"
+              >
+                <span className="material-symbols-outlined text-[18px] text-light-primary dark:text-dark-primary" aria-hidden="true">
+                  quiz
+                </span>
+                <span>Practice Exam</span>
+              </button>
+
+              {hasLessonStarted && (
+                <button
+                  type="button"
+                  onClick={() => setConfirmClearChat(true)}
+                  aria-label="Clear chat and start fresh"
+                  className="inline-flex items-center justify-center gap-1.5 rounded-full border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container text-light-on-surface-variant dark:text-dark-on-surface-variant px-3.5 py-1.5 font-label text-label-lg transition-colors duration-state-change ease-state-change hover:bg-light-surface-container-low hover:text-light-on-surface whitespace-nowrap"
+                >
+                  <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
+                    restart_alt
+                  </span>
+                  <span className="hidden lg:inline">Clear chat</span>
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={() => setActiveDrawer((d) => (d === 'settings' ? 'none' : 'settings'))}
+                aria-label="Workspace settings"
+                className="inline-flex items-center justify-center w-9 h-9 rounded-full text-light-on-surface-variant dark:text-dark-on-surface-variant transition-colors duration-state-change ease-state-change hover:bg-light-surface-container dark:hover:bg-dark-surface-container"
+              >
+                <span className="material-symbols-outlined text-[20px]" aria-hidden="true">
+                  tune
+                </span>
+              </button>
+            </div>
+
+            {/* Mobile Tool Icon Strip (Stitch course_learning_conversation_mobile) */}
+            <div className="flex md:hidden items-center gap-1 relative" ref={mobileMenuRef}>
+              <button
+                type="button"
+                aria-label="View outline"
+                onClick={() => {
+                  setShowMobileMenu(false);
+                  setActiveDrawer((d) => (d === 'outline' ? 'none' : 'outline'));
+                }}
+                className="inline-flex items-center justify-center w-9 h-9 rounded-full text-light-on-surface-variant dark:text-dark-on-surface-variant transition-colors duration-state-change ease-state-change hover:bg-light-surface-container dark:hover:bg-dark-surface-container"
+              >
+                <span className="material-symbols-outlined text-[20px]" aria-hidden="true">
+                  list_alt
+                </span>
+              </button>
+
+              <button
+                type="button"
+                aria-label="Practice Exam"
+                onClick={() => {
+                  setShowMobileMenu(false);
+                  onOpenExamSetup();
+                }}
+                className="inline-flex items-center justify-center w-9 h-9 rounded-full text-light-primary dark:text-dark-primary transition-colors duration-state-change ease-state-change hover:bg-light-surface-container dark:hover:bg-dark-surface-container"
+              >
+                <span className="material-symbols-outlined text-[20px]" aria-hidden="true">
+                  quiz
+                </span>
+              </button>
+
+              <button
+                type="button"
+                aria-label="Materials and workspace settings"
+                aria-expanded={showMobileMenu}
+                onClick={() => setShowMobileMenu((open) => !open)}
+                className="inline-flex items-center justify-center w-9 h-9 rounded-full text-light-on-surface-variant dark:text-dark-on-surface-variant transition-colors duration-state-change ease-state-change hover:bg-light-surface-container dark:hover:bg-dark-surface-container"
+              >
+                <span className="material-symbols-outlined text-[20px]" aria-hidden="true">
+                  more_vert
+                </span>
+              </button>
+
+              {showMobileMenu && (
+                <div
+                  role="menu"
+                  aria-label="More workspace options"
+                  className="absolute right-0 top-11 z-40 w-56 rounded-md bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant shadow-lg py-1.5 flex flex-col"
+                >
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setShowMobileMenu(false);
+                      setActiveDrawer('materials');
+                    }}
+                    className="px-4 py-2.5 text-left flex items-center justify-between gap-2 font-body text-body-md text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container"
+                  >
+                    <span className="flex items-center gap-2.5">
+                      <span className="material-symbols-outlined text-[18px] text-light-on-surface-variant" aria-hidden="true">
+                        folder_open
+                      </span>
+                      <span>Materials</span>
+                    </span>
+                    <span className="rounded-full bg-light-surface-container dark:bg-dark-surface-container px-2 py-0.5 font-mono text-mono-sm tabular-nums">
+                      {workspace.materials.length}
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setShowMobileMenu(false);
+                      setActiveDrawer('settings');
+                    }}
+                    className="px-4 py-2.5 text-left flex items-center gap-2.5 font-body text-body-md text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container"
+                  >
+                    <span className="material-symbols-outlined text-[18px] text-light-on-surface-variant" aria-hidden="true">
+                      tune
+                    </span>
+                    <span>Workspace settings</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setShowMobileMenu(false);
+                      setIsEditingTitle(true);
+                    }}
+                    className="px-4 py-2.5 text-left flex items-center gap-2.5 font-body text-body-md text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container"
+                  >
+                    <span className="material-symbols-outlined text-[18px] text-light-on-surface-variant" aria-hidden="true">
+                      edit
+                    </span>
+                    <span>Rename course</span>
+                  </button>
+
+                  {hasLessonStarted && (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setShowMobileMenu(false);
+                        setConfirmClearChat(true);
+                      }}
+                      className="px-4 py-2.5 text-left flex items-center gap-2.5 font-body text-body-md text-light-secondary dark:text-dark-secondary hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container border-t border-light-surface-container dark:border-dark-surface-container mt-1 pt-2.5"
+                    >
+                      <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
+                        restart_alt
+                      </span>
+                      <span>Clear chat &amp; start fresh</span>
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
           </nav>
         </div>
       </header>
@@ -2076,8 +2315,8 @@ export function LearningWorkspaceView({
       {/* Slide-over Compact Secondary Drawers (Outline / Materials / Settings) */}
       {activeDrawer !== 'none' && (
         <div className="fixed inset-0 z-40 flex justify-end bg-black/25">
-          <div className="w-full max-w-md bg-light-surface-container-lowest dark:bg-dark-surface-container-low border-l border-light-outline-variant dark:border-dark-outline-variant h-full flex flex-col">
-            <div className="px-6 h-16 border-b border-light-outline-variant dark:border-dark-outline-variant flex items-center justify-between">
+          <div className="w-full max-w-[92vw] sm:max-w-md bg-light-surface-container-lowest dark:bg-dark-surface-container-low border-l border-light-outline-variant dark:border-dark-outline-variant h-full flex flex-col">
+            <div className="px-4 sm:px-6 h-14 sm:h-16 border-b border-light-outline-variant dark:border-dark-outline-variant flex items-center justify-between">
               <h2 className="font-headline text-headline-sm text-light-on-surface dark:text-dark-on-surface">
                 {activeDrawer === 'outline'
                   ? 'Course outline & progress'
@@ -2097,29 +2336,54 @@ export function LearningWorkspaceView({
               </button>
             </div>
 
-            <div className="flex-1 overflow-y-auto p-6 flex flex-col gap-4">
+            <div className="flex-1 overflow-y-auto p-4 sm:p-6 flex flex-col gap-4">
               {activeDrawer === 'outline' && (
                 <>
-                  <div className="flex items-center justify-between gap-2 pb-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2 pb-1">
                     <span className="font-label text-label-md text-light-on-surface-variant">
                       Origin:{' '}
                       {workspace.outlineOrigin === 'prepared'
                         ? 'Prepared course syllabus'
                         : workspace.outlineOrigin === 'provided'
                           ? 'Uploaded outline'
-                          : 'Inferred proposal'}
+                          : 'AI analyzed from materials'}
                     </span>
                     <span className="font-mono text-mono-sm text-light-primary tabular-nums">
                       {workspace.topics.filter((t) => t.status === 'completed').length}/{workspace.topics.length} done
                     </span>
                   </div>
+                  <div className="flex items-center justify-between gap-2 pb-2 border-b border-light-outline-variant/60 dark:border-dark-outline-variant/60">
+                    <button
+                      type="button"
+                      disabled={isStreaming || isRefreshingOutline}
+                      onClick={handleRefreshOutlineWithAI}
+                      className="inline-flex items-center gap-1.5 font-label text-label-md text-light-primary dark:text-dark-primary hover:underline disabled:opacity-50"
+                    >
+                      <span
+                        className={`material-symbols-outlined text-[16px] ${isRefreshingOutline ? 'animate-spin' : ''}`}
+                        aria-hidden="true"
+                      >
+                        {isRefreshingOutline ? 'progress_activity' : 'auto_awesome'}
+                      </span>
+                      <span>
+                        {isRefreshingOutline
+                          ? 'Extracting full topics...'
+                          : 'Rebuild topics from notes & past questions (AI)'}
+                      </span>
+                    </button>
+                  </div>
+                  {outlineRefreshError && (
+                    <p role="alert" className="font-body text-body-sm text-light-error">
+                      {outlineRefreshError}
+                    </p>
+                  )}
                   <ol className="flex flex-col gap-2.5">
                     {workspace.topics.map((topic, idx) => {
                       const isCurrent = idx === workspace.currentTopicIndex;
                       return (
                         <li
                           key={topic.id}
-                          className={`rounded-DEFAULT border p-4 flex items-center justify-between gap-3 ${
+                          className={`rounded-DEFAULT border p-3.5 sm:p-4 flex items-center justify-between gap-3 ${
                             isCurrent
                               ? 'border-2 border-light-primary bg-light-surface-container-low dark:bg-dark-surface-container'
                               : 'border-light-outline-variant bg-light-surface dark:bg-dark-surface-container-low'
@@ -2286,33 +2550,33 @@ export function LearningWorkspaceView({
       )}
 
       {/* Single Continuous Learning Conversation */}
-      <main className="flex-1 w-full max-w-[780px] mx-auto px-6 pt-8 pb-48 flex flex-col gap-10">
+      <main className="flex-1 w-full max-w-[780px] mx-auto px-4 sm:px-6 pt-5 pb-40 md:pt-8 md:pb-48 flex flex-col gap-6 md:gap-10 min-w-0">
         {/* Top Context Banner */}
         {!hasLessonStarted && !workspace.outlineConfirmed ? (
-          <div className="flex items-center justify-between gap-4 pb-4 border-b border-light-outline-variant dark:border-dark-outline-variant">
-            <div className="flex items-center gap-2.5">
-              <span className="material-symbols-outlined text-[18px] text-light-secondary" aria-hidden="true">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1 sm:gap-4 pb-3.5 md:pb-4 border-b border-light-outline-variant dark:border-dark-outline-variant">
+            <div className="flex items-center gap-2 sm:gap-2.5">
+              <span className="material-symbols-outlined text-[18px] text-light-secondary shrink-0" aria-hidden="true">
                 list_alt
               </span>
               <span className="font-label text-label-md text-light-on-surface dark:text-dark-on-surface">
                 Confirm course outline · {workspace.topics.length} topics
               </span>
             </div>
-            <span className="font-body text-body-sm text-light-on-surface-variant">
+            <span className="font-body text-body-sm text-light-on-surface-variant pl-6 sm:pl-0">
               {workspace.outlineOrigin === 'prepared' ? 'Prepared course' : 'Inferred proposal'}
             </span>
           </div>
         ) : !hasLessonStarted ? (
-          <div className="flex items-center justify-between gap-4 pb-4 border-b border-light-outline-variant dark:border-dark-outline-variant">
-            <div className="flex items-center gap-2.5">
-              <span className="material-symbols-outlined text-[18px] text-light-primary dark:text-dark-primary" aria-hidden="true">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1 sm:gap-4 pb-3.5 md:pb-4 border-b border-light-outline-variant dark:border-dark-outline-variant">
+            <div className="flex items-center gap-2 sm:gap-2.5">
+              <span className="material-symbols-outlined text-[18px] text-light-primary dark:text-dark-primary shrink-0" aria-hidden="true">
                 check_circle
               </span>
               <span className="font-label text-label-md text-light-on-surface dark:text-dark-on-surface tabular-nums">
                 Outline confirmed · {workspace.topics.length} topics
               </span>
             </div>
-            <span className="font-body text-body-sm text-light-on-surface-variant">
+            <span className="font-body text-body-sm text-light-on-surface-variant pl-6 sm:pl-0">
               {workspace.materials.length > 0 ? `${workspace.materials.length} sources ready` : 'Prepared course'} ·{' '}
               {workspace.examStyle === 'theory'
                 ? 'Theory'
@@ -2322,16 +2586,17 @@ export function LearningWorkspaceView({
             </span>
           </div>
         ) : (
-          <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-light-outline-variant dark:border-dark-outline-variant">
-            <div className="flex items-center gap-2.5">
-              <span className="material-symbols-outlined text-[18px] text-light-primary dark:text-dark-primary" aria-hidden="true">
+          <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center justify-between gap-1 sm:gap-3 pb-3.5 md:pb-4 border-b border-light-outline-variant dark:border-dark-outline-variant">
+            <div className="flex items-center gap-2 sm:gap-2.5 min-w-0">
+              <span className="inline-block md:hidden w-2 h-2 rounded-full bg-accent shrink-0" aria-hidden="true" />
+              <span className="hidden md:inline-block material-symbols-outlined text-[18px] text-light-primary dark:text-dark-primary shrink-0" aria-hidden="true">
                 menu_book
               </span>
-              <span className="font-label text-label-md text-light-on-surface dark:text-dark-on-surface tabular-nums">
+              <span className="font-label text-label-md text-light-on-surface dark:text-dark-on-surface tabular-nums truncate">
                 Topic {workspace.currentTopicIndex + 1} of {workspace.topics.length} · {currentTopic?.title}
               </span>
             </div>
-            <span className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+            <span className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant pl-4 md:pl-0">
               {workspace.sourceType === 'prepared'
                 ? `Prepared course · ${workspace.courseCode}`
                 : `Grounded in ${workspace.materials[0]?.filename || 'your course materials'}`}
@@ -2344,7 +2609,7 @@ export function LearningWorkspaceView({
           <div
             role="region"
             aria-label="Confirm clear chat"
-            className="rounded-md bg-light-surface-container-low dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant px-5 py-4 flex flex-wrap items-center justify-between gap-3"
+            className="rounded-md bg-light-surface-container-low dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant px-4 py-3.5 md:px-5 md:py-4 flex flex-wrap items-center justify-between gap-3"
           >
             <div className="flex flex-col gap-0.5 min-w-0">
               <span className="font-label text-label-md text-light-on-surface dark:text-dark-on-surface">
@@ -2375,7 +2640,7 @@ export function LearningWorkspaceView({
 
         {/* Returning-session continuation strip (only shown when returning to an existing workspace) */}
         {showReturnBanner && hasLessonStarted && (
-          <div className="rounded-md bg-light-surface-container-low dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant px-5 py-4 flex flex-wrap items-center justify-between gap-3">
+          <div className="rounded-md bg-light-surface-container-low dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant px-4 py-3.5 md:px-5 md:py-4 flex flex-wrap items-center justify-between gap-3">
             <div className="flex flex-col gap-0.5 min-w-0">
               <span className="font-label text-label-md text-light-primary dark:text-dark-primary">
                 Welcome back
@@ -2426,7 +2691,10 @@ export function LearningWorkspaceView({
             isLatestTutorMsg={msg.id === latestTutorMsgId}
             hasLessonStarted={hasLessonStarted}
             isStreaming={isStreaming}
+            isRefreshingOutline={isRefreshingOutline}
+            outlineRefreshError={outlineRefreshError}
             onConfirmOutlineAndStart={handleConfirmOutlineAndStart}
+            onRefreshOutlineWithAI={handleRefreshOutlineWithAI}
             onStartTopicLesson={handleStartTopicLesson}
             onOpenOutlineDrawer={handleOpenOutlineDrawer}
             onRequestHint={handleRequestHint}
@@ -2439,17 +2707,17 @@ export function LearningWorkspaceView({
         ))}
 
         {allTopicsCompleted && !workspace.messages.some((m) => m.kind === 'course_complete') && (
-          <article className="rounded-md bg-light-surface-container-low border border-light-outline-variant p-6 flex flex-wrap items-center justify-between gap-4">
-            <div className="flex flex-col gap-1">
-              <span className="font-headline text-headline-sm text-light-on-surface">All topics completed</span>
-              <span className="font-body text-body-sm text-light-on-surface-variant">
+          <article className="rounded-md bg-light-surface-container-low dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant p-4 md:p-6 flex flex-wrap items-center justify-between gap-3 md:gap-4">
+            <div className="flex flex-col gap-1 min-w-0">
+              <span className="font-headline text-headline-sm text-light-on-surface dark:text-dark-on-surface">All topics completed</span>
+              <span className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
                 Ready for a timed Practice Exam? You can also revisit any topic in the Outline.
               </span>
             </div>
             <button
               type="button"
               onClick={onOpenExamSetup}
-              className="rounded-full bg-light-primary text-light-on-primary px-5 py-2 font-label text-label-lg hover:bg-light-primary-container"
+              className="w-full sm:w-auto rounded-full bg-light-primary text-light-on-primary px-5 py-2 font-label text-label-lg hover:bg-light-primary-container"
             >
               Take Practice Exam →
             </button>
@@ -2459,10 +2727,10 @@ export function LearningWorkspaceView({
         {aiError && (
           <div
             role="alert"
-            className="rounded-DEFAULT bg-light-error-container text-light-on-error-container px-4 py-3 font-body text-body-sm flex items-center justify-between gap-3"
+            className="rounded-DEFAULT bg-light-error-container text-light-on-error-container px-4 py-3 font-body text-body-sm flex flex-wrap items-center justify-between gap-2.5 sm:gap-3"
           >
-            <span>{aiError}</span>
-            <button type="button" onClick={() => setAiError('')} className="font-label text-label-md underline">
+            <span className="min-w-0">{aiError}</span>
+            <button type="button" onClick={() => setAiError('')} className="font-label text-label-md underline shrink-0">
               Dismiss
             </button>
           </div>
@@ -2472,7 +2740,7 @@ export function LearningWorkspaceView({
       </main>
 
       {/* Floating Modern Composer */}
-      <div className="fixed bottom-0 inset-x-0 z-30 pointer-events-none pb-6 px-4 sm:px-6">
+      <div className="fixed bottom-0 inset-x-0 z-30 pointer-events-none pb-3 sm:pb-6 px-3 sm:px-6">
         <div className="max-w-[780px] mx-auto pointer-events-auto flex flex-col gap-2">
           {isStreaming && userScrolledUp && (
             <div className="flex justify-center">
@@ -2495,7 +2763,7 @@ export function LearningWorkspaceView({
 
           <form
             onSubmit={handleSubmitMessage}
-            className="rounded-xl bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant shadow-lg px-4 py-3 flex flex-col gap-2"
+            className="rounded-xl bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant shadow-lg px-3.5 py-2.5 md:px-4 md:py-3 flex flex-col gap-2"
           >
             {attachedImage && (
               <div className="flex items-center justify-between gap-2 rounded-DEFAULT bg-light-surface-container-low px-3 py-1.5">
@@ -2598,10 +2866,10 @@ export function LearningWorkspaceView({
                   type="submit"
                   disabled={!composerText.trim() && !attachedImage}
                   aria-label="Send response"
-                  className="inline-flex items-center justify-center gap-2 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary px-5 py-2 font-label text-label-lg transition-colors duration-state-change ease-state-change hover:bg-light-primary-container disabled:opacity-50"
+                  className="inline-flex items-center justify-center gap-1.5 md:gap-2 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary px-4 md:px-5 py-2 font-label text-label-md md:text-label-lg transition-colors duration-state-change ease-state-change hover:bg-light-primary-container disabled:opacity-50"
                 >
                   <span>Send</span>
-                  <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
+                  <span className="material-symbols-outlined text-[16px] md:text-[18px]" aria-hidden="true">
                     arrow_upward
                   </span>
                 </button>

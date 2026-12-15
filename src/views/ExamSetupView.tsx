@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import {
+  AssessmentMode,
   ExamAttempt,
   ExamFormat,
   ExamQuestionObjective,
@@ -17,31 +18,26 @@ interface ExamSetupViewProps {
   onViewAttemptResults: (attempt: ExamAttempt) => void;
 }
 
-const QUESTION_OPTIONS_BY_FORMAT: Record<
-  ExamFormat,
-  Array<{ count: number; label: string; summary: string }>
-> = {
-  objective: [
-    { count: 5, label: '5 Qs', summary: '5 MCQs (10 marks)' },
-    { count: 10, label: '10 Qs', summary: '10 MCQs (20 marks)' },
-    { count: 15, label: '15 Qs', summary: '15 MCQs (30 marks)' },
-  ],
-  theory: [
-    { count: 2, label: '2 Qs', summary: '2 theory (20 marks)' },
-    { count: 3, label: '3 Qs', summary: '3 theory (30 marks)' },
-    { count: 4, label: '4 Qs', summary: '4 theory (40 marks)' },
-  ],
-  mixed: [
-    { count: 6, label: '6 Qs', summary: '4 MCQ + 2 theory (28 marks)' },
-    { count: 12, label: '12 Qs', summary: '10 MCQ + 2 theory (40 marks)' },
-  ],
-};
+const EXAM_OBJ_COUNTS = [40, 50, 60] as const;
+const QUIZ_OBJ_COUNTS = [15, 20, 25, 30] as const;
+const THEORY_COUNTS_EXAM = [3, 4, 5] as const;
+const THEORY_COUNTS_QUIZ = [1, 2, 3, 4, 5] as const;
 
-function defaultCountForFormat(format: ExamFormat): number {
-  if (format === 'objective') return 10;
-  if (format === 'theory') return 4;
-  return 12;
-}
+const TIMER_PRESETS_EXAM: Array<{ value: number | null; label: string }> = [
+  { value: 45, label: '45 min' },
+  { value: 60, label: '60 min' },
+  { value: 90, label: '90 min' },
+  { value: 120, label: '120 min' },
+  { value: null, label: 'Untimed' },
+];
+
+const TIMER_PRESETS_QUIZ: Array<{ value: number | null; label: string }> = [
+  { value: 15, label: '15 min' },
+  { value: 20, label: '20 min' },
+  { value: 30, label: '30 min' },
+  { value: 45, label: '45 min' },
+  { value: null, label: 'Untimed' },
+];
 
 export function ExamSetupView({
   workspace,
@@ -55,18 +51,20 @@ export function ExamSetupView({
       ? 'objective'
       : workspace.examStyle === 'theory'
         ? 'theory'
-        : workspace.examStyle === 'both'
-          ? defaultFormat
-          : defaultFormat;
+        : defaultFormat;
 
+  const [mode, setMode] = useState<AssessmentMode>('exam');
   const [format, setFormat] = useState<ExamFormat>(initialFormat);
-  const [questionCount, setQuestionCount] = useState<number>(defaultCountForFormat(initialFormat));
-  const [timeLimitMinutes, setTimeLimitMinutes] = useState<number | null>(60);
+  const [objectiveCount, setObjectiveCount] = useState<number>(40);
+  const [theoryCount, setTheoryCount] = useState<number>(5);
+  const [timeLimitMinutes, setTimeLimitMinutes] = useState<number | null>(90);
+  const [customMinutesInput, setCustomMinutesInput] = useState<string>('');
   const [selectedTopicIds, setSelectedTopicIds] = useState<string[]>(() => {
     const active = workspace.topics
       .filter((t) => t.status === 'completed' || t.status === 'in_progress')
       .map((t) => t.id);
-    return active.length > 0 ? active : workspace.topics.slice(0, 3).map((t) => t.id);
+    if (active.length > 0) return active;
+    return workspace.topics.map((t) => t.id);
   });
 
   const [isGenerating, setIsGenerating] = useState(false);
@@ -75,9 +73,34 @@ export function ExamSetupView({
   const allSelected =
     workspace.topics.length > 0 && selectedTopicIds.length === workspace.topics.length;
 
+  const activeObjCount = format === 'theory' ? 0 : objectiveCount;
+  const activeTheoryCount = format === 'objective' ? 0 : theoryCount;
+  const totalQuestionCount = activeObjCount + activeTheoryCount;
+  const totalEstimatedMarks = activeObjCount * 2 + activeTheoryCount * 10;
+
+  const handleModeChange = (nextMode: AssessmentMode) => {
+    setMode(nextMode);
+    if (nextMode === 'exam') {
+      setObjectiveCount(40);
+      setTheoryCount(5);
+      setTimeLimitMinutes(format === 'theory' ? 60 : 90);
+    } else {
+      setObjectiveCount(20);
+      setTheoryCount(2);
+      setTimeLimitMinutes(20);
+    }
+    setCustomMinutesInput('');
+  };
+
   const handleFormatChange = (next: ExamFormat) => {
     setFormat(next);
-    setQuestionCount(defaultCountForFormat(next));
+    if (mode === 'exam') {
+      if (next === 'objective') setObjectiveCount(40);
+      if (next === 'theory') setTheoryCount(5);
+    } else {
+      if (next === 'objective') setObjectiveCount(20);
+      if (next === 'theory') setTheoryCount(2);
+    }
   };
 
   const toggleTopic = (topicId: string) => {
@@ -99,10 +122,15 @@ export function ExamSetupView({
     [workspace.topics, selectedTopicIds]
   );
 
-  const currentQuestionOpt = useMemo(() => {
-    const opts = QUESTION_OPTIONS_BY_FORMAT[format];
-    return opts.find((o) => o.count === questionCount) || opts[0];
-  }, [format, questionCount]);
+  const summaryQuestionsLabel = useMemo(() => {
+    if (format === 'objective') {
+      return `${activeObjCount} MCQs (${activeObjCount * 2} marks)`;
+    }
+    if (format === 'theory') {
+      return `Q1–Q${activeTheoryCount} multi-part (${activeTheoryCount * 10} marks)`;
+    }
+    return `${activeObjCount} MCQ + ${activeTheoryCount} Theory (${totalEstimatedMarks} marks)`;
+  }, [format, activeObjCount, activeTheoryCount, totalEstimatedMarks]);
 
   const handleStartExam = async () => {
     if (selectedTopics.length === 0 || isGenerating) return;
@@ -110,14 +138,19 @@ export function ExamSetupView({
     setIsGenerating(true);
 
     try {
-      const groundingContext = workspace.materials
-        .filter((m) => m.status === 'extracted' && m.extractedText)
+      const notesMaterials = workspace.materials
+        .filter((m) => m.status === 'extracted' && m.extractedText && m.role !== 'past_questions')
         .map((m) => `[${m.filename}]: ${m.extractedText}`)
+        .join('\n\n');
+
+      const pastMaterials = workspace.materials
+        .filter((m) => m.status === 'extracted' && m.extractedText && m.role === 'past_questions')
+        .map((m) => `[Past Paper: ${m.filename}]: ${m.extractedText}`)
         .join('\n\n');
 
       const preparedCourse = PREPARED_COURSES.find((c) => c.id === workspace.preparedCourseId);
 
-      // Include matching verified bank items if available, then fill the rest via Gemini API
+      // Include all matching verified past questions for the selected topics first
       const matchingVerifiedObj = (preparedCourse?.verifiedObjectiveBank || []).filter((q) =>
         selectedTopics.some((t) => t.id === q.topicId || t.title === q.topicTitle)
       );
@@ -125,26 +158,26 @@ export function ExamSetupView({
         selectedTopics.some((t) => t.id === q.topicId || t.title === q.topicTitle)
       );
 
-      const targetObjCount =
-        format === 'objective' ? questionCount : format === 'mixed' ? questionCount - 2 : 0;
-      const targetTheoryCount = format === 'theory' ? questionCount : format === 'mixed' ? 2 : 0;
-
       const pickedVerifiedObj: ExamQuestionObjective[] = matchingVerifiedObj
-        .slice(0, Math.min(2, targetObjCount))
+        .slice(0, activeObjCount)
         .map((q, idx) => ({
           ...q,
           id: `q-ver-obj-${Date.now()}-${idx}`,
         }));
 
       const pickedVerifiedTheory: ExamQuestionTheory[] = matchingVerifiedTheory
-        .slice(0, Math.min(1, targetTheoryCount))
+        .slice(0, activeTheoryCount)
         .map((q, idx) => ({
           ...q,
+          subParts: q.subParts || [
+            { label: '(a)', prompt: q.partAPrompt, marks: q.partAMarks || 4 },
+            { label: '(b)', prompt: q.partBPrompt, marks: q.partBMarks || 6 },
+          ],
           id: `q-ver-th-${Date.now()}-${idx}`,
         }));
 
-      const remainingObj = Math.max(0, targetObjCount - pickedVerifiedObj.length);
-      const remainingTheory = Math.max(0, targetTheoryCount - pickedVerifiedTheory.length);
+      const remainingObj = Math.max(0, activeObjCount - pickedVerifiedObj.length);
+      const remainingTheory = Math.max(0, activeTheoryCount - pickedVerifiedTheory.length);
 
       let generatedObj: ExamQuestionObjective[] = [];
       let generatedTheory: ExamQuestionTheory[] = [];
@@ -156,17 +189,56 @@ export function ExamSetupView({
             : remainingObj > 0
               ? 'objective'
               : 'theory';
-        const apiCount = remainingObj + remainingTheory;
+
+        // Give the AI real examples of this course's past questions + Drive past-paper names so generated items closely mirror them
+        const verifiedExemplars = [
+          ...matchingVerifiedObj
+            .slice(0, 5)
+            .map((q, i) => `Past OBJ ${i + 1} (${q.topicTitle}): ${q.prompt} | Options: ${q.options.join(' / ')}`),
+          ...matchingVerifiedTheory
+            .slice(0, 3)
+            .map(
+              (q, i) =>
+                `Past Theory ${i + 1} (${q.topicTitle}): (a) ${q.partAPrompt} (${bTrim(q.partBPrompt)})`
+            ),
+          ...(preparedCourse?.driveMaterials || [])
+            .filter((m) => m.role === 'past_questions')
+            .map((m) => `Past question paper reference: ${m.title}`),
+        ].join('\n');
+
+        const topicSummaryContext = selectedTopics
+          .map((t) => `- ${t.title}: ${t.summary} (${t.sourceRef || ''})`)
+          .join('\n');
+
+        const pastQuestionsContext = [pastMaterials, verifiedExemplars]
+          .filter(Boolean)
+          .join('\n\n');
+
+        const groundingContext = [
+          notesMaterials,
+          preparedCourse?.groundingNotes,
+          `Selected Topic Details:\n${topicSummaryContext}`,
+          workspace.summaryPreview,
+        ]
+          .filter(Boolean)
+          .join('\n\n');
 
         const generated = await generateExamQuestionsApi({
           courseTitle: workspace.title,
           courseCode: workspace.courseCode,
+          mode,
           format: apiFormat,
-          questionCount: apiCount,
+          questionCount: remainingObj + remainingTheory,
+          objectiveCount: remainingObj,
+          theoryCount: remainingTheory,
           topics: selectedTopics.map((t) => t.title),
-          groundingContext:
-            groundingContext || preparedCourse?.groundingNotes || workspace.summaryPreview,
+          groundingContext,
+          pastQuestionsContext,
         });
+
+        const styleLabel = pastQuestionsContext.trim()
+          ? 'Past-question style (AI)'
+          : 'AI-generated practice';
 
         generatedObj = (generated.objectiveQuestions || []).slice(0, remainingObj).map((q, idx) => {
           const matchedTopic =
@@ -186,7 +258,7 @@ export function ExamSetupView({
             correctIndex: typeof q.correctIndex === 'number' ? q.correctIndex : 0,
             explanation: q.explanation || 'Review the topic formula and derivation.',
             provenance: 'generated_practice',
-            provenanceNote: 'AI-generated practice',
+            provenanceNote: styleLabel,
           };
         });
 
@@ -196,21 +268,28 @@ export function ExamSetupView({
             const matchedTopic =
               selectedTopics.find((t) => t.title.toLowerCase() === q.topicTitle?.toLowerCase()) ||
               selectedTopics[idx % selectedTopics.length];
-            const partAMarks = q.partAMarks || 4;
-            const partBMarks = q.partBMarks || 6;
+            const cleanSubs =
+              Array.isArray(q.subParts) && q.subParts.length > 0
+                ? q.subParts
+                : [
+                    { label: '(a)', prompt: q.partAPrompt, marks: q.partAMarks || 4 },
+                    { label: '(b)', prompt: q.partBPrompt, marks: q.partBMarks || 6 },
+                  ];
+            const totalMarks = cleanSubs.reduce((sum, sp) => sum + (sp.marks || 0), 0) || 10;
             return {
               id: `q-gen-th-${Date.now()}-${idx}`,
               kind: 'theory',
               topicId: matchedTopic.id,
               topicTitle: matchedTopic.title,
-              marks: partAMarks + partBMarks,
-              partAPrompt: q.partAPrompt,
-              partAMarks,
-              partBPrompt: q.partBPrompt,
-              partBMarks,
+              marks: totalMarks,
+              partAPrompt: q.partAPrompt || cleanSubs[0]?.prompt || '',
+              partAMarks: q.partAMarks || cleanSubs[0]?.marks || 4,
+              partBPrompt: q.partBPrompt || cleanSubs[1]?.prompt || '',
+              partBMarks: q.partBMarks || cleanSubs[1]?.marks || 6,
+              subParts: cleanSubs,
               markingGuide: q.markingGuide,
               provenance: 'generated_practice',
-              provenanceNote: 'AI-generated practice',
+              provenanceNote: styleLabel,
             };
           });
       }
@@ -222,9 +301,12 @@ export function ExamSetupView({
         id: `att-${Date.now()}`,
         workspaceId: workspace.id,
         config: {
+          mode,
           format,
           selectedTopicIds,
           questionCount: objectiveQuestions.length + theoryQuestions.length,
+          objectiveCount: objectiveQuestions.length,
+          theoryCount: theoryQuestions.length,
           timeLimitMinutes,
         },
         startedAt: new Date().toISOString(),
@@ -243,7 +325,7 @@ export function ExamSetupView({
       setError(
         err instanceof Error
           ? err.message
-          : 'Could not generate Practice Exam questions. Please check your connection and try again.'
+          : 'Could not generate assessment questions. Please check your connection and try again.'
       );
     } finally {
       setIsGenerating(false);
@@ -252,37 +334,44 @@ export function ExamSetupView({
 
   const completedAttempts = workspace.examAttempts.filter((a) => a.status !== 'in_progress');
   const latestAttempt = completedAttempts[completedAttempts.length - 1];
+  const timerPresets = mode === 'exam' ? TIMER_PRESETS_EXAM : TIMER_PRESETS_QUIZ;
+  const objCountOptions = mode === 'exam' ? EXAM_OBJ_COUNTS : QUIZ_OBJ_COUNTS;
+  const theoryCountOptions = mode === 'exam' ? THEORY_COUNTS_EXAM : THEORY_COUNTS_QUIZ;
 
   return (
     <div className="min-h-screen flex flex-col bg-light-surface dark:bg-dark-surface">
       {/* Contextual Task Flow Header */}
       <header className="sticky top-0 z-30 bg-light-surface-container-lowest dark:bg-dark-surface-container-low border-b border-light-outline-variant dark:border-dark-outline-variant">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-3 sm:gap-4 min-w-0">
+        <div className="max-w-6xl mx-auto px-4 md:px-6 h-14 md:h-16 flex items-center justify-between gap-2 md:gap-4">
+          <div className="flex items-center gap-2 md:gap-4 min-w-0">
             <button
               type="button"
               onClick={onBack}
-              className="inline-flex items-center gap-1.5 rounded-full border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface px-3.5 py-1.5 font-label text-label-md transition-colors duration-state-change ease-state-change hover:bg-light-surface-container-low focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary shrink-0 whitespace-nowrap"
+              aria-label={`Back to ${workspace.courseCode || 'Workspace'}`}
+              className="inline-flex items-center justify-center w-9 h-9 md:w-auto md:h-auto gap-1.5 rounded-full border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface md:px-3.5 md:py-1.5 font-label text-label-md transition-colors duration-state-change ease-state-change hover:bg-light-surface-container-low focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary shrink-0 whitespace-nowrap"
             >
-              <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
+              <span className="material-symbols-outlined text-[18px] md:text-[16px]" aria-hidden="true">
                 arrow_back
               </span>
-              <span>Back to {workspace.courseCode || 'Workspace'}</span>
+              <span className="hidden md:inline">Back to {workspace.courseCode || 'Workspace'}</span>
             </button>
 
             <div className="flex items-center gap-3 min-w-0">
               <h1 className="font-headline text-headline-sm text-light-on-surface dark:text-dark-on-surface truncate">
-                Practice Exam Setup
+                {mode === 'quiz' ? 'Topic Quiz Setup' : 'Practice Exam Setup'}
               </h1>
               <span
                 role="status"
-                className="hidden sm:inline-flex items-center rounded-full bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface-variant dark:text-dark-on-surface-variant px-3 py-1 font-label text-label-md shrink-0"
+                className="hidden md:inline-flex items-center rounded-full bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface-variant dark:text-dark-on-surface-variant px-3 py-1 font-label text-label-md shrink-0"
               >
-                AI-generated practice
+                Past-question &amp; material grounded
               </span>
             </div>
           </div>
 
+          <span className="md:hidden font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant shrink-0">
+            {workspace.courseCode || 'Course'}
+          </span>
           <span className="hidden md:inline font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant shrink-0">
             {workspace.title}
           </span>
@@ -290,17 +379,76 @@ export function ExamSetupView({
       </header>
 
       {/* Main Configuration Grid */}
-      <main className="flex-1 w-full max-w-6xl mx-auto px-4 sm:px-6 py-8 grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+      <main className="flex-1 w-full max-w-6xl mx-auto px-4 md:px-6 pt-5 pb-28 lg:py-8 grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start">
         {/* Left: Configuration Form (8 cols) */}
-        <div className="lg:col-span-8 flex flex-col gap-8">
-          <section className="flex flex-col gap-2">
-            <h2 className="font-headline text-headline-lg text-light-on-surface dark:text-dark-on-surface text-balance">
-              Configure your Practice Exam
+        <div className="lg:col-span-8 flex flex-col gap-6 md:gap-7">
+          {/* Mode Switch: Full Practice Exam vs Topic Quiz */}
+          <section className="flex flex-col gap-3">
+            <h2 className="font-headline text-headline-md md:text-headline-lg text-light-on-surface dark:text-dark-on-surface text-balance">
+              Choose Practice Exam or Topic Quiz
             </h2>
-            <p className="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant text-pretty max-w-prose">
-              Questions are generated from your {workspace.courseCode || workspace.title} materials and past-paper
-              patterns. Pick the format that matches your upcoming exam.
+            <p className="font-body text-body-sm md:text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant text-pretty max-w-prose">
+              Draws directly from {workspace.courseCode || workspace.title} past questions and generates tightly modeled
+              variations across your selected topics.
             </p>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+              <button
+                type="button"
+                aria-pressed={mode === 'exam'}
+                onClick={() => handleModeChange('exam')}
+                className={`text-left rounded-md p-4 sm:p-5 flex items-start gap-3 transition-colors ${
+                  mode === 'exam'
+                    ? 'border-2 border-light-primary dark:border-dark-primary bg-light-surface-container-low dark:bg-dark-surface-container'
+                    : 'border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-low hover:bg-light-surface-container-low'
+                }`}
+              >
+                <span
+                  className={`material-symbols-outlined text-[22px] mt-0.5 ${
+                    mode === 'exam' ? 'text-light-primary dark:text-dark-primary' : 'text-light-on-surface-variant'
+                  }`}
+                  aria-hidden="true"
+                >
+                  assignment
+                </span>
+                <div className="flex flex-col gap-1">
+                  <span className="font-headline text-headline-sm text-light-on-surface dark:text-dark-on-surface">
+                    Practice Exam (Full Paper)
+                  </span>
+                  <span className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                    40–60 Objective MCQs and/or Theory Q1–Q5 with multi-part (a), (b), (c) sub-questions.
+                  </span>
+                </div>
+              </button>
+
+              <button
+                type="button"
+                aria-pressed={mode === 'quiz'}
+                onClick={() => handleModeChange('quiz')}
+                className={`text-left rounded-md p-4 sm:p-5 flex items-start gap-3 transition-colors ${
+                  mode === 'quiz'
+                    ? 'border-2 border-light-primary dark:border-dark-primary bg-light-surface-container-low dark:bg-dark-surface-container'
+                    : 'border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-low hover:bg-light-surface-container-low'
+                }`}
+              >
+                <span
+                  className={`material-symbols-outlined text-[22px] mt-0.5 ${
+                    mode === 'quiz' ? 'text-light-primary dark:text-dark-primary' : 'text-light-on-surface-variant'
+                  }`}
+                  aria-hidden="true"
+                >
+                  quiz
+                </span>
+                <div className="flex flex-col gap-1">
+                  <span className="font-headline text-headline-sm text-light-on-surface dark:text-dark-on-surface">
+                    Topic Quiz (15–30 Qs)
+                  </span>
+                  <span className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                    Focused 15–30 MCQ or short Theory drill with your choice of topics and timer.
+                  </span>
+                </div>
+              </button>
+            </div>
           </section>
 
           {latestAttempt && (
@@ -311,7 +459,7 @@ export function ExamSetupView({
                 </span>
                 <div className="flex flex-col">
                   <span className="font-label text-label-md text-light-on-surface dark:text-dark-on-surface">
-                    Previous Practice Exam recorded
+                    Previous {latestAttempt.config.mode === 'quiz' ? 'Topic Quiz' : 'Practice Exam'} recorded
                   </span>
                   <span className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">
                     {latestAttempt.objectiveScore
@@ -334,19 +482,19 @@ export function ExamSetupView({
             </section>
           )}
 
-          {/* 1. Exam Format */}
-          <section className="flex flex-col gap-3">
-            <div className="flex flex-wrap items-baseline justify-between gap-4">
-              <h3 className="font-headline text-headline-sm text-light-on-surface dark:text-dark-on-surface">
-                Exam format
+          {/* 1. Paper Format */}
+          <section className="flex flex-col gap-2.5 md:gap-3">
+            <div className="flex flex-wrap items-baseline justify-between gap-2 md:gap-4">
+              <h3 className="font-label text-label-lg md:font-headline md:text-headline-sm text-light-on-surface dark:text-dark-on-surface">
+                Paper format
               </h3>
-              <span className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                Supports Objective-only, Theory-only, or Mixed papers
+              <span className="hidden md:inline font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                Objective-only, Theory-only, or Mixed paper
               </span>
             </div>
 
-            <fieldset className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-              <legend className="sr-only">Choose Practice Exam format</legend>
+            <fieldset className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 sm:gap-4">
+              <legend className="sr-only">Choose assessment format</legend>
 
               {(
                 [
@@ -354,19 +502,25 @@ export function ExamSetupView({
                     value: 'objective' as const,
                     icon: 'checklist',
                     title: 'Objective only',
-                    desc: 'Multiple-choice questions with instant auto-grading.',
+                    desc:
+                      mode === 'exam'
+                        ? '40–60 past-question MCQs with instant grading.'
+                        : '15–30 topic MCQs with instant grading.',
                   },
                   {
                     value: 'theory' as const,
                     icon: 'edit_note',
                     title: 'Theory only',
-                    desc: 'Proofs and derivations via typing, voice, or paper upload.',
+                    desc:
+                      mode === 'exam'
+                        ? 'Questions 1–5 with multi-part (a), (b), (c) babies.'
+                        : '1–5 multi-part theory questions for written practice.',
                   },
                   {
                     value: 'mixed' as const,
                     icon: 'view_agenda',
                     title: 'Mixed paper',
-                    desc: 'Section A Objective plus Section B Theory questions.',
+                    desc: 'Section A Objective plus Section B multi-part Theory.',
                   },
                 ] as const
               ).map((opt) => {
@@ -374,15 +528,15 @@ export function ExamSetupView({
                 return (
                   <label
                     key={opt.value}
-                    className={`rounded-md p-5 flex flex-col gap-3 cursor-pointer transition-colors duration-state-change ease-state-change ${
+                    className={`rounded-md p-4 sm:p-5 flex flex-row sm:flex-col items-start sm:items-stretch gap-3 cursor-pointer transition-colors duration-state-change ease-state-change ${
                       selected
                         ? 'border-2 border-light-primary dark:border-dark-primary bg-light-surface-container-low dark:bg-dark-surface-container'
                         : 'border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-low hover:bg-light-surface-container-low'
                     }`}
                   >
-                    <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center justify-between gap-2 pt-0.5 sm:pt-0">
                       <span
-                        className={`material-symbols-outlined text-[22px] ${
+                        className={`hidden sm:inline-block material-symbols-outlined text-[22px] ${
                           selected
                             ? 'text-light-primary dark:text-dark-primary'
                             : 'text-light-on-surface-variant dark:text-dark-on-surface-variant'
@@ -400,8 +554,8 @@ export function ExamSetupView({
                         className="w-4 h-4 text-light-primary border-light-outline focus:ring-light-primary"
                       />
                     </div>
-                    <div className="flex flex-col gap-1">
-                      <span className="font-headline text-headline-sm text-light-on-surface dark:text-dark-on-surface">
+                    <div className="flex flex-col gap-0.5 sm:gap-1">
+                      <span className="font-label text-label-lg sm:font-headline sm:text-headline-sm text-light-on-surface dark:text-dark-on-surface">
                         {opt.title}
                       </span>
                       <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant text-pretty">
@@ -415,26 +569,26 @@ export function ExamSetupView({
           </section>
 
           {/* 2. Topic Scope */}
-          <section className="rounded-md bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-6 flex flex-col gap-4">
-            <div className="flex items-center justify-between gap-4">
-              <div className="flex flex-col gap-0.5">
-                <h3 className="font-headline text-headline-sm text-light-on-surface dark:text-dark-on-surface">
+          <section className="rounded-md bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-4 md:p-6 flex flex-col gap-3 md:gap-4">
+            <div className="flex items-center justify-between gap-3 md:gap-4">
+              <div className="flex flex-col gap-0.5 min-w-0">
+                <h3 className="font-label text-label-lg md:font-headline md:text-headline-sm text-light-on-surface dark:text-dark-on-surface">
                   Topics included
                 </h3>
-                <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                  Select specific outline topics or test across the full course.
+                <p className="hidden md:block font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                  Both Objective and Theory questions will come strictly from your chosen topics.
                 </p>
               </div>
               <button
                 type="button"
                 onClick={toggleAllTopics}
-                className="rounded-full border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface px-3.5 py-1.5 font-label text-label-md hover:bg-light-surface-container-low shrink-0 whitespace-nowrap"
+                className="rounded-full border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface px-3 md:px-3.5 py-1 md:py-1.5 font-label text-label-md hover:bg-light-surface-container-low shrink-0 whitespace-nowrap"
               >
-                {allSelected ? 'Deselect extras' : `Select all (${workspace.topics.length})`}
+                {allSelected ? 'Keep only Topic 1' : `Select all (${workspace.topics.length})`}
               </button>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 md:gap-3">
               {workspace.topics.map((topic, idx) => {
                 const checked = selectedTopicIds.includes(topic.id);
                 const statusSub =
@@ -442,11 +596,11 @@ export function ExamSetupView({
                     ? `Completed${topic.masteryPercent ? ` · ${topic.masteryPercent}% mastery` : ''}`
                     : topic.status === 'in_progress'
                       ? 'In progress · Recommended focus'
-                      : 'Not started yet';
+                      : 'Course outline topic';
                 return (
                   <label
                     key={topic.id}
-                    className={`flex items-center gap-3 rounded-DEFAULT px-4 py-3 cursor-pointer transition-colors duration-state-change ease-state-change ${
+                    className={`flex items-center gap-3 rounded-DEFAULT px-3.5 md:px-4 py-2.5 md:py-3 cursor-pointer transition-colors duration-state-change ease-state-change ${
                       checked
                         ? 'border-2 border-light-primary dark:border-dark-primary bg-light-surface-container-low dark:bg-dark-surface-container'
                         : 'border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface-container-low hover:bg-light-surface-container-low'
@@ -459,7 +613,7 @@ export function ExamSetupView({
                       className="w-4 h-4 rounded-sm text-light-primary border-light-outline focus:ring-light-primary shrink-0"
                     />
                     <div className="flex flex-col min-w-0">
-                      <span className="font-label text-label-lg text-light-on-surface dark:text-dark-on-surface truncate">
+                      <span className="font-body text-body-md md:font-label md:text-label-lg text-light-on-surface dark:text-dark-on-surface truncate">
                         {idx + 1}. {topic.title}
                       </span>
                       <span
@@ -478,64 +632,123 @@ export function ExamSetupView({
             </div>
           </section>
 
-          {/* 3. Question Count & Timer */}
-          <section className="rounded-md bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-6 grid grid-cols-1 sm:grid-cols-2 gap-6">
-            <div className="flex flex-col gap-3">
-              <span className="font-label text-label-lg text-light-on-surface dark:text-dark-on-surface">
-                Number of questions
-              </span>
-              <div className="flex flex-wrap items-center gap-2">
-                {QUESTION_OPTIONS_BY_FORMAT[format].map((opt) => {
-                  const pressed = questionCount === opt.count;
-                  return (
-                    <button
-                      key={opt.count}
-                      type="button"
-                      aria-pressed={pressed}
-                      onClick={() => setQuestionCount(opt.count)}
-                      className={
-                        pressed
-                          ? 'rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary px-4 py-1.5 font-mono text-mono-sm tabular-nums'
-                          : 'rounded-full border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface px-4 py-1.5 font-mono text-mono-sm tabular-nums hover:bg-light-surface-container-low'
-                      }
-                    >
-                      {opt.label}
-                    </button>
-                  );
-                })}
-              </div>
-              <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                {format === 'objective'
-                  ? 'Each multiple-choice question carries 2 marks.'
-                  : format === 'theory'
-                    ? 'Each theory question includes multi-part sub-questions (10 marks each).'
-                    : 'Combines objective Section A MCQs with multi-part Section B theory questions.'}
-              </p>
+          {/* 3. Question Counts & Timer */}
+          <section className="rounded-md bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-4 md:p-6 flex flex-col gap-5">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+              {format !== 'theory' && (
+                <div className="flex flex-col gap-2.5">
+                  <span className="font-label text-label-lg text-light-on-surface dark:text-dark-on-surface">
+                    {format === 'mixed' ? 'Section A · Objective questions' : 'Objective questions'}
+                  </span>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {objCountOptions.map((cnt) => {
+                      const pressed = objectiveCount === cnt;
+                      return (
+                        <button
+                          key={cnt}
+                          type="button"
+                          aria-pressed={pressed}
+                          onClick={() => setObjectiveCount(cnt)}
+                          className={
+                            pressed
+                              ? 'rounded-DEFAULT bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary px-3.5 py-1.5 font-mono text-mono-sm tabular-nums'
+                              : 'rounded-DEFAULT border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface px-3.5 py-1.5 font-mono text-mono-sm tabular-nums hover:bg-light-surface-container-low'
+                          }
+                        >
+                          {cnt} MCQs
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                    {mode === 'exam'
+                      ? 'Standard 40–60 question university CBT / objective section.'
+                      : 'Focused 15–30 question MCQ topic quiz.'}
+                  </p>
+                </div>
+              )}
+
+              {format !== 'objective' && (
+                <div className="flex flex-col gap-2.5">
+                  <span className="font-label text-label-lg text-light-on-surface dark:text-dark-on-surface">
+                    {format === 'mixed' ? 'Section B · Theory questions (1–5)' : 'Theory questions (1–5)'}
+                  </span>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {theoryCountOptions.map((cnt) => {
+                      const pressed = theoryCount === cnt;
+                      return (
+                        <button
+                          key={cnt}
+                          type="button"
+                          aria-pressed={pressed}
+                          onClick={() => setTheoryCount(cnt)}
+                          className={
+                            pressed
+                              ? 'rounded-DEFAULT bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary px-3.5 py-1.5 font-mono text-mono-sm tabular-nums'
+                              : 'rounded-DEFAULT border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface px-3.5 py-1.5 font-mono text-mono-sm tabular-nums hover:bg-light-surface-container-low'
+                          }
+                        >
+                          {cnt === 1 ? '1 Q' : `1–${cnt} (${cnt} Qs)`}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                    Each numbered question includes structured (a), (b), (c) sub-parts ("babies").
+                  </p>
+                </div>
+              )}
             </div>
 
-            <div className="flex flex-col gap-3">
-              <span className="font-label text-label-lg text-light-on-surface dark:text-dark-on-surface">
-                Time limit
-              </span>
+            {/* Timer Selection */}
+            <div className="pt-4 border-t border-light-surface-container dark:border-dark-surface-container flex flex-col gap-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="font-label text-label-lg text-light-on-surface dark:text-dark-on-surface">
+                  Time limit
+                </span>
+                <div className="flex items-center gap-2">
+                  <label
+                    htmlFor="custom-minutes"
+                    className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant"
+                  >
+                    Custom (min):
+                  </label>
+                  <input
+                    id="custom-minutes"
+                    type="number"
+                    min={1}
+                    max={180}
+                    placeholder="e.g. 25"
+                    value={customMinutesInput}
+                    onChange={(e) => {
+                      const raw = e.target.value;
+                      setCustomMinutesInput(raw);
+                      const num = Number(raw);
+                      if (raw.trim() && Number.isFinite(num) && num >= 1 && num <= 180) {
+                        setTimeLimitMinutes(Math.round(num));
+                      }
+                    }}
+                    className="w-20 rounded-DEFAULT border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface-container px-2.5 py-1 font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface"
+                  />
+                </div>
+              </div>
+
               <div className="flex flex-wrap items-center gap-2">
-                {(
-                  [
-                    { value: 45, label: '45 min' },
-                    { value: 60, label: '60 min' },
-                    { value: null, label: 'Untimed' },
-                  ] as const
-                ).map((opt) => {
-                  const pressed = timeLimitMinutes === opt.value;
+                {timerPresets.map((opt) => {
+                  const pressed = timeLimitMinutes === opt.value && !customMinutesInput;
                   return (
                     <button
                       key={String(opt.value)}
                       type="button"
                       aria-pressed={pressed}
-                      onClick={() => setTimeLimitMinutes(opt.value)}
+                      onClick={() => {
+                        setCustomMinutesInput('');
+                        setTimeLimitMinutes(opt.value);
+                      }}
                       className={
                         pressed
-                          ? 'rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary px-4 py-1.5 font-mono text-mono-sm tabular-nums'
-                          : 'rounded-full border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface px-4 py-1.5 font-mono text-mono-sm tabular-nums hover:bg-light-surface-container-low'
+                          ? 'rounded-DEFAULT bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary px-3.5 py-1.5 font-mono text-mono-sm tabular-nums'
+                          : 'rounded-DEFAULT border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface px-3.5 py-1.5 font-mono text-mono-sm tabular-nums hover:bg-light-surface-container-low'
                       }
                     >
                       {opt.label}
@@ -559,14 +772,14 @@ export function ExamSetupView({
           )}
         </div>
 
-        {/* Right: Exam Summary & Start CTA (4 cols) */}
-        <aside className="lg:col-span-4 rounded-md bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-6 flex flex-col gap-5 lg:sticky lg:top-24">
+        {/* Right: Assessment Summary & Start CTA (4 cols, desktop) */}
+        <aside className="hidden lg:flex lg:col-span-4 rounded-md bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-6 flex-col gap-5 lg:sticky lg:top-24">
           <header className="flex flex-col gap-1 pb-4 border-b border-light-surface-container dark:border-dark-surface-container">
             <span className="font-label text-label-md text-light-secondary dark:text-dark-secondary">
-              Ready to begin
+              {mode === 'quiz' ? 'Focused Topic Quiz' : 'Full Exam Simulation'}
             </span>
             <h2 className="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface">
-              Exam summary
+              {mode === 'quiz' ? 'Quiz summary' : 'Exam summary'}
             </h2>
           </header>
 
@@ -603,8 +816,8 @@ export function ExamSetupView({
               <dt className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
                 Questions
               </dt>
-              <dd className="font-label text-label-lg text-light-on-surface dark:text-dark-on-surface tabular-nums">
-                {currentQuestionOpt.summary}
+              <dd className="font-label text-label-lg text-light-on-surface dark:text-dark-on-surface tabular-nums text-right">
+                {summaryQuestionsLabel}
               </dd>
             </div>
             <div className="flex items-center justify-between gap-4">
@@ -625,9 +838,11 @@ export function ExamSetupView({
               info
             </span>
             <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant text-pretty">
-              {format === 'objective'
-                ? 'Answers are autosaved as you navigate and graded immediately upon submission.'
-                : 'You can type equations, dictate steps by voice, or upload photos of handwritten derivations.'}
+              {totalQuestionCount >= 40
+                ? 'Generating 40–60 past-question-style MCQs and multi-part theory items takes ~8–15 seconds.'
+                : format === 'objective'
+                  ? 'Answers are autosaved as you navigate and graded immediately upon submission.'
+                  : 'Answer every (a), (b), (c) sub-part by typing, dictating, or uploading handwritten sheets.'}
             </p>
           </div>
 
@@ -637,13 +852,49 @@ export function ExamSetupView({
             onClick={handleStartExam}
             className="w-full inline-flex items-center justify-center gap-2 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary px-6 py-3 font-label text-label-lg transition-colors duration-state-change ease-state-change hover:bg-light-primary-container focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary disabled:opacity-60 whitespace-nowrap"
           >
-            <span>{isGenerating ? 'Preparing exam paper...' : 'Start Practice Exam'}</span>
+            <span>
+              {isGenerating
+                ? mode === 'quiz'
+                  ? 'Preparing Topic Quiz...'
+                  : 'Preparing Exam Paper...'
+                : mode === 'quiz'
+                  ? 'Start Topic Quiz'
+                  : 'Start Practice Exam'}
+            </span>
             <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
               arrow_forward
             </span>
           </button>
         </aside>
       </main>
+
+      {/* Fixed Mobile Bottom Summary & Start Bar */}
+      <div className="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-light-surface-container-lowest dark:bg-dark-surface-container-low border-t border-light-outline-variant dark:border-dark-outline-variant px-4 py-3 flex items-center justify-between gap-3">
+        <div className="flex flex-col min-w-0">
+          <span className="font-label text-label-md text-light-on-surface dark:text-dark-on-surface tabular-nums truncate">
+            {mode === 'quiz' ? 'Quiz' : 'Exam'} · {summaryQuestionsLabel}
+          </span>
+          <span className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">
+            {timeLimitMinutes !== null ? `${timeLimitMinutes} min timed` : 'Untimed'} · {selectedTopics.length} topics
+          </span>
+        </div>
+
+        <button
+          type="button"
+          disabled={selectedTopics.length === 0 || isGenerating}
+          onClick={handleStartExam}
+          className="inline-flex items-center justify-center gap-1.5 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary px-5 py-2.5 font-label text-label-lg shrink-0 disabled:opacity-60 whitespace-nowrap"
+        >
+          <span>{isGenerating ? 'Preparing...' : mode === 'quiz' ? 'Start quiz' : 'Start exam'}</span>
+          <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
+            arrow_forward
+          </span>
+        </button>
+      </div>
     </div>
   );
+}
+
+function bTrim(s?: string): string {
+  return (s || '').replace(/\s+/g, ' ').trim().slice(0, 140);
 }

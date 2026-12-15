@@ -226,7 +226,7 @@ export function ExamActiveView({
       (window as unknown as { webkitSpeechRecognition?: new () => unknown }).webkitSpeechRecognition;
 
     if (!SpeechRec) {
-      setSubmitError('Voice dictation is not supported in this browser; please type or upload handwritten work.');
+      setSubmitError('Voice dictation requires Google Chrome, Microsoft Edge, or Safari with microphone access. (Firefox does not support Web Speech API natively — please type or upload handwritten work.)');
       return;
     }
     if (isListening) {
@@ -247,12 +247,25 @@ export function ExamActiveView({
         }
         setIsListening(false);
       };
-      recognition.onerror = () => setIsListening(false);
+      recognition.onerror = (event: { error?: string }) => {
+        setIsListening(false);
+        const errType = event?.error || 'unknown';
+        if (errType === 'not-allowed' || errType === 'security') {
+          setSubmitError('Microphone permission was denied or blocked. Please allow microphone access in your browser site settings.');
+        } else {
+          setSubmitError(`Voice dictation error (${errType}). Please check your microphone connection and permissions.`);
+        }
+      };
       recognition.onend = () => setIsListening(false);
       setIsListening(true);
       recognition.start();
-    } catch {
+    } catch (err) {
       setIsListening(false);
+      setSubmitError(
+        err instanceof Error
+          ? `Could not start microphone: ${err.message}`
+          : 'Could not start microphone. Ensure microphone permissions are allowed in your browser address bar.'
+      );
     }
   };
 
@@ -301,6 +314,7 @@ export function ExamActiveView({
               topicTitle: q.topicTitle,
               partAPrompt: q.partAPrompt,
               partBPrompt: q.partBPrompt,
+              subParts: q.subParts,
               maxMarks: q.marks,
               markingGuide: q.markingGuide,
               studentAnswer: ans?.text || '',
@@ -388,10 +402,11 @@ export function ExamActiveView({
       : null;
 
   const isLowTime = remainingSeconds !== null && remainingSeconds <= 300;
+  const isQuiz = attempt.config.mode === 'quiz';
   const headerTitle =
     attempt.config.format === 'theory'
-      ? `${workspace.courseCode || workspace.title} — Theory Practice Exam`
-      : `${workspace.courseCode || workspace.title} — Practice Exam`;
+      ? `${workspace.courseCode || workspace.title} — ${isQuiz ? 'Theory Topic Quiz' : 'Theory Practice Exam'}`
+      : `${workspace.courseCode || workspace.title} — ${isQuiz ? 'Topic Quiz' : 'Practice Exam'}`;
 
   const totalTheoryMarks = attempt.theoryQuestions.reduce((acc, q) => acc + q.marks, 0);
 
@@ -399,8 +414,8 @@ export function ExamActiveView({
     <div className="min-h-screen flex flex-col bg-light-surface dark:bg-dark-surface">
       {/* Dedicated Distraction-Free Exam Header */}
       <header className="sticky top-0 z-30 bg-light-surface-container-lowest dark:bg-dark-surface-container-low border-b border-light-outline-variant dark:border-dark-outline-variant">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-3 min-w-0">
+        <div className="max-w-6xl mx-auto px-3 sm:px-6 h-14 md:h-16 flex items-center justify-between gap-2 sm:gap-4">
+          <div className="flex items-center gap-2 sm:gap-3 min-w-0">
             <button
               type="button"
               onClick={onExitWithoutSubmit}
@@ -416,14 +431,14 @@ export function ExamActiveView({
             </h1>
             <span
               role="status"
-              className="hidden sm:inline-flex items-center gap-1.5 rounded-full bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface-variant dark:text-dark-on-surface-variant px-3 py-1 font-label text-label-md shrink-0"
+              className="hidden md:inline-flex items-center gap-1.5 rounded-full bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface-variant dark:text-dark-on-surface-variant px-3 py-1 font-label text-label-md shrink-0"
             >
               {hasMixedProvenance ? 'Mixed provenance' : 'AI-generated practice'}
             </span>
           </div>
 
-          <div className="flex items-center gap-3 sm:gap-5 shrink-0">
-            <div className="hidden md:flex items-center gap-1.5 text-light-on-surface-variant dark:text-dark-on-surface-variant">
+          <div className="flex items-center gap-2 sm:gap-4 md:gap-5 shrink-0">
+            <div className="hidden lg:flex items-center gap-1.5 text-light-on-surface-variant dark:text-dark-on-surface-variant">
               <span
                 className="material-symbols-outlined text-[18px] text-light-primary dark:text-dark-primary"
                 aria-hidden="true"
@@ -434,16 +449,16 @@ export function ExamActiveView({
             </div>
 
             <div
-              className={`inline-flex items-center gap-2 rounded-full border px-3.5 sm:px-4 py-1.5 ${
+              className={`inline-flex items-center gap-1.5 sm:gap-2 rounded-full border px-2.5 sm:px-4 py-1 sm:py-1.5 ${
                 isLowTime
                   ? 'bg-light-secondary-container border-light-secondary text-light-on-secondary-container'
                   : 'bg-light-surface-container-low dark:bg-dark-surface-container border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface'
               }`}
             >
-              <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
+              <span className="material-symbols-outlined text-[16px] sm:text-[18px]" aria-hidden="true">
                 timer
               </span>
-              <span className="font-mono text-mono-md tabular-nums">
+              <span className="font-mono text-mono-sm sm:text-mono-md tabular-nums">
                 {remainingSeconds !== null ? formatCountdown(remainingSeconds) : formatCountdown(elapsedSeconds)}
               </span>
             </div>
@@ -458,22 +473,49 @@ export function ExamActiveView({
                   void handleFinalizeExam(false);
                 }
               }}
-              className="inline-flex items-center justify-center gap-2 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary px-4 sm:px-5 py-2 font-label text-label-lg transition-colors duration-state-change ease-state-change hover:bg-light-primary-container focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary disabled:opacity-60 whitespace-nowrap"
+              className="inline-flex items-center justify-center gap-2 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary px-3.5 sm:px-5 py-1.5 sm:py-2 font-label text-label-md sm:text-label-lg transition-colors duration-state-change ease-state-change hover:bg-light-primary-container focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary disabled:opacity-60 whitespace-nowrap"
             >
-              <span>{isSubmitting ? 'Grading...' : 'Submit exam'}</span>
+              {isSubmitting ? (
+                <span>Grading...</span>
+              ) : (
+                <>
+                  <span className="sm:hidden">Submit</span>
+                  <span className="hidden sm:inline">Submit exam</span>
+                </>
+              )}
             </button>
           </div>
         </div>
       </header>
 
       {/* Exam Workspace Grid */}
-      <main className="flex-1 w-full max-w-6xl mx-auto px-4 sm:px-6 py-8 grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+      <main className="flex-1 w-full max-w-6xl mx-auto px-4 sm:px-6 pt-4 pb-24 lg:py-8 grid grid-cols-1 lg:grid-cols-12 gap-5 lg:gap-8 items-start">
         {/* Left: Question Area (8 cols) */}
-        <div className="lg:col-span-8 flex flex-col gap-6">
+        <div className="lg:col-span-8 flex flex-col gap-5 lg:gap-6 min-w-0">
+          {/* Mobile Provenance & Autosave Strip */}
+          <div className="flex lg:hidden items-center justify-between gap-2">
+            <span
+              role="status"
+              className="inline-flex items-center rounded-full bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface-variant dark:text-dark-on-surface-variant px-2.5 py-0.5 font-label text-label-md"
+            >
+              {hasMixedProvenance
+                ? 'Mixed provenance'
+                : section === 'theory'
+                  ? `Theory Paper · ${attempt.theoryQuestions.length}Q`
+                  : 'AI-generated practice'}
+            </span>
+            <div className="flex items-center gap-1 text-light-on-surface-variant dark:text-dark-on-surface-variant">
+              <span className="material-symbols-outlined text-[16px] text-light-primary dark:text-dark-primary" aria-hidden="true">
+                cloud_done
+              </span>
+              <span className="font-body text-body-sm">Autosaved</span>
+            </div>
+          </div>
+
           {/* Section Switcher / Paper Header Strip */}
-          <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-light-outline-variant dark:border-dark-outline-variant">
+          <div className="flex flex-wrap items-center justify-between gap-3 sm:gap-4 pb-3 lg:pb-4 border-b border-light-outline-variant dark:border-dark-outline-variant">
             {isMixed ? (
-              <div className="flex items-center gap-2" role="tablist" aria-label="Exam sections">
+              <div className="flex items-center gap-2 overflow-x-auto no-scrollbar max-w-full" role="tablist" aria-label="Exam sections">
                 <button
                   type="button"
                   role="tab"
@@ -538,15 +580,15 @@ export function ExamActiveView({
 
           {/* Question Card */}
           {currentQuestion && currentQuestion.kind === 'objective' && (
-            <article className="rounded-md bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-6 sm:p-8 flex flex-col gap-6">
-              <header className="flex flex-wrap items-center justify-between gap-4">
-                <div className="flex flex-wrap items-center gap-3">
+            <article className="rounded-md bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-4 sm:p-6 md:p-8 flex flex-col gap-5 md:gap-6">
+              <header className="flex flex-wrap items-center justify-between gap-3 sm:gap-4">
+                <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-0.5 sm:gap-3 min-w-0">
                   <span className="font-label text-label-lg text-light-primary dark:text-dark-primary tabular-nums">
                     Question {questionIdx + 1} of {attempt.objectiveQuestions.length}
                   </span>
-                  <span className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                    {currentQuestion.marks} marks · {currentQuestion.topicTitle} ·{' '}
-                    <span className="font-medium">{currentQuestion.provenanceNote}</span>
+                  <span className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant break-words">
+                    {currentQuestion.marks} marks · {currentQuestion.topicTitle}
+                    <span className="hidden sm:inline"> · <span className="font-medium">{currentQuestion.provenanceNote}</span></span>
                   </span>
                 </div>
 
@@ -556,12 +598,12 @@ export function ExamActiveView({
                   onClick={() => handleToggleFlag(currentQuestion.id)}
                   className={
                     attempt.flaggedIds.includes(currentQuestion.id)
-                      ? 'inline-flex items-center gap-1.5 rounded-full bg-light-secondary-container text-light-on-secondary-container px-3.5 py-1.5 font-label text-label-md'
-                      : 'inline-flex items-center gap-1.5 rounded-full border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container text-light-on-surface-variant dark:text-dark-on-surface-variant px-3.5 py-1.5 font-label text-label-md hover:bg-light-surface-container-low'
+                      ? 'inline-flex items-center gap-1.5 rounded-full bg-light-secondary-container text-light-on-secondary-container px-3 py-1 sm:px-3.5 sm:py-1.5 font-label text-label-md shrink-0'
+                      : 'inline-flex items-center gap-1.5 rounded-full border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container text-light-on-surface-variant dark:text-dark-on-surface-variant px-3 py-1 sm:px-3.5 sm:py-1.5 font-label text-label-md hover:bg-light-surface-container-low shrink-0'
                   }
                 >
                   <span
-                    className="material-symbols-outlined text-[16px]"
+                    className="material-symbols-outlined text-[15px] sm:text-[16px]"
                     style={{
                       fontVariationSettings: attempt.flaggedIds.includes(currentQuestion.id)
                         ? "'FILL' 1"
@@ -572,16 +614,16 @@ export function ExamActiveView({
                     flag
                   </span>
                   <span>
-                    {attempt.flaggedIds.includes(currentQuestion.id) ? 'Flagged for review' : 'Flag'}
+                    {attempt.flaggedIds.includes(currentQuestion.id) ? 'Flagged' : 'Flag'}
                   </span>
                 </button>
               </header>
 
-              <p className="font-body text-body-lg text-light-on-surface dark:text-dark-on-surface text-pretty">
+              <p className="font-body text-body-md sm:text-body-lg text-light-on-surface dark:text-dark-on-surface text-pretty">
                 {currentQuestion.prompt}
               </p>
 
-              <fieldset className="flex flex-col gap-3">
+              <fieldset className="flex flex-col gap-2.5 sm:gap-3">
                 <legend className="sr-only">Choose one answer for Question {questionIdx + 1}</legend>
                 {currentQuestion.options.map((option, optIdx) => {
                   const letter = String.fromCharCode(65 + optIdx);
@@ -589,7 +631,7 @@ export function ExamActiveView({
                   return (
                     <label
                       key={optIdx}
-                      className={`flex items-center gap-3.5 rounded-DEFAULT px-4 py-3.5 cursor-pointer transition-colors duration-state-change ease-state-change ${
+                      className={`flex items-center gap-3 sm:gap-3.5 rounded-DEFAULT px-3.5 py-3 sm:px-4 sm:py-3.5 cursor-pointer transition-colors duration-state-change ease-state-change ${
                         checked
                           ? 'border-2 border-light-primary dark:border-dark-primary bg-light-surface-container-low dark:bg-dark-surface-container'
                           : 'border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface-container-low hover:bg-light-surface-container-low'
@@ -600,10 +642,10 @@ export function ExamActiveView({
                         name={currentQuestion.id}
                         checked={checked}
                         onChange={() => handleSelectObjectiveOption(currentQuestion.id, optIdx)}
-                        className="w-4 h-4 text-light-primary border-light-outline focus:ring-light-primary"
+                        className="w-4 h-4 shrink-0 text-light-primary border-light-outline focus:ring-light-primary"
                       />
                       <span
-                        className={`font-mono text-mono-sm ${
+                        className={`font-mono text-mono-sm shrink-0 ${
                           checked
                             ? 'text-light-primary dark:text-dark-primary font-bold'
                             : 'text-light-on-surface-variant dark:text-dark-on-surface-variant'
@@ -611,7 +653,7 @@ export function ExamActiveView({
                       >
                         {letter}.
                       </span>
-                      <span className="font-body text-body-md text-light-on-surface dark:text-dark-on-surface">
+                      <span className="font-body text-body-md text-light-on-surface dark:text-dark-on-surface min-w-0 break-words">
                         {option}
                       </span>
                     </label>
@@ -619,7 +661,7 @@ export function ExamActiveView({
                 })}
               </fieldset>
 
-              <footer className="flex items-center justify-between gap-4 pt-4 border-t border-light-surface-container dark:border-dark-surface-container">
+              <footer className="hidden lg:flex items-center justify-between gap-4 pt-4 border-t border-light-surface-container dark:border-dark-surface-container">
                 <button
                   type="button"
                   disabled={questionIdx === 0}
@@ -673,15 +715,15 @@ export function ExamActiveView({
           )}
 
           {currentQuestion && currentQuestion.kind === 'theory' && (
-            <article className="rounded-md bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-6 sm:p-8 flex flex-col gap-6">
-              <header className="flex flex-wrap items-center justify-between gap-4">
-                <div className="flex flex-wrap items-center gap-3">
+            <article className="rounded-md bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-4 sm:p-6 md:p-8 flex flex-col gap-4 sm:gap-6">
+              <header className="flex flex-wrap items-center justify-between gap-3 sm:gap-4">
+                <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-0.5 sm:gap-3 min-w-0">
                   <span className="font-label text-label-lg text-light-primary dark:text-dark-primary tabular-nums">
                     Question {questionIdx + 1} of {attempt.theoryQuestions.length}
                   </span>
-                  <span className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">
-                    {currentQuestion.marks} marks · {currentQuestion.topicTitle} ·{' '}
-                    <span className="font-medium">{currentQuestion.provenanceNote}</span>
+                  <span className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums break-words">
+                    {currentQuestion.marks} marks · {currentQuestion.topicTitle}
+                    <span className="hidden sm:inline"> · <span className="font-medium">{currentQuestion.provenanceNote}</span></span>
                   </span>
                 </div>
 
@@ -691,12 +733,12 @@ export function ExamActiveView({
                   onClick={() => handleToggleFlag(currentQuestion.id)}
                   className={
                     attempt.flaggedIds.includes(currentQuestion.id)
-                      ? 'inline-flex items-center gap-1.5 rounded-full bg-light-secondary-container text-light-on-secondary-container px-3.5 py-1.5 font-label text-label-md'
-                      : 'inline-flex items-center gap-1.5 rounded-full border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container text-light-on-surface-variant dark:text-dark-on-surface-variant px-3.5 py-1.5 font-label text-label-md hover:bg-light-surface-container-low'
+                      ? 'inline-flex items-center gap-1.5 rounded-full bg-light-secondary-container text-light-on-secondary-container px-3 py-1 sm:px-3.5 sm:py-1.5 font-label text-label-md shrink-0'
+                      : 'inline-flex items-center gap-1.5 rounded-full border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container text-light-on-surface-variant dark:text-dark-on-surface-variant px-3 py-1 sm:px-3.5 sm:py-1.5 font-label text-label-md hover:bg-light-surface-container-low shrink-0'
                   }
                 >
                   <span
-                    className="material-symbols-outlined text-[16px]"
+                    className="material-symbols-outlined text-[15px] sm:text-[16px]"
                     style={{
                       fontVariationSettings: attempt.flaggedIds.includes(currentQuestion.id)
                         ? "'FILL' 1"
@@ -707,65 +749,62 @@ export function ExamActiveView({
                     flag
                   </span>
                   <span>
-                    {attempt.flaggedIds.includes(currentQuestion.id) ? 'Flagged for review' : 'Flag'}
+                    {attempt.flaggedIds.includes(currentQuestion.id) ? 'Flagged' : 'Flag'}
                   </span>
                 </button>
               </header>
 
-              {/* Multi-part Paper Prompt */}
-              <div className="flex flex-col gap-5">
-                <div className="rounded-DEFAULT bg-light-surface-container-low dark:bg-dark-surface-container p-5 flex flex-col gap-3">
-                  <div className="flex items-baseline justify-between gap-2">
-                    <span className="font-label text-label-lg text-light-on-surface dark:text-dark-on-surface">
-                      Part (a)
-                    </span>
-                    <span className="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">
-                      [{currentQuestion.partAMarks} marks]
-                    </span>
+              {/* Multi-part Paper Prompt ("babies" (a), (b), (c)...) */}
+              <div className="flex flex-col gap-3 sm:gap-4">
+                {(currentQuestion.subParts && currentQuestion.subParts.length > 0
+                  ? currentQuestion.subParts
+                  : [
+                      { label: '(a)', prompt: currentQuestion.partAPrompt, marks: currentQuestion.partAMarks },
+                      { label: '(b)', prompt: currentQuestion.partBPrompt, marks: currentQuestion.partBMarks },
+                    ]
+                ).map((sp, spIdx) => (
+                  <div
+                    key={spIdx}
+                    className="rounded-DEFAULT bg-light-surface-container-low dark:bg-dark-surface-container p-3.5 sm:p-5 flex flex-col gap-2 sm:gap-2.5"
+                  >
+                    <div className="flex items-baseline justify-between gap-2">
+                      <span className="font-label text-label-md sm:text-label-lg text-light-on-surface dark:text-dark-on-surface">
+                        Part {sp.label.startsWith('(') ? sp.label : `(${sp.label})`}
+                      </span>
+                      <span className="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">
+                        [{sp.marks} marks]
+                      </span>
+                    </div>
+                    <p className="font-body text-body-md sm:text-body-lg text-light-on-surface dark:text-dark-on-surface text-pretty whitespace-pre-line">
+                      {sp.prompt}
+                    </p>
                   </div>
-                  <p className="font-body text-body-lg text-light-on-surface dark:text-dark-on-surface text-pretty">
-                    {currentQuestion.partAPrompt}
-                  </p>
-                </div>
-
-                <div className="rounded-DEFAULT bg-light-surface-container-low dark:bg-dark-surface-container p-5 flex flex-col gap-3">
-                  <div className="flex items-baseline justify-between gap-2">
-                    <span className="font-label text-label-lg text-light-on-surface dark:text-dark-on-surface">
-                      Part (b)
-                    </span>
-                    <span className="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">
-                      [{currentQuestion.partBMarks} marks]
-                    </span>
-                  </div>
-                  <p className="font-body text-body-lg text-light-on-surface dark:text-dark-on-surface text-pretty">
-                    {currentQuestion.partBPrompt}
-                  </p>
-                </div>
+                ))}
               </div>
 
               {/* Answer Input Workspace */}
-              <section className="flex flex-col gap-3 pt-2">
-                <div className="flex flex-wrap items-center justify-between gap-4">
+              <section className="flex flex-col gap-2.5 sm:gap-3 pt-1 sm:pt-2">
+                <div className="flex flex-wrap items-center justify-between gap-2 sm:gap-4">
                   <label
                     htmlFor="theory-answer"
-                    className="font-label text-label-lg text-light-on-surface dark:text-dark-on-surface"
+                    className="font-label text-label-md sm:text-label-lg text-light-on-surface dark:text-dark-on-surface"
                   >
                     Your written response
                   </label>
 
-                  <div className="flex flex-wrap items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
                     {userSettings.voiceDictation && (
                       <button
                         type="button"
                         onClick={() => toggleDictation(currentQuestion.id)}
-                        className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 font-label text-label-md ${
+                        className={`inline-flex items-center gap-1 sm:gap-1.5 rounded-full border px-2.5 py-1 sm:px-3.5 sm:py-1.5 font-label text-label-sm sm:text-label-md ${
                           isListening
                             ? 'border-light-secondary bg-light-secondary-container text-light-on-secondary-container'
                             : 'border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container-low'
                         }`}
                       >
                         <span
-                          className="material-symbols-outlined text-[16px] text-light-primary dark:text-dark-primary"
+                          className="material-symbols-outlined text-[14px] sm:text-[16px] text-light-primary dark:text-dark-primary"
                           aria-hidden="true"
                         >
                           mic
@@ -784,15 +823,16 @@ export function ExamActiveView({
                     <button
                       type="button"
                       onClick={() => fileInputRef.current?.click()}
-                      className="inline-flex items-center gap-1.5 rounded-full border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface px-3.5 py-1.5 font-label text-label-md hover:bg-light-surface-container-low"
+                      className="inline-flex items-center gap-1 sm:gap-1.5 rounded-full border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface px-2.5 py-1 sm:px-3.5 sm:py-1.5 font-label text-label-sm sm:text-label-md hover:bg-light-surface-container-low"
                     >
                       <span
-                        className="material-symbols-outlined text-[16px] text-light-primary dark:text-dark-primary"
+                        className="material-symbols-outlined text-[14px] sm:text-[16px] text-light-primary dark:text-dark-primary"
                         aria-hidden="true"
                       >
                         upload_file
                       </span>
-                      <span>Upload handwritten work</span>
+                      <span className="sm:hidden">Upload</span>
+                      <span className="hidden sm:inline">Upload handwritten work</span>
                     </button>
                   </div>
                 </div>
@@ -859,7 +899,7 @@ export function ExamActiveView({
                 )}
               </section>
 
-              <footer className="flex items-center justify-between gap-4 pt-4 border-t border-light-surface-container dark:border-dark-surface-container">
+              <footer className="hidden lg:flex items-center justify-between gap-4 pt-4 border-t border-light-surface-container dark:border-dark-surface-container">
                 <button
                   type="button"
                   disabled={questionIdx === 0 && !hasObjective}
@@ -905,10 +945,100 @@ export function ExamActiveView({
               </footer>
             </article>
           )}
+
+          {/* Compact Mobile Question Strip */}
+          <section className="lg:hidden flex flex-col gap-2">
+            <div className="flex items-center justify-between">
+              <span className="font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                Jump to question
+              </span>
+              <span className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">
+                {unansweredCount} unanswered
+              </span>
+            </div>
+
+            {section === 'objective' ? (
+              <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
+                {attempt.objectiveQuestions.map((q, idx) => {
+                  const answered = isObjAnswered(q.id);
+                  const flagged = attempt.flaggedIds.includes(q.id);
+                  const isCurrent = questionIdx === idx;
+                  return (
+                    <button
+                      key={q.id}
+                      type="button"
+                      aria-current={isCurrent ? 'true' : undefined}
+                      aria-label={`Question ${idx + 1}, ${answered ? 'answered' : 'unanswered'}${flagged ? ', flagged' : ''}`}
+                      onClick={() => setQuestionIdx(idx)}
+                      className={`w-10 h-10 shrink-0 rounded-DEFAULT font-mono text-mono-sm tabular-nums flex items-center justify-center gap-0.5 ${
+                        isCurrent ? 'ring-2 ring-light-primary dark:ring-dark-primary ' : ''
+                      }${
+                        flagged
+                          ? 'bg-light-secondary-container text-light-on-secondary-container'
+                          : answered
+                            ? 'bg-light-surface-variant dark:bg-dark-surface-variant text-light-on-surface dark:text-dark-on-surface'
+                            : 'border border-dashed border-light-outline dark:border-dark-outline text-light-on-surface-variant dark:text-dark-on-surface-variant'
+                      }`}
+                    >
+                      <span>{idx + 1}</span>
+                      {flagged ? (
+                        <span className="material-symbols-outlined text-[12px]" aria-hidden="true">
+                          flag
+                        </span>
+                      ) : answered ? (
+                        <span className="material-symbols-outlined text-[12px] text-light-primary dark:text-dark-primary" aria-hidden="true">
+                          check
+                        </span>
+                      ) : null}
+                    </button>
+                  );
+                })}
+              </div>
+            ) : (
+              <div className="grid grid-cols-4 gap-2">
+                {attempt.theoryQuestions.map((q, idx) => {
+                  const answered = isTheoryAnswered(q.id);
+                  const flagged = attempt.flaggedIds.includes(q.id);
+                  const isCurrent = questionIdx === idx;
+                  const label = isMixed
+                    ? `Q${attempt.objectiveQuestions.length + idx + 1}`
+                    : `Q${idx + 1}`;
+                  return (
+                    <button
+                      key={q.id}
+                      type="button"
+                      aria-current={isCurrent ? 'true' : undefined}
+                      onClick={() => setQuestionIdx(idx)}
+                      className={`h-10 rounded-DEFAULT font-mono text-mono-sm tabular-nums flex items-center justify-center gap-1 ${
+                        isCurrent ? 'ring-2 ring-light-primary dark:ring-dark-primary ' : ''
+                      }${
+                        flagged
+                          ? 'bg-light-secondary-container text-light-on-secondary-container'
+                          : answered
+                            ? 'bg-light-surface-variant dark:bg-dark-surface-variant text-light-on-surface dark:text-dark-on-surface'
+                            : 'border border-dashed border-light-outline dark:border-dark-outline text-light-on-surface-variant dark:text-dark-on-surface-variant'
+                      }`}
+                    >
+                      <span>{label}</span>
+                      {flagged ? (
+                        <span className="material-symbols-outlined text-[12px]" aria-hidden="true">
+                          flag
+                        </span>
+                      ) : answered ? (
+                        <span className="material-symbols-outlined text-[12px] text-light-primary dark:text-dark-primary" aria-hidden="true">
+                          check
+                        </span>
+                      ) : null}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </section>
         </div>
 
         {/* Right: Question Navigator (4 cols) */}
-        <aside className="lg:col-span-4 rounded-md bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-6 flex flex-col gap-5 lg:sticky lg:top-24">
+        <aside className="hidden lg:flex lg:col-span-4 rounded-md bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-6 flex-col gap-5 lg:sticky lg:top-24">
           <header className="flex items-center justify-between gap-2">
             <h2 className="font-headline text-headline-sm text-light-on-surface dark:text-dark-on-surface">
               Question navigator
@@ -921,9 +1051,9 @@ export function ExamActiveView({
           {hasObjective && (
             <div className="flex flex-col gap-2.5">
               <span className="font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                {isMixed ? 'Section A · Objective' : 'Objective Paper'}
+                {isMixed ? 'Section A · Objective' : 'Objective Paper'} ({attempt.objectiveQuestions.length})
               </span>
-              <div className="grid grid-cols-5 gap-2">
+              <div className="grid grid-cols-5 gap-2 max-h-64 overflow-y-auto pr-1">
                 {attempt.objectiveQuestions.map((q, idx) => {
                   const answered = isObjAnswered(q.id);
                   const flagged = attempt.flaggedIds.includes(q.id);
@@ -1073,6 +1203,90 @@ export function ExamActiveView({
         </aside>
       </main>
 
+      {/* Mobile Bottom Prev / Next Bar */}
+      <div className="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-light-surface-container-lowest dark:bg-dark-surface-container-low border-t border-light-outline-variant dark:border-dark-outline-variant px-4 py-3 flex items-center justify-between gap-3">
+        <button
+          type="button"
+          disabled={questionIdx === 0 && (section === 'objective' || !hasObjective)}
+          onClick={() => {
+            if (questionIdx > 0) {
+              setQuestionIdx((i) => i - 1);
+            } else if (section === 'theory' && hasObjective) {
+              setSection('objective');
+              setQuestionIdx(attempt.objectiveQuestions.length - 1);
+            }
+          }}
+          className="inline-flex items-center justify-center gap-1.5 rounded-full border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface px-4 py-2 font-label text-label-lg disabled:opacity-40"
+        >
+          <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
+            arrow_back
+          </span>
+          <span>Previous</span>
+        </button>
+
+        {section === 'objective' ? (
+          questionIdx + 1 < attempt.objectiveQuestions.length ? (
+            <button
+              type="button"
+              onClick={() => setQuestionIdx((i) => i + 1)}
+              className="inline-flex items-center justify-center gap-1.5 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary px-5 py-2 font-label text-label-lg hover:bg-light-primary-container"
+            >
+              <span>Next</span>
+              <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
+                arrow_forward
+              </span>
+            </button>
+          ) : hasTheory ? (
+            <button
+              type="button"
+              onClick={() => {
+                setSection('theory');
+                setQuestionIdx(0);
+              }}
+              className="inline-flex items-center justify-center gap-1.5 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary px-5 py-2 font-label text-label-lg hover:bg-light-primary-container"
+            >
+              <span>Section B</span>
+              <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
+                arrow_forward
+              </span>
+            </button>
+          ) : (
+            <button
+              type="button"
+              disabled={isSubmitting}
+              onClick={() =>
+                unansweredCount > 0 ? setShowSubmitConfirm(true) : void handleFinalizeExam(false)
+              }
+              className="inline-flex items-center justify-center gap-1.5 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary px-5 py-2 font-label text-label-lg hover:bg-light-primary-container disabled:opacity-60"
+            >
+              <span>{isSubmitting ? 'Grading...' : 'Review & submit'}</span>
+            </button>
+          )
+        ) : questionIdx + 1 < attempt.theoryQuestions.length ? (
+          <button
+            type="button"
+            onClick={() => setQuestionIdx((i) => i + 1)}
+            className="inline-flex items-center justify-center gap-1.5 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary px-5 py-2 font-label text-label-lg hover:bg-light-primary-container"
+          >
+            <span>Next</span>
+            <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
+              arrow_forward
+            </span>
+          </button>
+        ) : (
+          <button
+            type="button"
+            disabled={isSubmitting}
+            onClick={() =>
+              unansweredCount > 0 ? setShowSubmitConfirm(true) : void handleFinalizeExam(false)
+            }
+            className="inline-flex items-center justify-center gap-1.5 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary px-5 py-2 font-label text-label-lg hover:bg-light-primary-container disabled:opacity-60"
+          >
+            <span>{isSubmitting ? 'Grading...' : 'Submit exam'}</span>
+          </button>
+        )}
+      </div>
+
       {/* Unanswered Questions Submission Warning Modal */}
       {showSubmitConfirm && (
         <div
@@ -1080,12 +1294,12 @@ export function ExamActiveView({
           aria-modal="true"
           className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4"
         >
-          <div className="max-w-md w-full rounded-md bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-6 flex flex-col gap-5 shadow-lg">
+          <div className="max-w-md w-full rounded-md bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-5 sm:p-6 flex flex-col gap-5 shadow-lg">
             <div className="flex items-start gap-3">
               <span className="material-symbols-outlined text-[24px] text-light-secondary shrink-0" aria-hidden="true">
                 warning
               </span>
-              <div className="flex flex-col gap-1">
+              <div className="flex flex-col gap-1 min-w-0">
                 <h2 className="font-headline text-headline-sm text-light-on-surface dark:text-dark-on-surface">
                   Submit with {unansweredCount} unanswered question{unansweredCount === 1 ? '' : 's'}?
                 </h2>
@@ -1095,7 +1309,7 @@ export function ExamActiveView({
                 </p>
               </div>
             </div>
-            <div className="flex items-center justify-end gap-3">
+            <div className="flex flex-wrap items-center justify-end gap-3">
               <button
                 type="button"
                 onClick={() => setShowSubmitConfirm(false)}

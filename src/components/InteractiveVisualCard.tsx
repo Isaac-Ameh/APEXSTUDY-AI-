@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { VisualPartSpec, VisualPayload } from '../types';
+import { VennRegionKey, VisualPartSpec, VisualPayload } from '../types';
 import { ExpandModal } from './CodeTraceBlocks';
 
 // Safe recursive-descent math expression evaluator (supports x, slider vars, pi, e, + - * / ^, trig/log/sqrt/abs)
@@ -203,6 +203,7 @@ const KIND_LABELS: Record<VisualPayload['kind'], string> = {
   flowchart: 'Flowchart & decision tree',
   cs_structure: 'Computer science diagram',
   math_plot: 'Math graph & function plot',
+  venn_diagram: 'Interactive Set & Venn diagram',
   physics_circuit: 'Physics circuit & schematic',
   physics_diagram: 'Physics simulation & diagram',
   biology_diagram: 'Biology illustration',
@@ -210,33 +211,118 @@ const KIND_LABELS: Record<VisualPayload['kind'], string> = {
   annotated_figure: 'Annotated educational figure',
 };
 
+function resolveVennOperation(
+  explicitOp?: VennRegionKey,
+  highlightIds?: string[],
+  stepTitle?: string
+): VennRegionKey | null {
+  const candidates = [explicitOp, ...(highlightIds || []), stepTitle].filter(Boolean) as string[];
+  for (const raw of candidates) {
+    const s = raw.toLowerCase().trim();
+    if (
+      s === 'onlyb' ||
+      s === 'only_b' ||
+      s === 'b_only' ||
+      s === 'b_minus_a' ||
+      s === 'b-a' ||
+      s === 'b\\a' ||
+      s.includes('in b but not a') ||
+      s.includes('b only') ||
+      s.includes('b \\ a') ||
+      s.includes('b - a')
+    ) {
+      return 'onlyB';
+    }
+    if (
+      s === 'onlya' ||
+      s === 'only_a' ||
+      s === 'a_only' ||
+      s === 'a_minus_b' ||
+      s === 'a-b' ||
+      s === 'a\\b' ||
+      s.includes('in a but not b') ||
+      s.includes('a only') ||
+      s.includes('a \\ b') ||
+      s.includes('a - b')
+    ) {
+      return 'onlyA';
+    }
+    if (
+      s === 'intersection' ||
+      s === 'intersect' ||
+      s === 'both' ||
+      s === 'a_and_b' ||
+      s === 'a_intersect_b' ||
+      s.includes('intersection') ||
+      s.includes('both a and b') ||
+      s.includes('∩')
+    ) {
+      return 'intersection';
+    }
+    if (s === 'union' || s === 'a_union_b' || s.includes('union') || s.includes('∪')) {
+      return 'union';
+    }
+    if (
+      s === 'complement' ||
+      s === 'outside' ||
+      s.includes('complement') ||
+      s.includes('neither') ||
+      s.includes("'")
+    ) {
+      return 'complement';
+    }
+    if (s === 'symmetric_diff' || s.includes('symmetric') || s.includes('△')) {
+      return 'symmetric_diff';
+    }
+    if (s === 'all') {
+      return 'all';
+    }
+  }
+  return null;
+}
+
+function buildInitialSliders(payload: VisualPayload): Record<string, number> {
+  const sliders = Array.isArray(payload.sliders) ? payload.sliders : [];
+  const init: Record<string, number> = {};
+  for (const s of sliders) {
+    init[s.id] = s.defaultValue;
+  }
+  if (payload.physicsConfig) {
+    if (init.V === undefined && init.voltage === undefined) init.V = payload.physicsConfig.voltageDefault ?? 12;
+    if (init.R1 === undefined && init.r1 === undefined) init.R1 = payload.physicsConfig.resistance1Default ?? 4;
+    if (init.R2 === undefined && init.r2 === undefined) init.R2 = payload.physicsConfig.resistance2Default ?? 6;
+    if (init.A === undefined && init.amplitude === undefined) init.A = payload.physicsConfig.amplitudeDefault ?? 2;
+    if (init.f === undefined && init.frequency === undefined) init.f = payload.physicsConfig.frequencyDefault ?? 1.5;
+    if (init.angle === undefined) init.angle = payload.physicsConfig.angleDefault ?? 45;
+  }
+  return init;
+}
+
 export function InteractiveVisualCard({ payload }: { payload: VisualPayload }) {
   const sliders = Array.isArray(payload.sliders) ? payload.sliders : [];
   const steps = Array.isArray(payload.steps) ? payload.steps : [];
 
-  const [sliderValues, setSliderValues] = useState<Record<string, number>>(() => {
-    const init: Record<string, number> = {};
-    for (const s of sliders) {
-      init[s.id] = s.defaultValue;
-    }
-    if (payload.physicsConfig) {
-      if (init.V === undefined && init.voltage === undefined) init.V = payload.physicsConfig.voltageDefault ?? 12;
-      if (init.R1 === undefined && init.r1 === undefined) init.R1 = payload.physicsConfig.resistance1Default ?? 4;
-      if (init.R2 === undefined && init.r2 === undefined) init.R2 = payload.physicsConfig.resistance2Default ?? 6;
-      if (init.A === undefined && init.amplitude === undefined) init.A = payload.physicsConfig.amplitudeDefault ?? 2;
-      if (init.f === undefined && init.frequency === undefined) init.f = payload.physicsConfig.frequencyDefault ?? 1.5;
-      if (init.angle === undefined) init.angle = payload.physicsConfig.angleDefault ?? 45;
-    }
-    return init;
-  });
-
+  const [sliderValues, setSliderValues] = useState<Record<string, number>>(() => buildInitialSliders(payload));
   const [activeStepIdx, setActiveStepIdx] = useState(0);
   const [isPlaying, setIsPlaying] = useState(false);
   const [selectedPartId, setSelectedPartId] = useState<string | null>(
     payload.parts?.[0]?.id || payload.chemistryConfig?.atoms?.[0]?.id || null
   );
+  const [selectedVennOp, setSelectedVennOp] = useState<VennRegionKey>(
+    payload.vennConfig?.activeOperation || 'intersection'
+  );
   const [inspectMode, setInspectMode] = useState(true);
   const [expanded, setExpanded] = useState(false);
+
+  const payloadKey = `${payload.kind}|${payload.title}|${payload.parts?.length || 0}|${steps.length}`;
+  useEffect(() => {
+    setSliderValues(buildInitialSliders(payload));
+    setActiveStepIdx(0);
+    setIsPlaying(false);
+    setSelectedPartId(payload.parts?.[0]?.id || payload.chemistryConfig?.atoms?.[0]?.id || null);
+    setSelectedVennOp(payload.vennConfig?.activeOperation || 'intersection');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [payloadKey]);
 
   useEffect(() => {
     if (!isPlaying || steps.length <= 1) return;
@@ -253,6 +339,23 @@ export function InteractiveVisualCard({ payload }: { payload: VisualPayload }) {
   }, [isPlaying, steps.length]);
 
   const activeStep = steps[activeStepIdx];
+
+  // Keep selected part & Venn region synced when user advances animation steps
+  useEffect(() => {
+    if (!activeStep) return;
+    const stepVenn = resolveVennOperation(
+      activeStep.activeOperation,
+      activeStep.highlightIds,
+      activeStep.title
+    );
+    if (stepVenn) {
+      setSelectedVennOp(stepVenn);
+    }
+    if (Array.isArray(activeStep.highlightIds) && activeStep.highlightIds.length > 0) {
+      setSelectedPartId(activeStep.highlightIds[0]);
+    }
+  }, [activeStepIdx, activeStep]);
+
   const effectiveSliderValues = useMemo(
     () => ({ ...sliderValues, ...(activeStep?.sliderOverrides || {}) }),
     [sliderValues, activeStep]
@@ -577,11 +680,292 @@ export function InteractiveVisualCard({ payload }: { payload: VisualPayload }) {
     return null;
   };
 
+  const renderVennDiagramSvg = () => {
+    const cfg = payload.vennConfig;
+    const setALabel = cfg?.setA?.label || 'A';
+    const setBLabel = cfg?.setB?.label || 'B';
+    const uLabel = cfg?.universalLabel || 'U';
+
+    const rawA = cfg?.setA?.elements || [];
+    const rawB = cfg?.setB?.elements || [];
+    const computedIntersection =
+      cfg?.regions?.intersection ??
+      (rawA.length && rawB.length ? rawA.filter((x) => rawB.includes(x)) : ['3', '4']);
+    const computedOnlyA =
+      cfg?.regions?.onlyA ??
+      (rawA.length ? rawA.filter((x) => !computedIntersection.includes(x)) : ['1', '2']);
+    const computedOnlyB =
+      cfg?.regions?.onlyB ??
+      (rawB.length ? rawB.filter((x) => !computedIntersection.includes(x)) : ['5', '6']);
+    const computedOutside = cfg?.regions?.outside ?? ['7', '8'];
+
+    const op = selectedVennOp;
+    const hlOnlyA = op === 'onlyA' || op === 'union' || op === 'symmetric_diff' || op === 'all';
+    const hlIntersection = op === 'intersection' || op === 'union' || op === 'all';
+    const hlOnlyB = op === 'onlyB' || op === 'union' || op === 'symmetric_diff' || op === 'all';
+    const hlOutside = op === 'complement' || op === 'all';
+
+    const opMeta: Record<
+      VennRegionKey,
+      { formula: string; title: string; meaning: string; elements: string[] }
+    > = {
+      onlyA: {
+        formula: `${setALabel} \\ ${setBLabel}`,
+        title: `Elements in ${setALabel} only`,
+        meaning: `Elements belonging to ${setALabel} that are NOT in ${setBLabel}.`,
+        elements: computedOnlyA,
+      },
+      intersection: {
+        formula: `${setALabel} ∩ ${setBLabel}`,
+        title: `Intersection (${setALabel} and ${setBLabel})`,
+        meaning: `Elements common to BOTH ${setALabel} and ${setBLabel}.`,
+        elements: computedIntersection,
+      },
+      onlyB: {
+        formula: `${setBLabel} \\ ${setALabel}`,
+        title: `Elements in ${setBLabel} only`,
+        meaning: `Elements belonging to ${setBLabel} that are NOT in ${setALabel}.`,
+        elements: computedOnlyB,
+      },
+      union: {
+        formula: `${setALabel} ∪ ${setBLabel}`,
+        title: `Union (${setALabel} or ${setBLabel})`,
+        meaning: `All elements in ${setALabel}, in ${setBLabel}, or in both.`,
+        elements: [...computedOnlyA, ...computedIntersection, ...computedOnlyB],
+      },
+      symmetric_diff: {
+        formula: `${setALabel} △ ${setBLabel}`,
+        title: `Symmetric difference`,
+        meaning: `Elements in ${setALabel} or ${setBLabel}, excluding their intersection.`,
+        elements: [...computedOnlyA, ...computedOnlyB],
+      },
+      complement: {
+        formula: `(${setALabel} ∪ ${setBLabel})'`,
+        title: `Complement in ${uLabel}`,
+        meaning: `Elements inside the universal set ${uLabel} that are in neither ${setALabel} nor ${setBLabel}.`,
+        elements: computedOutside,
+      },
+      all: {
+        formula: uLabel,
+        title: `Universal set ${uLabel}`,
+        meaning: `All elements across every region of the Venn diagram.`,
+        elements: [...computedOnlyA, ...computedIntersection, ...computedOnlyB, ...computedOutside],
+      },
+    };
+
+    const activeInfo = opMeta[op];
+    const uid = payload.title.replace(/[^a-zA-Z0-9]/g, '').slice(0, 10) || 'venn';
+    const W = 640;
+    const H = 310;
+    const cxA = 250;
+    const cyA = 160;
+    const cxB = 390;
+    const cyB = 160;
+    const R = 104;
+
+    const ACTIVE_FILL = '#F4B97A';
+    const ACTIVE_INTERSECT_FILL = '#DCE5DF';
+    const MUTED_FILL = '#FBF9F5';
+
+    return (
+      <div className="flex flex-col gap-3 p-3 sm:p-4 bg-[#FBF9F5]">
+        {/* Interactive Set Operation Switcher */}
+        <div className="flex flex-wrap items-center gap-1.5">
+          {(
+            [
+              { key: 'onlyA' as const, label: `${setALabel} \\ ${setBLabel}` },
+              { key: 'intersection' as const, label: `${setALabel} ∩ ${setBLabel}` },
+              { key: 'onlyB' as const, label: `${setBLabel} \\ ${setALabel}` },
+              { key: 'union' as const, label: `${setALabel} ∪ ${setBLabel}` },
+              { key: 'symmetric_diff' as const, label: `${setALabel} △ ${setBLabel}` },
+              { key: 'complement' as const, label: `(${setALabel} ∪ ${setBLabel})'` },
+            ] as const
+          ).map((btn) => {
+            const active = selectedVennOp === btn.key;
+            return (
+              <button
+                key={btn.key}
+                type="button"
+                aria-pressed={active}
+                onClick={() => setSelectedVennOp(btn.key)}
+                className={`rounded-DEFAULT px-3 py-1 font-mono text-mono-sm transition-colors ${
+                  active
+                    ? 'bg-light-primary text-light-on-primary font-semibold'
+                    : 'border border-light-outline-variant bg-white text-light-on-surface hover:bg-light-surface-container-low'
+                }`}
+              >
+                {btn.label}
+              </button>
+            );
+          })}
+        </div>
+
+        <svg viewBox={`0 0 ${W} ${H}`} className="w-full h-auto max-h-[340px] select-none" role="img" aria-label={payload.title}>
+          <defs>
+            <clipPath id={`clipA-${uid}`}>
+              <circle cx={cxA} cy={cyA} r={R} />
+            </clipPath>
+            <clipPath id={`clipB-${uid}`}>
+              <circle cx={cxB} cy={cyB} r={R} />
+            </clipPath>
+            <mask id={`maskOnlyA-${uid}`}>
+              <rect x={0} y={0} width={W} height={H} fill="white" />
+              <circle cx={cxB} cy={cyB} r={R} fill="black" />
+            </mask>
+            <mask id={`maskOnlyB-${uid}`}>
+              <rect x={0} y={0} width={W} height={H} fill="white" />
+              <circle cx={cxA} cy={cyA} r={R} fill="black" />
+            </mask>
+            <mask id={`maskOutside-${uid}`}>
+              <rect x={0} y={0} width={W} height={H} fill="white" />
+              <circle cx={cxA} cy={cyA} r={R} fill="black" />
+              <circle cx={cxB} cy={cyB} r={R} fill="black" />
+            </mask>
+          </defs>
+
+          {/* Universal Set Rectangle */}
+          <rect
+            x={28}
+            y={22}
+            width={W - 56}
+            height={H - 44}
+            rx={12}
+            fill={hlOutside ? '#EFE0C9' : '#FFFFFF'}
+            stroke="#404945"
+            strokeWidth={2}
+            mask={`url(#maskOutside-${uid})`}
+            onClick={() => setSelectedVennOp('complement')}
+            className="cursor-pointer transition-colors"
+          />
+
+          {/* Region: Elements in A only (A \ B) */}
+          <circle
+            cx={cxA}
+            cy={cyA}
+            r={R}
+            fill={hlOnlyA ? ACTIVE_FILL : MUTED_FILL}
+            fillOpacity={hlOnlyA ? 0.72 : 1}
+            mask={`url(#maskOnlyA-${uid})`}
+            onClick={() => setSelectedVennOp('onlyA')}
+            className="cursor-pointer transition-all"
+          />
+
+          {/* Region: Elements in B only (B \ A) */}
+          <circle
+            cx={cxB}
+            cy={cyB}
+            r={R}
+            fill={hlOnlyB ? ACTIVE_FILL : MUTED_FILL}
+            fillOpacity={hlOnlyB ? 0.72 : 1}
+            mask={`url(#maskOnlyB-${uid})`}
+            onClick={() => setSelectedVennOp('onlyB')}
+            className="cursor-pointer transition-all"
+          />
+
+          {/* Region: Intersection (A ∩ B) */}
+          <circle
+            cx={cxB}
+            cy={cyB}
+            r={R}
+            fill={hlIntersection ? ACTIVE_INTERSECT_FILL : MUTED_FILL}
+            fillOpacity={hlIntersection ? 0.92 : 1}
+            clipPath={`url(#clipA-${uid})`}
+            onClick={() => setSelectedVennOp('intersection')}
+            className="cursor-pointer transition-all"
+          />
+
+          {/* Outer border strokes */}
+          <rect
+            x={28}
+            y={22}
+            width={W - 56}
+            height={H - 44}
+            rx={12}
+            fill="none"
+            stroke="#404945"
+            strokeWidth={2}
+            pointerEvents="none"
+          />
+          <circle cx={cxA} cy={cyA} r={R} fill="none" stroke="#003629" strokeWidth={2.5} pointerEvents="none" />
+          <circle cx={cxB} cy={cyB} r={R} fill="none" stroke="#8E4E00" strokeWidth={2.5} pointerEvents="none" />
+
+          {/* Set labels */}
+          <text x={44} y={46} fontSize={14} fontWeight="bold" fill="#1B1C1A" fontFamily="Space Mono, monospace">
+            {uLabel}
+          </text>
+          <text x={cxA - 68} y={50} fontSize={15} fontWeight="bold" fill="#003629" fontFamily="Space Grotesk, sans-serif">
+            Set {setALabel}
+          </text>
+          <text x={cxB + 26} y={50} fontSize={15} fontWeight="bold" fill="#8E4E00" fontFamily="Space Grotesk, sans-serif">
+            Set {setBLabel}
+          </text>
+
+          {/* Region Labels & Element Lists */}
+          <g onClick={() => setSelectedVennOp('onlyA')} className="cursor-pointer">
+            <text x={cxA - 52} y={cyA - 10} textAnchor="middle" fontSize={11} fontWeight="600" fill="#404945" fontFamily="Space Mono, monospace">
+              {setALabel} \ {setBLabel}
+            </text>
+            <text x={cxA - 52} y={cyA + 12} textAnchor="middle" fontSize={13} fontWeight="bold" fill="#1B1C1A" fontFamily="Space Mono, monospace">
+              {computedOnlyA.slice(0, 4).join(', ')}
+            </text>
+          </g>
+
+          <g onClick={() => setSelectedVennOp('intersection')} className="cursor-pointer">
+            <text x={(cxA + cxB) / 2} y={cyA - 10} textAnchor="middle" fontSize={11} fontWeight="600" fill="#003629" fontFamily="Space Mono, monospace">
+              {setALabel} ∩ {setBLabel}
+            </text>
+            <text x={(cxA + cxB) / 2} y={cyA + 12} textAnchor="middle" fontSize={13} fontWeight="bold" fill="#003629" fontFamily="Space Mono, monospace">
+              {computedIntersection.slice(0, 4).join(', ')}
+            </text>
+          </g>
+
+          <g onClick={() => setSelectedVennOp('onlyB')} className="cursor-pointer">
+            <text x={cxB + 52} y={cyB - 10} textAnchor="middle" fontSize={11} fontWeight="600" fill="#404945" fontFamily="Space Mono, monospace">
+              {setBLabel} \ {setALabel}
+            </text>
+            <text x={cxB + 52} y={cyB + 12} textAnchor="middle" fontSize={13} fontWeight="bold" fill="#1B1C1A" fontFamily="Space Mono, monospace">
+              {computedOnlyB.slice(0, 4).join(', ')}
+            </text>
+          </g>
+
+          {computedOutside.length > 0 && (
+            <g onClick={() => setSelectedVennOp('complement')} className="cursor-pointer">
+              <text x={W - 95} y={H - 36} textAnchor="middle" fontSize={11} fill="#404945" fontFamily="Space Mono, monospace">
+                Outside: {computedOutside.slice(0, 4).join(', ')}
+              </text>
+            </g>
+          )}
+        </svg>
+
+        {/* Active Region Readout */}
+        <div className="rounded-DEFAULT border border-light-outline-variant bg-white px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2">
+          <div className="min-w-0">
+            <span className="font-mono text-mono-sm text-light-primary font-semibold mr-2">
+              {activeInfo.formula}
+            </span>
+            <span className="font-label text-label-md text-light-on-surface">
+              {activeInfo.title}
+            </span>
+            <p className="font-body text-body-sm text-light-on-surface-variant">
+              {activeInfo.meaning}
+            </p>
+          </div>
+          <div className="font-mono text-mono-sm text-light-on-surface bg-light-surface-container-low px-2.5 py-1 rounded-sm shrink-0">
+            {'{ '}
+            {activeInfo.elements.length > 0 ? activeInfo.elements.join(', ') : '∅'}
+            {' }'}
+          </div>
+        </div>
+      </div>
+    );
+  };
+
   const renderNodeDiagramSvg = () => {
     if (positionedParts.length === 0) return null;
     const edges = Array.isArray(payload.edges) ? payload.edges : [];
     const maxY = Math.max(300, ...positionedParts.map((p) => p.cy + p.h / 2 + 45));
     const maxX = Math.max(640, ...positionedParts.map((p) => p.cx + p.w / 2 + 45));
+    const hasActiveStepHighlights = highlightSet.size > 0;
 
     return (
       <svg viewBox={`0 0 ${maxX} ${maxY}`} className="w-full h-auto max-h-[420px] select-none" role="img" aria-label={payload.title}>
@@ -613,15 +997,16 @@ export function InteractiveVisualCard({ payload }: { payload: VisualPayload }) {
           if (!from || !to) return null;
           const midX = (from.cx + to.cx) / 2;
           const midY = (from.cy + to.cy) / 2;
+          const edgeActive = highlightSet.has(edge.from) || highlightSet.has(edge.to);
           return (
-            <g key={idx}>
+            <g key={idx} opacity={hasActiveStepHighlights && !edgeActive ? 0.45 : 1}>
               <line
                 x1={from.cx}
                 y1={from.cy}
                 x2={to.cx}
                 y2={to.cy}
-                stroke="#404945"
-                strokeWidth={2}
+                stroke={edgeActive ? '#8E4E00' : '#404945'}
+                strokeWidth={edgeActive ? 2.4 : 2}
                 strokeDasharray={edge.dashed ? '5 4' : undefined}
                 markerEnd="url(#apex-arrow)"
               />
@@ -650,18 +1035,22 @@ export function InteractiveVisualCard({ payload }: { payload: VisualPayload }) {
           const pal = getPartPalette(part.color);
           const isSelected = selectedPartId === part.id;
           const isHighlighted = highlightSet.has(part.id);
-          const strokeWidth = isSelected || isHighlighted ? 3 : 1.75;
-          const stroke = isSelected || isHighlighted ? '#8E4E00' : pal.stroke;
+          const isActive = isSelected || isHighlighted;
+          const strokeWidth = isActive ? 3 : 1.75;
+          const stroke = isActive ? '#8E4E00' : pal.stroke;
+          const fillColor = isHighlighted ? '#FFE2C2' : isSelected ? '#FFEEE2' : pal.fill;
+          const opacity = hasActiveStepHighlights && !isActive ? 0.58 : 1;
 
           return (
             <g
               key={part.id}
+              opacity={opacity}
               onClick={() => {
                 if (inspectMode || true) {
                   setSelectedPartId(part.id);
                 }
               }}
-              className="cursor-pointer"
+              className="cursor-pointer transition-opacity"
               role="button"
               tabIndex={0}
               aria-label={`Inspect ${part.label}`}
@@ -669,7 +1058,7 @@ export function InteractiveVisualCard({ payload }: { payload: VisualPayload }) {
               {part.shape === 'diamond' ? (
                 <polygon
                   points={`${part.cx},${part.cy - part.h / 2} ${part.cx + part.w / 2},${part.cy} ${part.cx},${part.cy + part.h / 2} ${part.cx - part.w / 2},${part.cy}`}
-                  fill={isSelected ? '#FFEEE2' : pal.fill}
+                  fill={fillColor}
                   stroke={stroke}
                   strokeWidth={strokeWidth}
                 />
@@ -678,7 +1067,7 @@ export function InteractiveVisualCard({ payload }: { payload: VisualPayload }) {
                   cx={part.cx}
                   cy={part.cy}
                   r={Math.min(part.w, part.h) / 2}
-                  fill={isSelected ? '#FFEEE2' : pal.fill}
+                  fill={fillColor}
                   stroke={stroke}
                   strokeWidth={strokeWidth}
                 />
@@ -688,7 +1077,7 @@ export function InteractiveVisualCard({ payload }: { payload: VisualPayload }) {
                   cy={part.cy}
                   rx={part.w / 2}
                   ry={part.h / 2}
-                  fill={isSelected ? '#FFEEE2' : pal.fill}
+                  fill={fillColor}
                   stroke={stroke}
                   strokeWidth={strokeWidth}
                 />
@@ -699,7 +1088,7 @@ export function InteractiveVisualCard({ payload }: { payload: VisualPayload }) {
                   width={part.w}
                   height={part.h}
                   rx={part.shape === 'pill' ? 24 : 10}
-                  fill={isSelected ? '#FFEEE2' : pal.fill}
+                  fill={fillColor}
                   stroke={stroke}
                   strokeWidth={strokeWidth}
                 />
@@ -729,6 +1118,9 @@ export function InteractiveVisualCard({ payload }: { payload: VisualPayload }) {
   };
 
   const renderVisualCanvas = () => {
+    if (payload.kind === 'venn_diagram' || payload.vennConfig) {
+      return renderVennDiagramSvg();
+    }
     if (payload.kind === 'math_plot' && payload.mathConfig?.curves?.length) {
       return renderMathPlotSvg();
     }
@@ -834,7 +1226,7 @@ export function InteractiveVisualCard({ payload }: { payload: VisualPayload }) {
               </button>
             </div>
 
-            <label className="flex items-center gap-2.5 flex-1 min-w-[180px] max-w-xs">
+            <label className="flex items-center gap-2.5 flex-1 min-w-[140px] sm:min-w-[180px] w-full sm:w-auto max-w-xs">
               <span className="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums shrink-0">
                 {activeStepIdx + 1}/{steps.length}
               </span>
@@ -858,8 +1250,8 @@ export function InteractiveVisualCard({ payload }: { payload: VisualPayload }) {
 
       {/* Click-to-inspect part explanation */}
       {selectedPart && (
-        <div className="rounded-DEFAULT bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant px-4 py-3 flex items-start justify-between gap-3">
-          <div className="flex flex-col gap-0.5">
+        <div className="rounded-DEFAULT bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant px-3.5 sm:px-4 py-3 flex flex-col sm:flex-row sm:items-start justify-between gap-2 sm:gap-3">
+          <div className="flex flex-col gap-0.5 min-w-0">
             <span className="font-label text-label-md text-light-secondary dark:text-dark-secondary">
               Inspecting · {selectedPart.label}
             </span>
@@ -869,7 +1261,7 @@ export function InteractiveVisualCard({ payload }: { payload: VisualPayload }) {
           </div>
           {positionedParts.length > 1 && (
             <span className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant shrink-0">
-              Click any part to inspect
+              Tap any part to inspect
             </span>
           )}
         </div>
@@ -879,9 +1271,9 @@ export function InteractiveVisualCard({ payload }: { payload: VisualPayload }) {
 
   return (
     <>
-      <figure className="my-4 rounded-md bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-5 flex flex-col gap-4">
-        <header className="flex flex-wrap items-center justify-between gap-3">
-          <div className="min-w-0">
+      <figure className="my-3 md:my-4 rounded-md bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-4 sm:p-5 flex flex-col gap-3.5 sm:gap-4 min-w-0 max-w-full">
+        <header className="flex flex-wrap items-center justify-between gap-2.5 sm:gap-3">
+          <div className="min-w-0 flex-1">
             <div className="font-label text-label-sm text-light-primary dark:text-dark-primary">
               {KIND_LABELS[payload.kind] || 'Interactive visual'}
               {payload.subtitle ? ` · ${payload.subtitle}` : ''}

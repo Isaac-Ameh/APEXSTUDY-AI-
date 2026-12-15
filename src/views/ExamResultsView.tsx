@@ -206,6 +206,10 @@ export function ExamResultsView({
       const ans = attempt.theoryAnswers[q.id];
       const hasAnswer = Boolean(ans && (ans.text.trim() || ans.attachmentName));
       const status = !hasAnswer ? 'unanswered' : earned >= q.marks ? 'full' : 'partial';
+      const formattedPrompt =
+        Array.isArray(q.subParts) && q.subParts.length > 0
+          ? q.subParts.map((sp) => `${sp.label} [${sp.marks}m]: ${sp.prompt}`).join('\n')
+          : `(a) ${q.partAPrompt}\n(b) ${q.partBPrompt}`;
       list.push({
         kind: 'theory',
         sortOrder: status === 'partial' ? 2 : status === 'unanswered' ? 1 : 5,
@@ -215,7 +219,7 @@ export function ExamResultsView({
         marksTotal: q.marks,
         topicTitle: q.topicTitle,
         provenanceNote: q.provenanceNote,
-        prompt: `${q.partAPrompt} ${q.partBPrompt}`,
+        prompt: formattedPrompt,
         studentText: ans?.text || (ans?.attachmentName ? `[Handwritten upload: ${ans.attachmentName}]` : ''),
         feedback: score?.feedback || q.markingGuide,
       });
@@ -235,13 +239,13 @@ export function ExamResultsView({
     <div className="min-h-screen flex flex-col bg-light-surface dark:bg-dark-surface">
       {/* Top Header */}
       <header className="sticky top-0 z-30 bg-light-surface dark:bg-dark-surface border-b border-light-outline-variant dark:border-dark-outline-variant">
-        <div className="max-w-5xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-3 min-w-0">
+        <div className="max-w-5xl mx-auto px-3 md:px-6 h-14 md:h-16 flex items-center justify-between gap-2 md:gap-4">
+          <div className="flex items-center gap-1.5 md:gap-3 min-w-0">
             <button
               type="button"
               onClick={onBackToWorkspace}
               aria-label={`Back to ${workspace.courseCode || workspace.title} workspace`}
-              className="inline-flex items-center justify-center w-10 h-10 rounded-full text-light-on-surface-variant dark:text-dark-on-surface-variant transition-colors duration-state-change ease-state-change hover:bg-light-surface-container shrink-0"
+              className="inline-flex items-center justify-center w-9 h-9 md:w-10 md:h-10 rounded-full text-light-on-surface-variant dark:text-dark-on-surface-variant transition-colors duration-state-change ease-state-change hover:bg-light-surface-container shrink-0"
             >
               <span className="material-symbols-outlined text-[20px]" aria-hidden="true">
                 arrow_back
@@ -249,19 +253,29 @@ export function ExamResultsView({
             </button>
             <div className="flex items-center gap-3 min-w-0">
               <h1 className="font-headline text-headline-sm text-light-on-surface dark:text-dark-on-surface truncate">
-                {workspace.courseCode || workspace.title} — Practice Exam Results
+                <span className="md:hidden">
+                  {attempt.config.mode === 'quiz' ? 'Quiz Results' : 'Exam Results'}
+                </span>
+                <span className="hidden md:inline">
+                  {workspace.courseCode || workspace.title} —{' '}
+                  {attempt.config.mode === 'quiz' ? 'Topic Quiz Results' : 'Practice Exam Results'}
+                </span>
               </h1>
-              <span className="hidden sm:inline-flex items-center rounded-full bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface-variant dark:text-dark-on-surface-variant px-3 py-1 font-label text-label-md shrink-0">
+              <span className="hidden md:inline-flex items-center rounded-full bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface-variant dark:text-dark-on-surface-variant px-3 py-1 font-label text-label-md shrink-0">
                 {hasMixedProvenance ? 'Mixed provenance' : 'AI-generated practice'}
               </span>
             </div>
           </div>
 
-          <div className="flex items-center gap-2.5 shrink-0">
+          <span className="md:hidden inline-flex items-center rounded-full bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface-variant dark:text-dark-on-surface-variant px-2.5 py-0.5 font-label text-label-md shrink-0">
+            {hasMixedProvenance ? 'Mixed' : 'AI practice'}
+          </span>
+
+          <div className="hidden md:flex items-center gap-2.5 shrink-0">
             <button
               type="button"
               onClick={onRetakeExam}
-              className="hidden sm:inline-flex items-center justify-center rounded-full border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface px-4 py-2 font-label text-label-md hover:bg-light-surface-container-low whitespace-nowrap"
+              className="inline-flex items-center justify-center rounded-full border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface px-4 py-2 font-label text-label-md hover:bg-light-surface-container-low whitespace-nowrap"
             >
               New exam
             </button>
@@ -269,7 +283,7 @@ export function ExamResultsView({
               type="button"
               disabled={isStartingRevision}
               onClick={handleTargetedRevisionClick}
-              className="inline-flex items-center justify-center gap-2 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary px-4 sm:px-5 py-2 font-label text-label-lg transition-colors duration-state-change ease-state-change hover:bg-light-primary-container disabled:opacity-60 whitespace-nowrap"
+              className="inline-flex items-center justify-center gap-2 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary px-5 py-2 font-label text-label-lg transition-colors duration-state-change ease-state-change hover:bg-light-primary-container disabled:opacity-60 whitespace-nowrap"
             >
               <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
                 auto_awesome
@@ -281,7 +295,7 @@ export function ExamResultsView({
       </header>
 
       {/* Main Results & AI Review */}
-      <main className="flex-1 w-full max-w-5xl mx-auto px-4 sm:px-6 py-10 flex flex-col gap-10">
+      <main className="flex-1 w-full max-w-5xl mx-auto px-4 md:px-6 pt-5 pb-24 md:py-10 flex flex-col gap-6 md:gap-10">
         {error && (
           <div
             role="alert"
@@ -293,59 +307,70 @@ export function ExamResultsView({
 
         {/* Score Summary Row */}
         <section
-          className={`grid grid-cols-1 ${
+          className={`grid grid-cols-2 ${
             obj && th ? 'md:grid-cols-3' : 'md:grid-cols-2'
-          } gap-6 items-stretch`}
+          } gap-3 md:gap-6 items-stretch`}
         >
           {obj && (
-            <article className="h-full rounded-md bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-6 flex flex-col justify-between gap-3">
+            <article className="h-full rounded-md bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-4 md:p-6 flex flex-col justify-between gap-1.5 md:gap-3">
               <span className="font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                Objective section
+                Objective<span className="hidden md:inline"> section</span>
               </span>
-              <div className="flex items-baseline gap-2">
-                <span className="font-display text-display-lg text-light-primary dark:text-dark-primary tabular-nums">
+              <div className="flex flex-wrap items-baseline gap-1.5 md:gap-2">
+                <span className="font-headline text-headline-lg md:font-display md:text-display-lg text-light-primary dark:text-dark-primary tabular-nums">
                   {obj.earned} / {obj.total}
                 </span>
-                <span className="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">
+                <span className="hidden md:inline font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">
                   ({obj.total > 0 ? Math.round((obj.earned / obj.total) * 100) : 0}%)
                 </span>
               </div>
               <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">
-                {obj.correct} correct · {obj.incorrect} incorrect · {obj.unanswered} unanswered
+                <span className="md:hidden">
+                  {obj.total > 0 ? Math.round((obj.earned / obj.total) * 100) : 0}%
+                  {obj.unanswered > 0 ? ` · ${obj.unanswered} skipped` : ''}
+                </span>
+                <span className="hidden md:inline">
+                  {obj.correct} correct · {obj.incorrect} incorrect · {obj.unanswered} unanswered
+                </span>
               </p>
             </article>
           )}
 
           {th && (
-            <article className="h-full rounded-md bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-6 flex flex-col justify-between gap-3">
+            <article className="h-full rounded-md bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-4 md:p-6 flex flex-col justify-between gap-1.5 md:gap-3">
               <div className="flex items-center justify-between gap-2">
                 <span className="font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                  Theory section
+                  Theory <span className="md:hidden">(Est.)</span><span className="hidden md:inline">section</span>
                 </span>
-                <span className="font-label text-label-sm text-light-secondary dark:text-dark-secondary">
+                <span className="hidden md:inline font-label text-label-sm text-light-secondary dark:text-dark-secondary">
                   AI-assisted estimate
                 </span>
               </div>
-              <div className="flex items-baseline gap-2">
-                <span className="font-display text-display-lg text-light-on-surface dark:text-dark-on-surface tabular-nums">
+              <div className="flex flex-wrap items-baseline gap-1.5 md:gap-2">
+                <span className="font-headline text-headline-lg md:font-display md:text-display-lg text-light-on-surface dark:text-dark-on-surface tabular-nums">
                   {th.earned} / {th.total}
                 </span>
-                <span className="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">
+                <span className="hidden md:inline font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">
                   ({th.total > 0 ? Math.round((th.earned / th.total) * 100) : 0}%)
                 </span>
               </div>
-              <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant text-balance">
-                Graded against uploaded marking guide
+              <p className="font-body text-body-sm text-light-secondary md:text-light-on-surface-variant dark:text-dark-secondary md:dark:text-dark-on-surface-variant text-balance">
+                <span className="md:hidden">AI-assisted</span>
+                <span className="hidden md:inline">Graded against uploaded marking guide</span>
               </p>
             </article>
           )}
 
-          <article className="h-full rounded-md bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-6 flex flex-col justify-between gap-3">
+          <article
+            className={`h-full rounded-md bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-4 md:p-6 flex flex-col justify-between gap-1.5 md:gap-3 ${
+              obj && th ? 'col-span-2 md:col-span-1' : ''
+            }`}
+          >
             <span className="font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
               Time used
             </span>
             <div className="flex items-baseline gap-2">
-              <span className="font-display text-display-lg text-light-on-surface dark:text-dark-on-surface tabular-nums">
+              <span className="font-headline text-headline-lg md:font-display md:text-display-lg text-light-on-surface dark:text-dark-on-surface tabular-nums">
                 {formatDuration(attempt.timeUsedSeconds)}
               </span>
             </div>
@@ -405,16 +430,16 @@ export function ExamResultsView({
         )}
 
         {/* AI Review: Observed Facts vs Qualified Hypotheses */}
-        <section className="rounded-md bg-light-surface-container-low dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant p-6 sm:p-8 flex flex-col gap-6">
+        <section className="rounded-md bg-light-surface-container-low dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant p-4 md:p-8 flex flex-col gap-4 md:gap-6">
           <header className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-2.5">
+            <div className="flex flex-wrap items-center gap-2 md:gap-2.5">
               <span
                 role="status"
-                className="inline-flex items-center gap-1.5 rounded-full bg-light-secondary-container text-light-on-secondary-container px-3 py-1 font-label text-label-md"
+                className="inline-flex items-center gap-1.5 rounded-full bg-light-secondary-container text-light-on-secondary-container px-2.5 md:px-3 py-0.5 md:py-1 font-label text-label-md"
               >
                 AI Review
               </span>
-              <h2 className="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface">
+              <h2 className="font-headline text-headline-sm md:text-headline-md text-light-on-surface dark:text-dark-on-surface">
                 Attempt analysis &amp; revision priorities
               </h2>
             </div>
@@ -424,7 +449,7 @@ export function ExamResultsView({
                 type="button"
                 disabled={isGeneratingReview}
                 onClick={() => void handleRequestAIReview()}
-                className="rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary px-5 py-2 font-label text-label-lg hover:bg-light-primary-container disabled:opacity-60"
+                className="rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary px-4 md:px-5 py-2 font-label text-label-md md:text-label-lg hover:bg-light-primary-container disabled:opacity-60"
               >
                 {isGeneratingReview ? 'Analyzing attempt...' : 'Generate AI Review'}
               </button>
@@ -432,13 +457,13 @@ export function ExamResultsView({
           </header>
 
           {attempt.aiReview ? (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 md:gap-6">
               {/* Observed Performance */}
-              <div className="rounded-md bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-5 flex flex-col gap-3">
+              <div className="rounded-md bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-4 md:p-5 flex flex-col gap-2.5 md:gap-3">
                 <h3 className="font-headline text-headline-sm text-light-on-surface dark:text-dark-on-surface">
                   Observed performance
                 </h3>
-                <ul className="flex flex-col gap-2.5 font-body text-body-md text-light-on-surface dark:text-dark-on-surface list-disc list-inside">
+                <ul className="flex flex-col gap-2 md:gap-2.5 font-body text-body-sm md:text-body-md text-light-on-surface dark:text-dark-on-surface list-disc list-inside">
                   {attempt.aiReview.observedPerformance.map((obs, i) => (
                     <li key={i}>
                       <span className="font-medium">{obs.label}: </span>
@@ -449,7 +474,7 @@ export function ExamResultsView({
               </div>
 
               {/* Possible Patterns & Priority Topics */}
-              <div className="rounded-md bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-5 flex flex-col gap-3">
+              <div className="rounded-md bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-4 md:p-5 flex flex-col gap-2.5 md:gap-3">
                 <h3 className="font-headline text-headline-sm text-light-on-surface dark:text-dark-on-surface">
                   Priority revision topics
                 </h3>
@@ -460,9 +485,9 @@ export function ExamResultsView({
                   {attempt.aiReview.priorities.map((pr, idx) => (
                     <div
                       key={idx}
-                      className="flex items-center justify-between gap-2 rounded-DEFAULT bg-light-surface-container-low dark:bg-dark-surface-container px-3.5 py-2.5"
+                      className="flex items-center justify-between gap-2 rounded-DEFAULT bg-light-surface-container-low dark:bg-dark-surface-container px-3 md:px-3.5 py-2 md:py-2.5"
                     >
-                      <span className="font-body text-body-md text-light-on-surface dark:text-dark-on-surface">
+                      <span className="font-body text-body-sm md:text-body-md text-light-on-surface dark:text-dark-on-surface">
                         {pr.title}
                       </span>
                       <span
@@ -480,7 +505,7 @@ export function ExamResultsView({
               </div>
             </div>
           ) : (
-            <p className="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
+            <p className="font-body text-body-sm md:text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
               Request an AI Review to separate observed question/topic performance from prioritized revision
               recommendations, or jump straight into targeted revision.
             </p>
@@ -488,17 +513,17 @@ export function ExamResultsView({
         </section>
 
         {/* Answer-Level Review */}
-        <section className="flex flex-col gap-4">
-          <div className="flex flex-wrap items-baseline justify-between gap-4">
-            <h2 className="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface">
-              Answer-level review
+        <section className="flex flex-col gap-3 md:gap-4">
+          <div className="flex flex-wrap items-baseline justify-between gap-2 md:gap-4">
+            <h2 className="font-headline text-headline-sm md:text-headline-md text-light-on-surface dark:text-dark-on-surface">
+              Answer review
             </h2>
             <span className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
               Showing items needing attention first
             </span>
           </div>
 
-          <div className="flex flex-col gap-4">
+          <div className="flex flex-col gap-3 md:gap-4">
             {reviewItems.map((item, idx) => {
               if (item.kind === 'objective') {
                 const iconName =
@@ -523,28 +548,27 @@ export function ExamResultsView({
                 return (
                   <article
                     key={idx}
-                    className="rounded-md bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-6 flex flex-col gap-3"
+                    className="rounded-md bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-4 md:p-6 flex flex-col gap-2.5 md:gap-3"
                   >
-                    <header className="flex flex-wrap items-center justify-between gap-3">
-                      <div className="flex items-center gap-2.5">
-                        <span className={`material-symbols-outlined text-[20px] ${iconClass}`} aria-hidden="true">
+                    <header className="flex flex-wrap items-center justify-between gap-2 md:gap-3">
+                      <div className="flex items-center gap-2 md:gap-2.5">
+                        <span className={`material-symbols-outlined text-[18px] md:text-[20px] ${iconClass}`} aria-hidden="true">
                           {iconName}
                         </span>
-                        <span className="font-label text-label-lg text-light-on-surface dark:text-dark-on-surface tabular-nums">
-                          {item.numberLabel} · {statusLabel} ({item.marksEarned} / {item.marksTotal} marks)
+                        <span className="font-label text-label-md md:text-label-lg text-light-on-surface dark:text-dark-on-surface tabular-nums">
+                          {item.numberLabel} · {statusLabel} ({item.marksEarned} / {item.marksTotal})
                         </span>
                       </div>
                       <span className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
                         {item.topicTitle} · {item.provenanceNote}
                       </span>
                     </header>
-                    <p className="font-body text-body-md text-light-on-surface dark:text-dark-on-surface">
+                    <p className="font-body text-body-sm md:text-body-md text-light-on-surface dark:text-dark-on-surface">
                       {item.prompt}
                     </p>
                     {item.status !== 'unanswered' && (
-                      <p className="font-body text-body-md text-light-on-surface dark:text-dark-on-surface">
-                        Your answer: <span className="font-mono text-mono-sm">{item.studentAnswerLabel}</span> · Correct
-                        answer:{' '}
+                      <p className="font-body text-body-sm md:text-body-md text-light-on-surface dark:text-dark-on-surface">
+                        Your answer: <span className="font-mono text-mono-sm">{item.studentAnswerLabel}</span> · Correct:{' '}
                         <span className="font-mono text-mono-sm text-light-primary dark:text-dark-primary">
                           {item.correctAnswerLabel}
                         </span>
@@ -560,12 +584,12 @@ export function ExamResultsView({
               return (
                 <article
                   key={idx}
-                  className="rounded-md bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-6 flex flex-col gap-3"
+                  className="rounded-md bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-4 md:p-6 flex flex-col gap-2.5 md:gap-3"
                 >
-                  <header className="flex flex-wrap items-center justify-between gap-3">
-                    <div className="flex items-center gap-2.5">
+                  <header className="flex flex-wrap items-center justify-between gap-2 md:gap-3">
+                    <div className="flex items-center gap-2 md:gap-2.5">
                       <span
-                        className={`material-symbols-outlined text-[20px] ${
+                        className={`material-symbols-outlined text-[18px] md:text-[20px] ${
                           item.status === 'full'
                             ? 'text-light-primary dark:text-dark-primary'
                             : 'text-light-secondary dark:text-dark-secondary'
@@ -574,19 +598,19 @@ export function ExamResultsView({
                       >
                         {item.status === 'full' ? 'check_circle' : 'fact_check'}
                       </span>
-                      <span className="font-label text-label-lg text-light-on-surface dark:text-dark-on-surface tabular-nums">
-                        {item.numberLabel} · AI-assisted estimate ({item.marksEarned} / {item.marksTotal} marks)
+                      <span className="font-label text-label-md md:text-label-lg text-light-on-surface dark:text-dark-on-surface tabular-nums">
+                        {item.numberLabel} · AI-assisted estimate ({item.marksEarned} / {item.marksTotal})
                       </span>
                     </div>
                     <span className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
                       {item.topicTitle} · {item.provenanceNote}
                     </span>
                   </header>
-                  <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                  <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant whitespace-pre-line">
                     {item.prompt}
                   </p>
                   {item.studentText && (
-                    <div className="rounded-DEFAULT bg-light-surface-container-low dark:bg-dark-surface-container p-3.5 font-body text-body-sm text-light-on-surface dark:text-dark-on-surface whitespace-pre-line">
+                    <div className="rounded-DEFAULT bg-light-surface-container-low dark:bg-dark-surface-container p-3 md:p-3.5 font-body text-body-sm text-light-on-surface dark:text-dark-on-surface whitespace-pre-line">
                       <span className="font-semibold">Your response: </span>
                       {item.studentText}
                     </div>
@@ -601,6 +625,28 @@ export function ExamResultsView({
           </div>
         </section>
       </main>
+
+      {/* Bottom Targeted Revision Bar (Mobile) */}
+      <div className="md:hidden fixed bottom-0 inset-x-0 z-30 bg-light-surface-container-lowest dark:bg-dark-surface-container-low border-t border-light-outline-variant dark:border-dark-outline-variant px-4 py-3 flex items-center gap-2.5">
+        <button
+          type="button"
+          onClick={onRetakeExam}
+          className="inline-flex items-center justify-center rounded-full border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface px-4 py-2.5 font-label text-label-md shrink-0 whitespace-nowrap"
+        >
+          New exam
+        </button>
+        <button
+          type="button"
+          disabled={isStartingRevision}
+          onClick={handleTargetedRevisionClick}
+          className="flex-1 inline-flex items-center justify-center gap-2 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary px-4 py-2.5 font-label text-label-lg disabled:opacity-60 whitespace-nowrap"
+        >
+          <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
+            auto_awesome
+          </span>
+          <span className="truncate">{isStartingRevision ? 'Preparing...' : 'Start targeted revision'}</span>
+        </button>
+      </div>
     </div>
   );
 }

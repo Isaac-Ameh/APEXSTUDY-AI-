@@ -2,8 +2,20 @@ import { CredentialRecord } from './types';
 
 export const GROQ_CONFIG = {
   baseUrl: (process.env.GROQ_BASE_URL || 'https://api.groq.com/openai/v1').replace(/\/+$/, ''),
-  primaryModel: (process.env.GROQ_PRIMARY_MODEL || 'openai/gpt-oss-120b').trim(),
-  secondaryModel: (process.env.GROQ_SECONDARY_MODEL || 'openai/gpt-oss-20b').trim(),
+  primaryModel: (() => {
+    const raw = (process.env.GROQ_PRIMARY_MODEL || 'openai/gpt-oss-120b').trim();
+    if (!raw || raw.startsWith('gsk_') || raw.startsWith('xai-') || raw.startsWith('sk-') || raw.startsWith('AIza')) {
+      return 'openai/gpt-oss-120b';
+    }
+    return raw;
+  })(),
+  secondaryModel: (() => {
+    const raw = (process.env.GROQ_SECONDARY_MODEL || 'openai/gpt-oss-20b').trim();
+    if (!raw || raw.startsWith('gsk_') || raw.startsWith('xai-') || raw.startsWith('sk-') || raw.startsWith('AIza')) {
+      return 'openai/gpt-oss-20b';
+    }
+    return raw;
+  })(),
   requestTimeoutMs: 120_000,
   maxRetriesBeforeFirstToken: 2,
   baseBackoffMs: 500,

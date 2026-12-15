@@ -53,10 +53,16 @@ export function selectGroqModel(params: {
   const allowDowngrade = Boolean(params.allowModelDowngrade ?? GROQ_CONFIG.allowModelDowngradeOnFallback);
 
   if (params.explicitModel) {
+    const isKey =
+      params.explicitModel.startsWith('gsk_') ||
+      params.explicitModel.startsWith('xai-') ||
+      params.explicitModel.startsWith('sk-') ||
+      params.explicitModel.startsWith('AIza');
+    const modelToUse = isKey ? GROQ_CONFIG.primaryModel : params.explicitModel;
     const tier: ModelTier =
-      params.explicitModel === GROQ_CONFIG.secondaryModel ? 'secondary_fast' : 'primary_high';
+      modelToUse === GROQ_CONFIG.secondaryModel ? 'secondary_fast' : 'primary_high';
     return {
-      model: params.explicitModel,
+      model: modelToUse,
       tier,
       allowExplicitDowngrade: allowDowngrade,
       reason: 'Explicit model configured for request.',

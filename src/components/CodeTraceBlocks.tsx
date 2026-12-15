@@ -41,7 +41,7 @@ export function ExpandModal({
         className="w-full max-w-5xl max-h-[92vh] rounded-lg bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant shadow-2xl flex flex-col overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
-        <header className="px-5 py-3.5 border-b border-light-outline-variant dark:border-dark-outline-variant flex items-center justify-between gap-4 bg-light-surface-container-low dark:bg-dark-surface-container">
+        <header className="px-4 sm:px-5 py-3 sm:py-3.5 border-b border-light-outline-variant dark:border-dark-outline-variant flex items-center justify-between gap-3 sm:gap-4 bg-light-surface-container-low dark:bg-dark-surface-container">
           <div className="min-w-0">
             <h3 className="font-headline text-headline-sm text-light-on-surface dark:text-dark-on-surface truncate">
               {title}
@@ -56,7 +56,7 @@ export function ExpandModal({
             type="button"
             onClick={onClose}
             aria-label="Close expanded view"
-            className="inline-flex items-center gap-1.5 rounded-full border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-low px-3.5 py-1.5 font-label text-label-md text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container shrink-0"
+            className="inline-flex items-center gap-1.5 rounded-full border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-low px-3 sm:px-3.5 py-1.5 font-label text-label-md text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container shrink-0"
           >
             <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
               close_fullscreen
@@ -64,7 +64,7 @@ export function ExpandModal({
             <span>Close</span>
           </button>
         </header>
-        <div className="flex-1 overflow-auto p-5 sm:p-6">{children}</div>
+        <div className="flex-1 overflow-auto p-4 sm:p-6">{children}</div>
       </div>
     </div>
   );
@@ -316,7 +316,7 @@ export function SyntaxCodeBlock({
   };
 
   const renderLines = (compact: boolean) => (
-    <div className={`overflow-x-auto ${compact ? 'p-4' : 'p-5'} font-mono text-mono-md leading-relaxed`}>
+    <div className={`overflow-x-auto ${compact ? 'p-3 sm:p-4' : 'p-4 sm:p-5'} font-mono text-mono-sm sm:text-mono-md leading-relaxed`}>
       <table className="w-full border-collapse">
         <tbody>
           {lines.map((line, idx) => {
@@ -325,7 +325,7 @@ export function SyntaxCodeBlock({
               <tr key={idx} className="hover:bg-light-surface-container-low/70 dark:hover:bg-dark-surface-container/60">
                 <td
                   aria-hidden="true"
-                  className="select-none pr-4 text-right align-top text-light-outline dark:text-dark-outline tabular-nums text-mono-sm w-8"
+                  className="select-none pr-3 sm:pr-4 text-right align-top text-light-outline dark:text-dark-outline tabular-nums text-mono-sm w-7 sm:w-8"
                 >
                   {idx + 1}
                 </td>
@@ -350,9 +350,9 @@ export function SyntaxCodeBlock({
 
   return (
     <>
-      <div className="my-4 rounded-md bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant overflow-hidden">
-        <div className="px-4 py-2 bg-light-surface-container-low dark:bg-dark-surface-container border-b border-light-outline-variant dark:border-dark-outline-variant flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
+      <div className="my-3 md:my-4 rounded-md bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant overflow-hidden min-w-0 max-w-full">
+        <div className="px-3.5 sm:px-4 py-2 bg-light-surface-container-low dark:bg-dark-surface-container border-b border-light-outline-variant dark:border-dark-outline-variant flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2 min-w-0">
             <span className="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant uppercase">
               {language || 'code'}
             </span>
@@ -458,7 +458,7 @@ export function CalloutBlock({ payload }: { payload: CalloutPayload }) {
   const meta = variantMeta[variant] || variantMeta.note;
 
   return (
-    <aside className={`my-4 rounded-md border p-5 flex flex-col gap-3 ${meta.surfaceClass}`}>
+    <aside className={`my-3 md:my-4 rounded-md border p-4 sm:p-5 flex flex-col gap-3 min-w-0 max-w-full ${meta.surfaceClass}`}>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <span className={`material-symbols-outlined text-[18px] ${meta.accentClass}`} aria-hidden="true">
@@ -528,10 +528,10 @@ export function PseudocodeTraceBlock({ payload }: { payload: TracePayload }) {
   if (pseudocode.length === 0 && steps.length === 0) return null;
 
   const renderBody = () => (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-4 min-w-0">
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
         {/* Pseudocode lines */}
-        <div className="lg:col-span-5 rounded-DEFAULT bg-light-surface-container-low dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant p-3.5 overflow-x-auto">
+        <div className="lg:col-span-5 min-w-0 rounded-DEFAULT bg-light-surface-container-low dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant p-3.5 overflow-x-auto">
           <div className="font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant mb-2">
             Algorithm steps
           </div>
@@ -559,7 +559,7 @@ export function PseudocodeTraceBlock({ payload }: { payload: TracePayload }) {
         </div>
 
         {/* Variable execution trace table */}
-        <div className="lg:col-span-7 rounded-DEFAULT bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-3.5 overflow-x-auto">
+        <div className="lg:col-span-7 min-w-0 rounded-DEFAULT bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-3.5 overflow-x-auto">
           <div className="font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant mb-2">
             Variable execution trace
           </div>
@@ -654,7 +654,7 @@ export function PseudocodeTraceBlock({ payload }: { payload: TracePayload }) {
                 Next
               </button>
             </div>
-            <label className="flex items-center gap-2.5 flex-1 min-w-[180px] max-w-xs">
+            <label className="flex items-center gap-2.5 flex-1 min-w-[140px] sm:min-w-[180px] w-full sm:w-auto max-w-xs">
               <span className="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums shrink-0">
                 Step {activeStepIdx + 1}/{steps.length}
               </span>
@@ -680,9 +680,9 @@ export function PseudocodeTraceBlock({ payload }: { payload: TracePayload }) {
 
   return (
     <>
-      <section className="my-4 rounded-md bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-5 flex flex-col gap-4">
+      <section className="my-3 md:my-4 rounded-md bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-4 sm:p-5 flex flex-col gap-4 min-w-0 max-w-full">
         <header className="flex flex-wrap items-center justify-between gap-2">
-          <div>
+          <div className="min-w-0">
             <span className="font-label text-label-md text-light-primary dark:text-dark-primary">
               {payload.title || 'Pseudocode & execution trace'}
             </span>
@@ -739,9 +739,9 @@ export function ProofBlock({ payload }: { payload: ProofPayload }) {
           {visibleSteps.map((step, idx) => (
             <li
               key={idx}
-              className="rounded-DEFAULT bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-4 flex flex-col gap-2"
+              className="rounded-DEFAULT bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-3.5 sm:p-4 flex flex-col gap-2 min-w-0"
             >
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <span className="font-mono text-mono-sm text-light-primary dark:text-dark-primary tabular-nums">
                   Step {idx + 1}
                 </span>
@@ -752,7 +752,7 @@ export function ProofBlock({ payload }: { payload: ProofPayload }) {
                 )}
               </div>
               {step.math && (
-                <div className="overflow-x-auto py-1">
+                <div className="overflow-x-auto py-1 max-w-full">
                   <SimpleMathMarkdown text={step.math.includes('$') ? step.math : `$$${step.math}$$`} compact />
                 </div>
               )}
@@ -762,7 +762,7 @@ export function ProofBlock({ payload }: { payload: ProofPayload }) {
         </ol>
 
         {!showAll && revealedCount < steps.length && (
-          <div className="flex flex-wrap items-center gap-3">
+          <div className="flex flex-wrap items-center gap-2.5 sm:gap-3">
             <button
               type="button"
               onClick={() => setRevealedCount((c) => Math.min(steps.length, c + 1))}
@@ -791,20 +791,20 @@ export function ProofBlock({ payload }: { payload: ProofPayload }) {
 
   return (
     <>
-      <section className="my-4 rounded-md bg-light-surface-container-low dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant p-5 flex flex-col gap-3">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2 min-w-0">
-            <span className="material-symbols-outlined text-[18px] text-light-primary dark:text-dark-primary" aria-hidden="true">
+      <section className="my-3 md:my-4 rounded-md bg-light-surface-container-low dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant p-4 sm:p-5 flex flex-col gap-3 min-w-0 max-w-full">
+        <div className="flex flex-wrap items-center justify-between gap-2.5 sm:gap-3">
+          <div className="flex items-center gap-2 min-w-0 flex-1">
+            <span className="material-symbols-outlined text-[18px] text-light-primary dark:text-dark-primary shrink-0" aria-hidden="true">
               functions
             </span>
             <span className="font-headline text-headline-sm text-light-on-surface dark:text-dark-on-surface truncate">
               {payload.title || 'Step-by-step proof'}
             </span>
-            <span className="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">
+            <span className="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums shrink-0">
               · {steps.length} steps
             </span>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 shrink-0">
             <button
               type="button"
               onClick={() => setExpanded(true)}

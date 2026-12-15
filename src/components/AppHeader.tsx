@@ -14,12 +14,12 @@ export function AppHeader({ activeView, user, onNavigate }: AppHeaderProps) {
 
   return (
     <header className="sticky top-0 z-30 bg-light-surface dark:bg-dark-surface border-b border-light-outline-variant dark:border-dark-outline-variant">
-      <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4 sm:gap-6">
-        <div className="flex items-center gap-4 sm:gap-8 min-w-0">
+      <div className="max-w-6xl mx-auto px-4 md:px-6 h-14 md:h-16 flex items-center justify-between gap-3 md:gap-6">
+        <div className="flex items-center gap-4 md:gap-8 min-w-0">
           <button
             type="button"
             onClick={() => onNavigate('home')}
-            className="flex items-center gap-2.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary rounded-sm shrink-0"
+            className="flex items-center gap-2 md:gap-2.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary rounded-sm shrink-0"
           >
             <span className="inline-flex items-center justify-center w-8 h-8 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary">
               <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
@@ -31,7 +31,7 @@ export function AppHeader({ activeView, user, onNavigate }: AppHeaderProps) {
             </span>
           </button>
 
-          <nav aria-label="Primary navigation" className="hidden sm:flex items-center gap-2">
+          <nav aria-label="Primary navigation" className="hidden md:flex items-center gap-2">
             <button
               type="button"
               onClick={() => onNavigate('home')}
@@ -67,42 +67,14 @@ export function AppHeader({ activeView, user, onNavigate }: AppHeaderProps) {
             aria-label={`Account settings for ${user.fullName}`}
             className={
               activeView === 'settings'
-                ? 'inline-flex items-center justify-center w-9 h-9 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary ring-2 ring-light-primary dark:ring-dark-primary ring-offset-2 ring-offset-light-surface dark:ring-offset-dark-surface font-label text-label-md'
-                : 'inline-flex items-center justify-center w-9 h-9 rounded-full bg-light-surface-container-high dark:bg-dark-surface-container-high text-light-on-surface dark:text-dark-on-surface font-label text-label-md transition-colors duration-state-change ease-state-change hover:bg-light-surface-variant dark:hover:bg-dark-surface-variant focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary'
+                ? 'inline-flex items-center justify-center w-8 h-8 md:w-9 md:h-9 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary ring-2 ring-light-primary dark:ring-dark-primary ring-offset-2 ring-offset-light-surface dark:ring-offset-dark-surface font-label text-label-md'
+                : 'inline-flex items-center justify-center w-8 h-8 md:w-9 md:h-9 rounded-full bg-light-surface-container-high dark:bg-dark-surface-container-high text-light-on-surface dark:text-dark-on-surface font-label text-label-md transition-colors duration-state-change ease-state-change hover:bg-light-surface-variant dark:hover:bg-dark-surface-variant focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary'
             }
           >
             {user.initials}
           </button>
         </div>
       </div>
-
-      {/* Mobile navigation strip */}
-      <nav
-        aria-label="Mobile navigation"
-        className="flex sm:hidden items-center gap-1.5 px-4 pb-2.5 overflow-x-auto"
-      >
-        <button
-          type="button"
-          onClick={() => onNavigate('home')}
-          className={navBtnClass(activeView === 'home')}
-        >
-          Home
-        </button>
-        <button
-          type="button"
-          onClick={() => onNavigate('workspaces')}
-          className={navBtnClass(activeView === 'workspaces')}
-        >
-          My Workspaces
-        </button>
-        <button
-          type="button"
-          onClick={() => onNavigate('explore')}
-          className={navBtnClass(activeView === 'explore')}
-        >
-          Explore Courses
-        </button>
-      </nav>
     </header>
   );
 }

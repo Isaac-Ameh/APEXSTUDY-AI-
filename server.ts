@@ -14,6 +14,25 @@ import {
   getConfiguredModels,
   validateAiEnvironmentAtStartup,
 } from './server/ai/index';
+import { handleAuthSync, handleUpdateProfile, handleGetSubscriptionStatus, handleCheckout, handleVerifyPayment } from './server/subscriptionRouter';
+import { isSupabaseConfigured, hasSupabaseServiceRole, supabaseAdmin } from './server/supabaseClient';
+import { clerkMiddleware } from '@clerk/express';
+
+function sanitizeClerkKey(raw: string | undefined, expectedPrefixes: string[]): string | null {
+  if (!raw) return null;
+  let value = raw.trim().replace(/^["']+|["']+$/g, '').trim();
+  const eqIndex = value.indexOf('=');
+  if (eqIndex > 0) {
+    const prefixName = value.slice(0, eqIndex).trim();
+    if (/^(VITE_)?CLERK_[A-Z_]+$/.test(prefixName)) {
+      value = value.slice(eqIndex + 1).trim().replace(/^["']+|["']+$/g, '').trim();
+    }
+  }
+  if (!value || value.startsWith('MY_')) return null;
+  if (!expectedPrefixes.some((prefix) => value.startsWith(prefix))) return null;
+  if (value.length < 20) return null;
+  return value;
+}
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -58,19 +77,88 @@ async function extractDocxText(base64Data: string): Promise<string> {
 
 validateAiEnvironmentAtStartup();
 
+const clerkPublishableKey =
+  sanitizeClerkKey(process.env.CLERK_PUBLISHABLE_KEY, ['pk_test_', 'pk_live_']) ||
+  sanitizeClerkKey(process.env.VITE_CLERK_PUBLISHABLE_KEY, ['pk_test_', 'pk_live_']);
+const clerkSecretKey = sanitizeClerkKey(process.env.CLERK_SECRET_KEY, ['sk_test_', 'sk_live_']);
+
+if (clerkPublishableKey) {
+  process.env.CLERK_PUBLISHABLE_KEY = clerkPublishableKey;
+  if (!sanitizeClerkKey(process.env.VITE_CLERK_PUBLISHABLE_KEY, ['pk_test_', 'pk_live_'])) {
+    process.env.VITE_CLERK_PUBLISHABLE_KEY = clerkPublishableKey;
+  }
+} else {
+  delete process.env.CLERK_PUBLISHABLE_KEY;
+}
+
+if (clerkSecretKey) {
+  process.env.CLERK_SECRET_KEY = clerkSecretKey;
+} else {
+  delete process.env.CLERK_SECRET_KEY;
+}
+
+const isClerkBackendConfigured = Boolean(clerkPublishableKey && clerkSecretKey);
+
 const app = express();
 app.use(express.json({ limit: '50mb' }));
 
+if (isClerkBackendConfigured && clerkPublishableKey && clerkSecretKey) {
+  app.use(
+    '/api',
+    clerkMiddleware({
+      publishableKey: clerkPublishableKey,
+      secretKey: clerkSecretKey,
+    })
+  );
+} else {
+  console.warn(
+    '[auth] Clerk backend verification disabled: set valid CLERK_PUBLISHABLE_KEY (or VITE_CLERK_PUBLISHABLE_KEY) and CLERK_SECRET_KEY in environment secrets.'
+  );
+}
+
+// Public non-sensitive Clerk configuration endpoint so frontend can load publishable key from Secrets
+app.get('/api/auth/config', (_req, res) => {
+  res.json({
+    configured: Boolean(clerkPublishableKey),
+    publishableKey: clerkPublishableKey,
+    backendVerified: isClerkBackendConfigured,
+  });
+});
+
 // Health check (exposes non-sensitive provider/model config & aggregate health only)
-app.get('/api/health', (_req, res) => {
+app.get('/api/health', async (_req, res) => {
   const orchestrator = getAiOrchestrator();
   const report = orchestrator.getHealthReport();
+  const supabaseConfigured = isSupabaseConfigured();
+  let supabaseTablesReady = false;
+  let supabaseStatusMessage: string | null = null;
+
+  if (supabaseConfigured) {
+    try {
+      const { error } = await supabaseAdmin
+        .from('user_profiles')
+        .select('id')
+        .limit(1);
+      if (error) {
+        supabaseStatusMessage = error.message;
+      } else {
+        supabaseTablesReady = true;
+      }
+    } catch (err: unknown) {
+      supabaseStatusMessage = err instanceof Error ? err.message : String(err);
+    }
+  }
+
   res.json({
     ok: true,
     provider: orchestrator.name,
     model: getConfiguredModel(),
     models: getConfiguredModels(),
     health: report.primary.health,
+    supabaseConfigured,
+    supabaseServiceRole: hasSupabaseServiceRole(),
+    supabaseTablesReady,
+    supabaseStatusMessage,
   });
 });
 
@@ -79,6 +167,13 @@ app.get('/api/ai/health', (_req, res) => {
   const orchestrator = getAiOrchestrator();
   res.json(orchestrator.getHealthReport());
 });
+
+// Subscription & Auth Sync Routes
+app.post('/api/auth/sync', handleAuthSync);
+app.put('/api/auth/profile', handleUpdateProfile);
+app.get('/api/subscription/status', handleGetSubscriptionStatus);
+app.post('/api/subscription/checkout', handleCheckout);
+app.post('/api/subscription/verify', handleVerifyPayment);
 
 // 1. Extract & validate uploaded material
 app.post('/api/materials/extract', async (req, res) => {
@@ -342,22 +437,35 @@ app.post('/api/outlines/generate', async (req, res) => {
 
     const usable = (materials || []).filter((m) => m.status === 'extracted' && m.extractedText);
     const hasOfficialOutline = usable.some((m) => m.role === 'outline');
+    const hasPastQuestions = usable.some((m) => m.role === 'past_questions');
 
+    const perFileLimit = usable.length <= 2 ? 12000 : usable.length <= 4 ? 7500 : 5000;
     const materialBlock = usable
-      .map((m) => `--- FILE: ${m.filename} (role: ${m.role}) ---\n${(m.extractedText || '').slice(0, 6000)}`)
-      .join('\n\n');
+      .map((m) => `--- FILE: ${m.filename} (role: ${m.role}) ---\n${(m.extractedText || '').slice(0, perFileLimit)}`)
+      .join('\n\n')
+      .slice(0, 32000);
 
-    const prompt = `You are structuring a university course outline for "${workspaceName}" (${courseCode || 'no code'}, context: ${institutionContext || 'general university level'}).
+    const prompt = `You are structuring a complete, realistic university course outline for "${workspaceName}" (${courseCode || 'no code'}, context: ${institutionContext || 'University 100-level'}).
 ${
   hasOfficialOutline
-    ? 'An official course outline was supplied. Preserve its primary topic sequence faithfully.'
-    : 'No official syllabus was supplied. Propose a clear, logical 5 to 6 topic sequence inferred from the uploaded materials (or standard university sequence for this course title if materials are sparse).'
+    ? 'An official course syllabus/outline was supplied. Preserve EVERY topic, unit, and chapter in its exact order without merging or skipping topics.'
+    : 'No standalone syllabus file was tagged, so infer the full, authentic university topic sequence directly from the lecture materials, chapter headings, and past questions.'
+}
+${
+  hasPastQuestions
+    ? 'Past questions/CAs are supplied: ensure every distinct exam topic tested in the past questions is explicitly represented in the outline with its past-question source reference.'
+    : ''
 }
 
-Materials:
-${materialBlock || 'No uploaded materials yet; propose a crisp starter outline for the course title.'}
+Important sizing rules:
+- Do NOT artificially compress a full course into 4–6 generic topics.
+- Extract the genuine number of distinct teachable topics supported by the materials and university curriculum (often 8 to 20+ topics for a full semester course, or fewer only if the uploaded material truly covers just a small unit).
+- Keep each topic focused enough for one clear step-by-step study lesson, ordered logically from foundations to advanced applications.
 
-Return 5 to 7 concise, ordered topics with a 1-sentence objective/summary and source reference.`;
+Materials:
+${materialBlock || 'No uploaded materials yet; propose a complete, realistic semester topic sequence for this exact course title and level.'}
+
+Return all ordered topics with a concise 1-sentence learning objective/summary and exact source reference.`;
 
     const response = await provider.generateResponse({
       requestId,
@@ -366,7 +474,8 @@ Return 5 to 7 concise, ordered topics with a 1-sentence objective/summary and so
       workspaceId,
       endpointTag: 'outlines.generate',
       input: prompt,
-      reasoningEffort: 'low',
+      reasoningEffort: 'medium',
+      maxOutputTokens: 4096,
       jsonSchema: {
         name: 'course_outline',
         strict: true,
@@ -399,7 +508,7 @@ Return 5 to 7 concise, ordered topics with a 1-sentence objective/summary and so
 
     return res.json({
       origin: hasOfficialOutline ? 'provided' : 'inferred',
-      topics: (parsed.topics || []).slice(0, 8),
+      topics: (parsed.topics || []).slice(0, 32),
       usage: response.usage,
     });
   } catch (err) {
@@ -847,8 +956,11 @@ You have interactive visual, mathematical, code, trace, proof, and 3D tools buil
      {"title":"Algorithm Trace Title","subtitle":"e.g. Binary Search on [2,5,8,12]","pseudocode":["line 1","line 2"],"variables":["low","high","mid"],"steps":[{"step":1,"line":1,"values":{"low":0,"high":3,"mid":1},"note":"What happens here"}]}
 
 2. **Interactive 2D Diagrams, Subject Visuals, Simulations & Step Animations** (\`\`\`apex-visual):
-   Use \`kind\` chosen from: \`"flowchart"\`, \`"cs_structure"\`, \`"math_plot"\`, \`"physics_circuit"\`, \`"physics_diagram"\`, \`"biology_diagram"\`, \`"chemistry_reaction"\`, \`"annotated_figure"\`.
+   Use \`kind\` chosen from: \`"flowchart"\`, \`"cs_structure"\`, \`"math_plot"\`, \`"venn_diagram"\`, \`"physics_circuit"\`, \`"physics_diagram"\`, \`"biology_diagram"\`, \`"chemistry_reaction"\`, \`"annotated_figure"\`.
    - Common fields: \`{"kind":"...","title":"...","subtitle":"...","caption":"..."}\`
+   - **Set Theory & Venn diagrams** (\`kind:"venn_diagram"\`):
+     ALWAYS use \`kind:"venn_diagram"\` (NOT a static flowchart!) when demonstrating set operations like $A \\setminus B$, $B \\setminus A$ ("elements in B but not A"), intersection $A \\cap B$, union $A \\cup B$, or complement!
+     Include \`"vennConfig":{"universalLabel":"U","setA":{"label":"A"},"setB":{"label":"B"},"regions":{"onlyA":["1","2"],"intersection":["3","4"],"onlyB":["5","6"],"outside":["7"]},"activeOperation":"intersection"}\` and optional \`"steps":[{"title":"Elements in B but not A (B \\\\ A)","description":"...","activeOperation":"onlyB"},{"title":"Elements in both A and B (A ∩ B)","description":"...","activeOperation":"intersection"}]\` so the shaded region updates dynamically!
    - **Clickable interactive diagrams / flowcharts / CS structures / biology / annotated figures**:
      Include \`"parts":[{"id":"p1","label":"Node/Organelle/Pin","sublabel":"short tag","description":"Detailed explanation revealed when clicked","shape":"box|circle|diamond|ellipse|pill|pin","x":140,"y":120,"color":"primary|secondary|neutral|accent"}]\` and \`"edges":[{"from":"p1","to":"p2","label":"optional"}]\`. (Canvas coordinate space is roughly x: 70..570, y: 60..280.)
      Add \`"steps":[{"title":"Stage 1","description":"...","highlightIds":["p1"]}]\` to enable Play/Pause, step scrubber, and Next-step animation controls!
@@ -1025,7 +1137,11 @@ app.post('/api/tutor/stream', async (req, res) => {
       taskDirective = `TASK: Teach Topic ${topicIndex} of ${totalTopics}: "${topicTitle}"${
         topicSummary ? ` (${topicSummary})` : ''
       }.
-Deliver a rich, progressive, conversational university-level lesson suited to this subject. Build intuition first, teach the substance clearly with well-chosen examples/representations, check understanding naturally at the right moment, and include a concise Topic Summary.`;
+Deliver a rich, structured, step-by-step university lesson grounded in the course materials and past questions:
+1. Intuitive opening explaining what the concept is and why it matters in exams and real systems.
+2. Clear progressive teaching steps (e.g. Step 1, Step 2, Step 3...) breaking down mechanisms, definitions, derivations, or problem-solving methods.
+3. Concrete worked example(s) and interactive visuals, formulas, proofs, traces, or 3D models wherever they deepen understanding.
+4. Concise Topic Summary / Key Takeaways plus 1–2 focused Understanding Check questions matching the target exam style.`;
     } else if (requestType === 'hint') {
       taskDirective = `TASK: The student asked for a hint on the pending understanding check question(s). Give a warm, helpful nudge that guides their thinking without giving away the answer.`;
     } else if (requestType === 'revision') {
@@ -1191,17 +1307,21 @@ ${evidence}`;
   }
 });
 
-// 5. Generate Practice Exam questions with provenance labels
+// 5. Generate Practice Exam or Topic Quiz questions (batched for 40-60 MCQs + multi-part Theory Q1-Q5)
 app.post('/api/exams/generate', async (req, res) => {
   const provider = getAiProvider();
   try {
     const {
       courseTitle,
       courseCode,
+      mode = 'exam',
       format,
       questionCount,
+      objectiveCount: rawObjectiveCount,
+      theoryCount: rawTheoryCount,
       topics,
       groundingContext,
+      pastQuestionsContext,
       requestId,
       idempotencyKey,
       studentId,
@@ -1209,94 +1329,323 @@ app.post('/api/exams/generate', async (req, res) => {
     } = req.body as {
       courseTitle: string;
       courseCode?: string;
+      mode?: 'exam' | 'quiz';
       format: 'objective' | 'theory' | 'mixed';
       questionCount: number;
+      objectiveCount?: number;
+      theoryCount?: number;
       topics: string[];
       groundingContext?: string;
+      pastQuestionsContext?: string;
       requestId?: string;
       idempotencyKey?: string;
       studentId?: string;
       workspaceId?: string;
     };
 
-    const objCount =
-      format === 'objective' ? questionCount : format === 'mixed' ? Math.max(4, questionCount - 2) : 0;
-    const theoryCount =
-      format === 'theory' ? questionCount : format === 'mixed' ? Math.min(2, Math.max(1, questionCount - objCount)) : 0;
+    const safeTopics = Array.isArray(topics) && topics.length > 0 ? topics : ['General Course Topics'];
+    const targetObjCount =
+      typeof rawObjectiveCount === 'number'
+        ? Math.max(0, Math.min(60, Math.round(rawObjectiveCount)))
+        : format === 'objective'
+          ? Math.max(1, Math.min(60, questionCount))
+          : format === 'mixed'
+            ? Math.max(4, Math.min(60, questionCount - 2))
+            : 0;
+    const targetTheoryCount =
+      typeof rawTheoryCount === 'number'
+        ? Math.max(0, Math.min(8, Math.round(rawTheoryCount)))
+        : format === 'theory'
+          ? Math.max(1, Math.min(8, questionCount))
+          : format === 'mixed'
+            ? Math.min(5, Math.max(1, questionCount - targetObjCount))
+            : 0;
 
-    const prompt = `Create a university-level Practice Exam for "${courseTitle}" (${courseCode || ''}) covering these topics:
-${topics.map((t, i) => `${i + 1}. ${t}`).join('\n')}
+    const pastBlock = (pastQuestionsContext || '').trim().slice(0, 4500);
+    const notesBlock = (groundingContext || '').trim().slice(0, 4500);
+    const assessmentLabel = mode === 'quiz' ? 'Topic Quiz' : 'University Practice Examination';
 
-Requested structure:
-- Objective MCQs: ${objCount} questions (2 marks each, 4 options A/B/C/D, exact correctIndex 0..3, concise explanation)
-- Theory / Free-response questions: ${theoryCount} questions (10 marks each, with Part (a) [4 marks] and Part (b) [6 marks], plus markingGuide)
-
-Grounding materials:
-${(groundingContext || '').slice(0, 9000)}
-
-Every question MUST carry one of the exact topic titles listed above in topicTitle.`;
-
-    const response = await provider.generateResponse({
-      requestId,
-      idempotencyKey,
-      studentId,
-      workspaceId,
-      endpointTag: 'exams.generate',
-      input: prompt,
-      reasoningEffort: 'medium',
-      jsonSchema: {
-        name: 'practice_exam',
-        strict: true,
-        schema: {
-          type: 'object',
-          properties: {
-            objectiveQuestions: {
-              type: 'array',
-              items: {
-                type: 'object',
-                properties: {
-                  topicTitle: { type: 'string' },
-                  prompt: { type: 'string' },
-                  options: { type: 'array', items: { type: 'string' } },
-                  correctIndex: { type: 'integer' },
-                  explanation: { type: 'string' },
-                },
-                required: ['topicTitle', 'prompt', 'options', 'correctIndex', 'explanation'],
-                additionalProperties: false,
+    const objectiveSchema = {
+      name: 'objective_batch',
+      strict: true,
+      schema: {
+        type: 'object',
+        properties: {
+          objectiveQuestions: {
+            type: 'array',
+            items: {
+              type: 'object',
+              properties: {
+                topicTitle: { type: 'string' },
+                prompt: { type: 'string' },
+                options: { type: 'array', items: { type: 'string' } },
+                correctIndex: { type: 'integer' },
+                explanation: { type: 'string' },
               },
-            },
-            theoryQuestions: {
-              type: 'array',
-              items: {
-                type: 'object',
-                properties: {
-                  topicTitle: { type: 'string' },
-                  partAPrompt: { type: 'string' },
-                  partAMarks: { type: 'integer' },
-                  partBPrompt: { type: 'string' },
-                  partBMarks: { type: 'integer' },
-                  markingGuide: { type: 'string' },
-                },
-                required: ['topicTitle', 'partAPrompt', 'partAMarks', 'partBPrompt', 'partBMarks', 'markingGuide'],
-                additionalProperties: false,
-              },
+              required: ['topicTitle', 'prompt', 'options', 'correctIndex', 'explanation'],
+              additionalProperties: false,
             },
           },
-          required: ['objectiveQuestions', 'theoryQuestions'],
-          additionalProperties: false,
         },
+        required: ['objectiveQuestions'],
+        additionalProperties: false,
       },
-    });
+    };
 
-    const parsed = parseJsonResponse<Record<string, unknown>>(response.text);
-    return res.json({ ...parsed, usage: response.usage });
+    const theorySchema = {
+      name: 'theory_section',
+      strict: true,
+      schema: {
+        type: 'object',
+        properties: {
+          theoryQuestions: {
+            type: 'array',
+            items: {
+              type: 'object',
+              properties: {
+                topicTitle: { type: 'string' },
+                subParts: {
+                  type: 'array',
+                  items: {
+                    type: 'object',
+                    properties: {
+                      label: { type: 'string' },
+                      prompt: { type: 'string' },
+                      marks: { type: 'integer' },
+                    },
+                    required: ['label', 'prompt', 'marks'],
+                    additionalProperties: false,
+                  },
+                },
+                markingGuide: { type: 'string' },
+              },
+              required: ['topicTitle', 'subParts', 'markingGuide'],
+              additionalProperties: false,
+            },
+          },
+        },
+        required: ['theoryQuestions'],
+        additionalProperties: false,
+      },
+    };
+
+    interface RawObjQ {
+      topicTitle: string;
+      prompt: string;
+      options: string[];
+      correctIndex: number;
+      explanation: string;
+    }
+
+    interface RawTheoryQ {
+      topicTitle: string;
+      subParts?: Array<{ label: string; prompt: string; marks: number }>;
+      partAPrompt?: string;
+      partAMarks?: number;
+      partBPrompt?: string;
+      partBMarks?: number;
+      markingGuide: string;
+    }
+
+    const generateObjectiveBatch = async (
+      count: number,
+      batchIndex: number,
+      totalBatches: number,
+      avoidPrompts: string[] = []
+    ): Promise<RawObjQ[]> => {
+      if (count <= 0) return [];
+      // Rotate topic emphasis per batch so 40-60 MCQs spread evenly across selected topics without duplicating stems
+      const rotatedTopics = safeTopics.map((_, i) => safeTopics[(i + batchIndex * 2) % safeTopics.length]);
+      const avoidSection =
+        avoidPrompts.length > 0
+          ? `\nDo NOT repeat or closely paraphrase any of these already-generated stems:\n${avoidPrompts
+              .slice(-25)
+              .map((p, i) => `${i + 1}. ${p.slice(0, 120)}`)
+              .join('\n')}`
+          : '';
+
+      const prompt = `Create EXACTLY ${count} distinct 100-level university Objective MCQs (batch ${batchIndex + 1} of ${totalBatches}) for a ${assessmentLabel} in "${courseTitle}" (${courseCode || ''}).
+
+SELECTED TOPICS (every question MUST carry one of these exact topicTitle strings, distributed fairly across them):
+${rotatedTopics.map((t, i) => `${i + 1}. ${t}`).join('\n')}
+
+PAST QUESTIONS & STYLE REFERENCE (PRIORITIZE past questions and closely modeled variations matching their phrasing, notation, calculations, and difficulty):
+${pastBlock || 'Use standard 100-level university past-question rigor and phrasing.'}
+
+COURSE GROUNDING NOTES:
+${notesBlock || 'Standard 100-level university curriculum.'}
+
+Requirements:
+- Return a single JSON object {"objectiveQuestions": [...]} containing EXACTLY ${count} items (never return a top-level bare array).
+- Each item: {"topicTitle", "prompt", "options" (4 choices), "correctIndex" (0..3), "explanation"}.
+- Use clean Unicode math notation (∪, ∩, \\, ∈, ⊆, x², √, π, ≤, ≥, ×, ≠) instead of raw \\(...\\) LaTeX backslashes.
+- Questions must look like authentic past-paper / closely-modeled variations for this specific course.${avoidSection}`;
+
+      const extractObjArray = (rawText: string): RawObjQ[] => {
+        const parsed = parseJsonResponse<{ objectiveQuestions?: RawObjQ[] } | RawObjQ[]>(rawText);
+        if (Array.isArray(parsed)) return parsed;
+        return Array.isArray(parsed?.objectiveQuestions) ? parsed.objectiveQuestions : [];
+      };
+
+      try {
+        const resp = await provider.generateResponse({
+          requestId: requestId ? `${requestId}-obj-${batchIndex}` : undefined,
+          idempotencyKey: idempotencyKey ? `${idempotencyKey}-obj-${batchIndex}` : undefined,
+          studentId,
+          workspaceId,
+          endpointTag: 'exams.generate.objective',
+          input: prompt,
+          reasoningEffort: 'low',
+          maxOutputTokens: 4096,
+          jsonSchema: objectiveSchema,
+        });
+        return extractObjArray(resp.text);
+      } catch (batchErr) {
+        const msg = batchErr instanceof Error ? batchErr.message.toLowerCase() : '';
+        if (msg.includes('jsonschema') || msg.includes('failed_generation') || msg.includes('schema')) {
+          const retryResp = await provider.generateResponse({
+            requestId: requestId ? `${requestId}-obj-${batchIndex}-r` : undefined,
+            studentId,
+            workspaceId,
+            endpointTag: 'exams.generate.objective',
+            input: `${prompt}\n\nIMPORTANT: Output ONLY valid JSON {"objectiveQuestions":[...]}.`,
+            reasoningEffort: 'low',
+            maxOutputTokens: 4096,
+          });
+          return extractObjArray(retryResp.text);
+        }
+        throw batchErr;
+      }
+    };
+
+    const generateTheorySection = async (count: number): Promise<RawTheoryQ[]> => {
+      if (count <= 0) return [];
+      const prompt = `Create EXACTLY ${count} university-style Theory questions for a ${assessmentLabel} in "${courseTitle}" (${courseCode || ''}).
+
+SELECTED TOPICS (every question MUST carry one of these exact topicTitle strings):
+${safeTopics.map((t, i) => `${i + 1}. ${t}`).join('\n')}
+
+PAST QUESTIONS & THEORY REFERENCE (Model each question directly on real university past theory papers — each numbered question MUST contain multi-part sub-questions / "babies"):
+${pastBlock || 'Use authentic 100-level university past theory paper structure.'}
+
+COURSE GROUNDING NOTES:
+${notesBlock || 'Standard 100-level university curriculum.'}
+
+Requirements:
+- Return a single JSON object {"theoryQuestions": [...]} containing EXACTLY ${count} theory questions (never return a top-level bare array).
+- EVERY theory question MUST have 2 to 3 structured sub-parts in \`subParts\` ("babies") labeled "(a)", "(b)", "(c)" (e.g. (a) definition/state law [2-3 marks], (b) explain mechanism / prove / classify [3-4 marks], (c) worked calculation / application / compare [3-4 marks]), whose marks sum to 10 marks per main question.
+- Use clean Unicode math symbols rather than raw LaTeX backslashes, and provide a thorough \`markingGuide\` awarding explicit partial marks for each sub-part.`;
+
+      const resp = await provider.generateResponse({
+        requestId: requestId ? `${requestId}-th` : undefined,
+        idempotencyKey: idempotencyKey ? `${idempotencyKey}-th` : undefined,
+        studentId,
+        workspaceId,
+        endpointTag: 'exams.generate.theory',
+        input: prompt,
+        reasoningEffort: 'medium',
+        maxOutputTokens: 4096,
+        jsonSchema: theorySchema,
+      });
+
+      const parsed = parseJsonResponse<{ theoryQuestions?: RawTheoryQ[] } | RawTheoryQ[]>(resp.text);
+      const rawList = Array.isArray(parsed)
+        ? parsed
+        : Array.isArray(parsed.theoryQuestions)
+          ? parsed.theoryQuestions
+          : [];
+      return rawList.map((q) => {
+        const cleanSubs =
+          Array.isArray(q.subParts) && q.subParts.length >= 2
+            ? q.subParts.map((sp, sIdx) => ({
+                label: sp.label || `(${String.fromCharCode(97 + sIdx)})`,
+                prompt: sp.prompt,
+                marks: Math.max(1, Math.round(sp.marks || 3)),
+              }))
+            : [
+                { label: '(a)', prompt: q.partAPrompt || 'State and explain the core principle.', marks: 4 },
+                { label: '(b)', prompt: q.partBPrompt || 'Apply the principle to solve a related problem.', marks: 6 },
+              ];
+        const partA = cleanSubs[0];
+        const remainingPrompt = cleanSubs
+          .slice(1)
+          .map((sp) => `${sp.label} [${sp.marks} marks]: ${sp.prompt}`)
+          .join('\n');
+        const remainingMarks = cleanSubs.slice(1).reduce((sum, sp) => sum + sp.marks, 0);
+
+        return {
+          topicTitle: q.topicTitle,
+          subParts: cleanSubs,
+          partAPrompt: partA.prompt,
+          partAMarks: partA.marks,
+          partBPrompt: remainingPrompt || cleanSubs[1]?.prompt || '',
+          partBMarks: remainingMarks || 6,
+          markingGuide: q.markingGuide,
+        };
+      });
+    };
+
+    // Build objective batches of <= 15 questions and pace cleanly to avoid concurrent TPM rate-limit bursts
+    const BATCH_SIZE = 15;
+    const batchCounts: number[] = [];
+    let rem = targetObjCount;
+    while (rem > 0) {
+      const size = Math.min(BATCH_SIZE, rem);
+      batchCounts.push(size);
+      rem -= size;
+    }
+
+    const seenPrompts = new Set<string>();
+    const objectiveQuestions: RawObjQ[] = [];
+
+    for (let idx = 0; idx < batchCounts.length; idx++) {
+      const batch = await generateObjectiveBatch(
+        batchCounts[idx],
+        idx,
+        batchCounts.length,
+        objectiveQuestions.map((q) => q.prompt)
+      );
+      for (const q of batch) {
+        const norm = (q.prompt || '').toLowerCase().replace(/\s+/g, ' ').trim();
+        if (!norm || seenPrompts.has(norm)) continue;
+        seenPrompts.add(norm);
+        objectiveQuestions.push(q);
+      }
+      if (idx + 1 < batchCounts.length) {
+        await new Promise((r) => setTimeout(r, 150));
+      }
+    }
+
+    const theoryQuestions = await generateTheorySection(targetTheoryCount);
+
+    // Up to two light top-up passes if deduplication/under-generation left a shortfall
+    for (let pass = 0; pass < 2 && objectiveQuestions.length < targetObjCount; pass++) {
+      const deficit = targetObjCount - objectiveQuestions.length;
+      const topUp = await generateObjectiveBatch(
+        Math.min(BATCH_SIZE, deficit),
+        batchCounts.length + pass,
+        batchCounts.length + pass + 1,
+        objectiveQuestions.map((q) => q.prompt)
+      );
+      for (const q of topUp) {
+        const norm = (q.prompt || '').toLowerCase().replace(/\s+/g, ' ').trim();
+        if (!norm || seenPrompts.has(norm)) continue;
+        seenPrompts.add(norm);
+        objectiveQuestions.push(q);
+      }
+    }
+
+    return res.json({
+      objectiveQuestions: objectiveQuestions.slice(0, targetObjCount),
+      theoryQuestions: theoryQuestions.slice(0, targetTheoryCount),
+    });
   } catch (err) {
     const formatted = provider.handleProviderError(err);
     return res.status(formatted.status).json({ error: formatted.message });
   }
 });
 
-// 6. AI-assisted Theory Grading (against marking guide, supports image uploads)
+// 6. AI-assisted Theory Grading (against marking guide, supports multi-part subParts & image uploads)
 app.post('/api/exams/grade-theory', async (req, res) => {
   const provider = getAiProvider();
   try {
@@ -1306,6 +1655,7 @@ app.post('/api/exams/grade-theory', async (req, res) => {
         topicTitle: string;
         partAPrompt: string;
         partBPrompt: string;
+        subParts?: Array<{ label: string; prompt: string; marks: number }>;
         maxMarks: number;
         markingGuide: string;
         studentAnswer: string;
@@ -1314,23 +1664,20 @@ app.post('/api/exams/grade-theory', async (req, res) => {
       }>;
     };
 
-    const graded: Array<{
-      id: string;
-      marksAwarded: number;
-      maxMarks: number;
-      feedback: string;
-    }> = [];
-
-    for (const item of items) {
+    const gradeSingleItem = async (item: (typeof items)[number]) => {
       if (!item.studentAnswer?.trim() && !item.imageBase64) {
-        graded.push({
+        return {
           id: item.id,
           marksAwarded: 0,
           maxMarks: item.maxMarks,
           feedback: 'Unanswered. Review the marking guide concepts and attempt step-by-step.',
-        });
-        continue;
+        };
       }
+
+      const formattedParts =
+        Array.isArray(item.subParts) && item.subParts.length > 0
+          ? item.subParts.map((sp) => `Part ${sp.label} [${sp.marks} marks]: ${sp.prompt}`).join('\n')
+          : `Part (a): ${item.partAPrompt}\nPart (b): ${item.partBPrompt}`;
 
       const contentParts: AIContentPart[] = [];
       if (item.imageBase64 && item.imageMimeType) {
@@ -1343,13 +1690,12 @@ app.post('/api/exams/grade-theory', async (req, res) => {
         type: 'input_text',
         text: `Grade this student's theory answer as an AI-assisted estimate against the marking guide.
 Topic: ${item.topicTitle}
-Part (a): ${item.partAPrompt}
-Part (b): ${item.partBPrompt}
+${formattedParts}
 Max marks: ${item.maxMarks}
 Marking guide: ${item.markingGuide}
 Student typed response: ${item.studentAnswer || '(none typed — see attached handwritten work image)'}
 
-Award partial credit fairly and return concise, specific feedback explaining marks earned and any missed steps.`,
+Award partial credit fairly across every sub-part and return concise, specific feedback explaining marks earned per part and any missed steps.`,
       });
 
       const resp = await provider.generateResponse({
@@ -1376,12 +1722,19 @@ Award partial credit fairly and return concise, specific feedback explaining mar
 
       const parsed = parseJsonResponse<{ marksAwarded?: number; feedback?: string }>(resp.text);
       const bounded = Math.max(0, Math.min(item.maxMarks, Math.round(parsed.marksAwarded ?? 0)));
-      graded.push({
+      return {
         id: item.id,
         marksAwarded: bounded,
         maxMarks: item.maxMarks,
         feedback: parsed.feedback || 'Graded against marking guide.',
-      });
+      };
+    };
+
+    // Grade in parallel chunks of 3 so 5 multi-part theory questions finish quickly
+    const graded: Array<{ id: string; marksAwarded: number; maxMarks: number; feedback: string }> = [];
+    for (let i = 0; i < items.length; i += 3) {
+      const chunk = await Promise.all(items.slice(i, i + 3).map(gradeSingleItem));
+      graded.push(...chunk);
     }
 
     return res.json({ graded });

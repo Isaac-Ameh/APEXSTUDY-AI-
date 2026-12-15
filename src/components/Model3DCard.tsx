@@ -380,7 +380,7 @@ function Fallback2DProjection({
   title: string;
 }) {
   return (
-    <svg viewBox="0 0 600 280" className="w-full h-64 bg-light-surface rounded-DEFAULT border border-light-outline-variant" role="img" aria-label={`2D schematic for ${title}`}>
+    <svg viewBox="0 0 600 280" className="w-full h-56 sm:h-64 bg-light-surface rounded-DEFAULT border border-light-outline-variant" role="img" aria-label={`2D schematic for ${title}`}>
       <line x1={300} y1={24} x2={300} y2={256} stroke="#EAE8E4" strokeWidth={1.5} strokeDasharray="4 4" />
       <line x1={40} y1={140} x2={560} y2={140} stroke="#EAE8E4" strokeWidth={1.5} strokeDasharray="4 4" />
       {parts.map((p) => {
@@ -473,8 +473,8 @@ function ThreeViewport({
     const materials: THREE.Material[] = [];
 
     try {
-      const width = Math.max(300, container.clientWidth || 600);
-      const height = Math.max(240, container.clientHeight || 320);
+      const width = Math.max(240, container.clientWidth || 320);
+      const height = Math.max(220, container.clientHeight || 280);
 
       renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, powerPreference: 'high-performance' });
       renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
@@ -700,7 +700,7 @@ function ThreeViewport({
   return (
     <div
       ref={containerRef}
-      className="w-full h-72 sm:h-80 rounded-DEFAULT overflow-hidden border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low cursor-grab active:cursor-grabbing"
+      className="w-full min-w-0 h-64 sm:h-80 rounded-DEFAULT overflow-hidden border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low cursor-grab active:cursor-grabbing"
     />
   );
 }
@@ -807,11 +807,11 @@ export function Model3DCard({ payload }: { payload: Model3DPayload }) {
 
   return (
     <>
-      <figure className="my-4 rounded-md bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-5 flex flex-col gap-4">
-        <header className="flex flex-wrap items-center justify-between gap-3">
-          <div className="min-w-0">
+      <figure className="my-3 md:my-4 rounded-md bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-4 sm:p-5 flex flex-col gap-3.5 sm:gap-4 min-w-0 max-w-full">
+        <header className="flex flex-wrap items-center justify-between gap-2.5 sm:gap-3">
+          <div className="min-w-0 flex-1">
             <div className="font-label text-label-sm text-light-primary dark:text-dark-primary">
-              Interactive 3D educational model · Drag to rotate, scroll to zoom, click part to inspect
+              Interactive 3D model · Drag to rotate, tap part to inspect
             </div>
             <h4 className="font-headline text-headline-sm text-light-on-surface dark:text-dark-on-surface truncate">
               {payload.title}

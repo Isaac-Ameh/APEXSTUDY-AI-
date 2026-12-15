@@ -225,9 +225,7 @@ export class CredentialManager {
 
     if (params.category === 'QUOTA_EXHAUSTED') {
       cred.health = 'RATE_LIMITED';
-      const cooldown = 60_000;
-      cred.cooldownUntil = now + cooldown;
-      this.orgCooldownUntil.set(cred.orgGroup, now + cooldown);
+      cred.cooldownUntil = now + GROQ_CONFIG.authCooldownMs;
       return;
     }
 
@@ -242,11 +240,6 @@ export class CredentialManager {
       const boundedWait = Math.min(Math.max(waitMs, 250), 120_000);
       cred.health = 'RATE_LIMITED';
       cred.cooldownUntil = now + boundedWait;
-
-      // Respect Groq shared organization quota rule: do not rotate across same-org keys to evade org rate limits
-      if (params.sharedOrgExhausted !== false) {
-        this.orgCooldownUntil.set(cred.orgGroup, now + boundedWait);
-      }
       return;
     }
 

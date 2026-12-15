@@ -1,0 +1,307 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Home · ApexStudy AI</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'accent': '#C87D32',
+        'success': '#1B6B4A',
+        'warning': '#9A5B13',
+        'light-primary': '#003629',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#1B4D3E',
+        'light-on-primary-container': '#FFFFFF',
+        'light-secondary': '#8E4E00',
+        'light-on-secondary': '#FFFFFF',
+        'light-secondary-container': '#FFEEE2',
+        'light-on-secondary-container': '#4C2700',
+        'light-tertiary': '#4C221C',
+        'light-on-tertiary': '#FFFFFF',
+        'light-tertiary-container': '#673831',
+        'light-on-tertiary-container': '#FFFFFF',
+        'light-error': '#BA1A1A',
+        'light-on-error': '#FFFFFF',
+        'light-error-container': '#FFDAD6',
+        'light-on-error-container': '#93000A',
+        'light-background': '#FBF9F5',
+        'light-on-background': '#1B1C1A',
+        'light-surface': '#FBF9F5',
+        'light-surface-dim': '#DBDAD6',
+        'light-surface-bright': '#FBF9F5',
+        'light-surface-container-lowest': '#FFFFFF',
+        'light-surface-container-low': '#F5F3EF',
+        'light-surface-container': '#EFEEEA',
+        'light-surface-container-high': '#EAE8E4',
+        'light-surface-container-highest': '#E4E2DE',
+        'light-on-surface': '#1B1C1A',
+        'light-surface-variant': '#DCE5DF',
+        'light-on-surface-variant': '#404945',
+        'light-outline': '#707974',
+        'light-outline-variant': '#C0C9C3',
+        'light-inverse-surface': '#30312E',
+        'light-inverse-on-surface': '#F2F0ED',
+        'light-inverse-primary': '#9ED1BD',
+        'dark-primary': '#9ED1BD',
+        'dark-on-primary': '#00382A',
+        'dark-primary-container': '#1B4D3E',
+        'dark-on-primary-container': '#C8FCE7',
+        'dark-secondary': '#FFB778',
+        'dark-on-secondary': '#4C2700',
+        'dark-secondary-container': '#8E4E00',
+        'dark-on-secondary-container': '#FFEEE2',
+        'dark-tertiary': '#FAB6AC',
+        'dark-on-tertiary': '#4E241E',
+        'dark-tertiary-container': '#673831',
+        'dark-on-tertiary-container': '#FFEDEA',
+        'dark-error': '#FFB4AB',
+        'dark-on-error': '#690005',
+        'dark-error-container': '#93000A',
+        'dark-on-error-container': '#FFDAD6',
+        'dark-background': '#131412',
+        'dark-on-background': '#E4E2DE',
+        'dark-surface': '#131412',
+        'dark-surface-dim': '#131412',
+        'dark-surface-bright': '#393937',
+        'dark-surface-container-lowest': '#0E0E0C',
+        'dark-surface-container-low': '#1B1C1A',
+        'dark-surface-container': '#1F201E',
+        'dark-surface-container-high': '#2A2A28',
+        'dark-surface-container-highest': '#343532',
+        'dark-on-surface': '#E4E2DE',
+        'dark-surface-variant': '#404945',
+        'dark-on-surface-variant': '#C0C9C3',
+        'dark-outline': '#8A938E',
+        'dark-outline-variant': '#404945',
+        'dark-inverse-surface': '#E4E2DE',
+        'dark-inverse-on-surface': '#30312E',
+        'dark-inverse-primary': '#376757',
+      },
+      borderRadius: {
+        'sm': '8px',
+        'DEFAULT': '12px',
+        'md': '16px',
+        'lg': '20px',
+        'xl': '24px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'section': '40px',
+        'page-margin': '24px',
+      },
+      fontFamily: {
+        'display': ['"Space Grotesk"', 'sans-serif'],
+        'headline': ['"Space Grotesk"', 'sans-serif'],
+        'body': ['"Instrument Sans"', 'sans-serif'],
+        'label': ['"Instrument Sans"', 'sans-serif'],
+        'mono': ['"Space Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['40px', { lineHeight: '46px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['30px', { lineHeight: '36px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-lg': ['28px', { lineHeight: '34px', letterSpacing: '-0.25px', fontWeight: '600' }],
+        'headline-md': ['22px', { lineHeight: '28px', letterSpacing: '-0.15px', fontWeight: '600' }],
+        'headline-sm': ['18px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['17px', { lineHeight: '28px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['15px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['13px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0.1px', fontWeight: '600' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '600' }],
+        'label-sm': ['11px', { lineHeight: '14px', letterSpacing: '0.3px', fontWeight: '500' }],
+        'mono-md': ['14px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '400' }],
+        'mono-sm': ['12px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '400' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'surface-enter': '240ms',
+        'surface-exit': '160ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&amp;family=Space+Grotesk:wght@500;600;700&amp;family=Space+Mono:wght@400;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>.material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }</style>
+</head>
+<body class="bg-light-surface text-light-on-surface font-body antialiased selection:bg-light-surface-variant selection:text-light-on-surface">
+  <div class="min-h-[884px] flex flex-col bg-light-surface" data-stitch-vh="min-h-[884px]===min-h-screen">
+
+    <!-- Mobile App Shell Header -->
+    <header class="sticky top-0 z-30 bg-light-surface border-b border-light-outline-variant">
+      <div class="px-4 h-14 flex items-center justify-between gap-3">
+        <a href="#home" class="flex items-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary rounded-sm">
+          <span class="inline-flex items-center justify-center w-8 h-8 rounded-full bg-light-primary text-light-on-primary">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">school</span>
+          </span>
+          <span data-design-text-token="headline-sm" class="font-headline text-headline-sm text-light-on-surface">ApexStudy</span>
+        </a>
+
+        <button type="button" aria-label="Account settings for Adaora Okafor" class="inline-flex items-center justify-center w-8 h-8 rounded-full bg-light-surface-container-high text-light-on-surface font-label text-label-md transition-colors duration-state-change ease-state-change hover:bg-light-surface-variant focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary">
+          <span data-design-text-token="label-md">AO</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Main Content -->
+    <main class="flex-1 w-full px-4 pt-6 pb-24 flex flex-col gap-8">
+
+      <!-- Hero & Primary Entry Points -->
+      <section class="flex flex-col gap-5 pb-6 border-b border-light-outline-variant">
+        <div class="flex flex-col gap-1.5">
+          <!-- COMPONENT: typography-display -->
+          <h1 data-component-id="typography-display" data-component-type="typography" data-component-variant="display" data-design-text-token="display-lg-mobile" class="font-display text-display-lg-mobile text-light-on-surface text-balance">Welcome back, Adaora</h1>
+          <!-- COMPONENT: typography-body -->
+          <p data-component-id="typography-body" data-component-type="typography" data-component-variant="body" data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant text-pretty">Resume your course conversation, or turn new lecture notes into a guided workspace.</p>
+        </div>
+
+        <div class="flex flex-col gap-2.5">
+          <!-- COMPONENT: button-primary -->
+          <button data-component-id="button-primary" data-component-type="button" data-component-variant="primary" type="button" class="w-full inline-flex items-center justify-center gap-2 rounded-full bg-light-primary text-light-on-primary px-6 py-3 font-label text-label-lg transition-colors duration-state-change ease-state-change hover:bg-light-primary-container focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">add</span>
+            <span data-design-text-token="label-lg">Create Workspace</span>
+          </button>
+
+          <!-- COMPONENT: button-secondary -->
+          <button data-component-id="button-secondary" data-component-type="button" data-component-variant="secondary" type="button" class="w-full inline-flex items-center justify-center gap-2 rounded-full border border-light-outline-variant bg-light-surface-container-lowest text-light-on-surface px-5 py-2.5 font-label text-label-lg transition-colors duration-state-change ease-state-change hover:bg-light-surface-container-low focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary">
+            <span class="material-symbols-outlined text-[18px] text-light-on-surface-variant" aria-hidden="true">menu_book</span>
+            <span data-design-text-token="label-lg">Explore Courses</span>
+          </button>
+        </div>
+      </section>
+
+      <!-- Continue Learning / Recent Workspaces -->
+      <section class="flex flex-col gap-4">
+        <div class="flex items-baseline justify-between gap-2">
+          <!-- COMPONENT: typography-headline -->
+          <h2 data-component-id="typography-headline" data-component-type="typography" data-component-variant="headline" data-design-text-token="headline-sm" class="font-headline text-headline-sm text-light-on-surface">Continue Learning</h2>
+          <a href="#workspaces" class="font-label text-label-md text-light-primary hover:underline">
+            <span data-design-text-token="label-md">View all</span>
+          </a>
+        </div>
+
+        <div class="grid grid-cols-1 gap-4">
+          <!-- Workspace Card 1 -->
+          <!-- COMPONENT: card-interactive -->
+          <a href="#mth-212" data-component-id="card-interactive" data-component-type="card" data-component-variant="interactive" class="flex flex-col gap-3 rounded-md bg-light-surface-container-lowest border border-light-outline-variant p-4 transition-colors duration-state-change ease-state-change hover:bg-light-surface-container-low focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary">
+            <div class="flex items-center justify-between gap-2">
+              <!-- COMPONENT: badge-status -->
+              <span data-component-id="badge-status" data-component-type="badge" data-component-variant="status" role="status" class="inline-flex items-center gap-1.5 rounded-full bg-light-secondary-container text-light-on-secondary-container px-2.5 py-0.5 font-label text-label-md">
+                <span data-design-text-token="label-md">Check pending</span>
+              </span>
+              <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant tabular-nums">2h ago</span>
+            </div>
+            <header class="flex flex-col gap-0.5">
+              <h3 data-design-text-token="headline-sm" class="font-headline text-headline-sm text-light-on-surface">MTH 212 — Linear Algebra</h3>
+              <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant tabular-nums">Topic 3 of 6 · Eigenvalues &amp; Eigenvectors</p>
+            </header>
+            <div class="flex items-center justify-between pt-2.5 border-t border-light-surface-container">
+              <span data-design-text-token="label-lg" class="font-label text-label-lg text-light-primary">Continue Learning</span>
+              <span class="material-symbols-outlined text-[18px] text-light-primary" aria-hidden="true">arrow_forward</span>
+            </div>
+          </a>
+
+          <!-- Workspace Card 2 -->
+          <a href="#csc-301" data-component-id="card-interactive" data-component-type="card" data-component-variant="interactive" class="flex flex-col gap-3 rounded-md bg-light-surface-container-lowest border border-light-outline-variant p-4 transition-colors duration-state-change ease-state-change hover:bg-light-surface-container-low focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary">
+            <div class="flex items-center justify-between gap-2">
+              <span role="status" class="inline-flex items-center gap-1.5 rounded-full bg-light-surface-container text-light-on-surface-variant px-2.5 py-0.5 font-label text-label-md">
+                <span data-design-text-token="label-md">Prepared course</span>
+              </span>
+              <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant">Yesterday</span>
+            </div>
+            <header class="flex flex-col gap-0.5">
+              <h3 data-design-text-token="headline-sm" class="font-headline text-headline-sm text-light-on-surface">CSC 301 — Operating Systems</h3>
+              <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant tabular-nums">Topic 4 of 7 · Threads &amp; Concurrency</p>
+            </header>
+            <div class="flex items-center justify-between pt-2.5 border-t border-light-surface-container">
+              <span data-design-text-token="label-lg" class="font-label text-label-lg text-light-primary">Continue Learning</span>
+              <span class="material-symbols-outlined text-[18px] text-light-primary" aria-hidden="true">arrow_forward</span>
+            </div>
+          </a>
+        </div>
+      </section>
+
+      <!-- Prepared & Community Courses Preview -->
+      <section class="flex flex-col gap-3">
+        <div class="flex items-baseline justify-between gap-2">
+          <div class="flex flex-col gap-0.5">
+            <h2 data-design-text-token="headline-sm" class="font-headline text-headline-sm text-light-on-surface">
+              Learn something new today
+            </h2>
+            <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant">
+              Simple guides to ideas in AI, science, law &amp; more
+            </p>
+          </div>
+          <a href="#explore" class="font-label text-label-md text-light-primary hover:underline shrink-0">
+            <span data-design-text-token="label-md">Browse all</span>
+          </a>
+        </div>
+
+        <div class="grid grid-cols-1 gap-3">
+          <a href="#bio-201" class="flex items-center gap-3 rounded-md bg-light-surface-container-low border border-light-outline-variant p-3 transition-colors duration-state-change ease-state-change hover:bg-light-surface-container">
+            <img src="https://lh3.googleusercontent.com/aida/ALJJyrAWGRXaeQb4tNctBXwddndDD10ZfSz-ioijZvFRwV4-lvjoTfFQJGwfGKFdNECMmJO5v16obfs-PfF_QGoe-Khd5Q4xTkFo1oBUv0toG08lFmDGJ8F9zw41__JcM8HPcvyUM9KMKKEi_f410GIKnlUa_nhVcbTqDcX1yXOu7A16oz8VCg2UN3hh8pm_DrTXK34HFkvEXD5NvGWZPErL9tAHnelpMX2jxZspKL0A560jG229yyKFxY6GT_0cDqTQvGRk7aQ" alt="Macro view of a DNA double helix in a genetics research lab" class="w-20 h-20 rounded-sm object-cover shrink-0">
+            <div class="flex flex-col gap-0.5 min-w-0 flex-1">
+              <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-primary">BIO 201 · Genetics</span>
+              <h3 data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface truncate">Molecular Biology &amp; Gene Editing</h3>
+              <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant">8 topics · Research-backed</span>
+            </div>
+            <span class="material-symbols-outlined text-[20px] text-light-on-surface-variant shrink-0" aria-hidden="true">chevron_right</span>
+          </a>
+
+          <a href="#neu-310" class="flex items-center gap-3 rounded-md bg-light-surface-container-low border border-light-outline-variant p-3 transition-colors duration-state-change ease-state-change hover:bg-light-surface-container">
+            <img src="https://lh3.googleusercontent.com/aida/ALJJyrAXPBG7-XdfjBA2Qwa8iK-RGyKIkxjO2H93GFXLX1GSFRbJh8qsZI6FLXMUVYf2Aex64P-6TUpnnA1KmNwuCGYyIdtQwzG8akEN2vUIidnSKMaidBUdkHlFkjVPTDu_stoaP19jPj9p4h_BDQ1tOpok0N6R5wnTcksi4JaWPQ0BN6DoQ7n6QXfPrMZ1pXxzvNysMzHUeG06PFxyRCm0PJ2T3BW-84hIsMQozQiizwfXe_-xugdPLpQS3lhZXrPB" alt="Fluorescence microscopy of interconnected cortical neurons and synapses" class="w-20 h-20 rounded-sm object-cover shrink-0">
+            <div class="flex flex-col gap-0.5 min-w-0 flex-1">
+              <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-primary">NEU 310 · Brain</span>
+              <h3 data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface truncate">Cognitive Neuroscience</h3>
+              <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant">7 topics · Research-backed</span>
+            </div>
+            <span class="material-symbols-outlined text-[20px] text-light-on-surface-variant shrink-0" aria-hidden="true">chevron_right</span>
+          </a>
+        </div>
+      </section>
+
+    </main>
+
+    <!-- Mobile Bottom Navigation -->
+    <nav aria-label="Primary navigation" class="fixed bottom-0 inset-x-0 z-30 bg-light-surface-container-lowest border-t border-light-outline-variant">
+      <div class="grid grid-cols-3 h-16">
+        <a href="#home" aria-current="page" class="flex flex-col items-center justify-center gap-0.5 text-light-primary">
+          <span class="material-symbols-outlined text-[22px]" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">home</span>
+          <span data-design-text-token="label-md" class="font-label text-label-md">Home</span>
+        </a>
+        <a href="#workspaces" class="flex flex-col items-center justify-center gap-0.5 text-light-on-surface-variant hover:text-light-on-surface">
+          <span class="material-symbols-outlined text-[22px]" aria-hidden="true">folder_open</span>
+          <span data-design-text-token="label-md" class="font-label text-label-md">Workspaces</span>
+        </a>
+        <a href="#explore" class="flex flex-col items-center justify-center gap-0.5 text-light-on-surface-variant hover:text-light-on-surface">
+          <span class="material-symbols-outlined text-[22px]" aria-hidden="true">explore</span>
+          <span data-design-text-token="label-md" class="font-label text-label-md">Explore</span>
+        </a>
+      </div>
+    </nav>
+
+  </div>
+
+
+</body></html>
