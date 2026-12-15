@@ -1,0 +1,181 @@
+import { useState } from 'react';
+import { SignIn, SignUp } from '@clerk/react';
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
+import { ApexBrandLogo, APEXSTUDY_SUPPORT_WHATSAPP_URL } from './ApexBrandLogo';
+
+type EntryStage = 'welcome' | 'sign-up' | 'sign-in';
+
+const VALUE_HIGHLIGHTS = [
+  {
+    icon: 'menu_book',
+    title: 'Curated 100L courses & your own PDFs',
+    description: 'Start immediately with UNIBEN 100L study spaces or upload lecture notes from any department.',
+  },
+  {
+    icon: 'auto_stories',
+    title: 'Step-by-step tutoring in your style',
+    description: 'Clear explanations, interactive diagrams, and instant checks tailored to how you learn best.',
+  },
+  {
+    icon: 'assignment_turned_in',
+    title: 'Real past-question exam practice',
+    description: 'Drill objective and theory exams modeled on university marking schemes, including handwritten grading.',
+  },
+];
+
+export function WelcomeAuthView() {
+  const [stage, setStage] = useState<EntryStage>('welcome');
+  const prefersReducedMotion = useReducedMotion();
+
+  const clerkAppearance = {
+    elements: {
+      rootBox: 'w-full max-w-[420px] flex justify-center',
+      cardBox: 'w-full max-w-full shadow-sm rounded-md',
+    },
+  };
+
+  return (
+    <div className="min-h-[100dvh] w-full bg-light-surface dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface flex flex-col overflow-x-hidden">
+      {/* Quiet Top Bar */}
+      <header className="w-full max-w-5xl mx-auto px-5 md:px-8 h-16 flex items-center justify-between gap-4">
+        <ApexBrandLogo size="sm" />
+        <a
+          href={APEXSTUDY_SUPPORT_WHATSAPP_URL}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="min-h-[40px] px-3 inline-flex items-center gap-1.5 rounded-full text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-primary dark:hover:text-dark-primary font-label text-label-md transition-colors whitespace-nowrap shrink-0"
+        >
+          <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
+            support_agent
+          </span>
+          <span>Support</span>
+        </a>
+      </header>
+
+      <main className="flex-1 w-full max-w-5xl mx-auto px-5 md:px-8 py-6 md:py-12 pb-[max(2rem,env(safe-area-inset-bottom))] flex flex-col justify-center">
+        <AnimatePresence mode="wait">
+          {stage === 'welcome' ? (
+            <motion.section
+              key="welcome"
+              initial={prefersReducedMotion ? false : { opacity: 0, y: 12 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={prefersReducedMotion ? undefined : { opacity: 0, y: -10 }}
+              transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+              className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center"
+            >
+              {/* Primary Hero & Actions */}
+              <div className="lg:col-span-7 flex flex-col gap-6">
+                <div className="flex flex-col gap-3">
+                  <p className="font-label text-label-md text-[#8E4E00] dark:text-[#FFB778]">
+                    Built for Nigerian university students
+                  </p>
+                  <h1 className="font-display text-[32px] sm:text-[40px] lg:text-[46px] leading-[1.12] tracking-tight text-light-on-surface dark:text-dark-on-surface text-balance">
+                    Master your courses, past questions, and exams.
+                  </h1>
+                  <p className="font-body text-body-md sm:text-body-lg text-light-on-surface-variant dark:text-dark-on-surface-variant max-w-xl text-pretty">
+                    Set up your level, faculty, and preferred learning style in under a minute—then turn lecture notes into guided lessons and realistic exam prep.
+                  </p>
+                </div>
+
+                <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 pt-1 max-w-md">
+                  <button
+                    type="button"
+                    onClick={() => setStage('sign-up')}
+                    className="min-h-[48px] flex-1 inline-flex items-center justify-center gap-2 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary px-6 py-3 font-label text-label-lg hover:bg-light-primary-container transition-colors whitespace-nowrap"
+                  >
+                    <span>Get started</span>
+                    <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
+                      arrow_forward
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setStage('sign-in')}
+                    className="min-h-[48px] inline-flex items-center justify-center rounded-full border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-low text-light-on-surface dark:text-dark-on-surface px-6 py-3 font-label text-label-lg hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container transition-colors whitespace-nowrap"
+                  >
+                    I already have an account
+                  </button>
+                </div>
+              </div>
+
+              {/* Clean Editorial Value Stack */}
+              <div className="lg:col-span-5 flex flex-col divide-y divide-light-outline-variant/60 dark:divide-dark-outline-variant/60 border-t lg:border-t-0 lg:border-l border-light-outline-variant/60 dark:border-dark-outline-variant/60 pt-6 lg:pt-0 lg:pl-10">
+                {VALUE_HIGHLIGHTS.map((item) => (
+                  <div key={item.title} className="py-4 first:pt-0 last:pb-0 flex items-start gap-3.5">
+                    <span className="inline-flex items-center justify-center w-10 h-10 rounded-DEFAULT bg-light-surface-container-low dark:bg-dark-surface-container text-light-primary dark:text-dark-primary shrink-0 mt-0.5">
+                      <span className="material-symbols-outlined text-[20px]" aria-hidden="true">
+                        {item.icon}
+                      </span>
+                    </span>
+                    <div className="flex flex-col gap-0.5 min-w-0">
+                      <h2 className="font-headline text-[16px] leading-snug text-light-on-surface dark:text-dark-on-surface">
+                        {item.title}
+                      </h2>
+                      <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant text-pretty">
+                        {item.description}
+                      </p>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </motion.section>
+          ) : (
+            <motion.section
+              key={stage}
+              initial={prefersReducedMotion ? false : { opacity: 0, y: 12 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={prefersReducedMotion ? undefined : { opacity: 0, y: -10 }}
+              transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
+              className="w-full max-w-[440px] mx-auto flex flex-col items-center gap-5"
+            >
+              <div className="w-full flex items-center justify-between">
+                <button
+                  type="button"
+                  onClick={() => setStage('welcome')}
+                  className="min-h-[44px] -ml-2 px-2.5 inline-flex items-center gap-1.5 rounded-full font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container transition-colors"
+                >
+                  <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
+                    arrow_back
+                  </span>
+                  <span>Back</span>
+                </button>
+                <span className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                  {stage === 'sign-up' ? 'Create account' : 'Welcome back'}
+                </span>
+              </div>
+
+              <div className="text-center flex flex-col items-center gap-1.5">
+                <h1 className="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface">
+                  {stage === 'sign-up' ? 'Start your ApexStudy AI account' : 'Sign in to ApexStudy AI'}
+                </h1>
+                <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                  {stage === 'sign-up'
+                    ? 'Next, we’ll personalize your level, courses, and tutoring style.'
+                    : 'Pick up right where you left off across all your study spaces.'}
+                </p>
+              </div>
+
+              <div className="w-full flex justify-center">
+                {stage === 'sign-in' ? (
+                  <SignIn routing="hash" appearance={clerkAppearance} />
+                ) : (
+                  <SignUp routing="hash" appearance={clerkAppearance} />
+                )}
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setStage((prev) => (prev === 'sign-in' ? 'sign-up' : 'sign-in'))}
+                className="min-h-[44px] px-4 inline-flex items-center justify-center font-label text-label-md text-light-primary dark:text-dark-primary hover:underline"
+              >
+                {stage === 'sign-in'
+                  ? 'New to ApexStudy AI? Create an account'
+                  : 'Already have an account? Sign in'}
+              </button>
+            </motion.section>
+          )}
+        </AnimatePresence>
+      </main>
+    </div>
+  );
+}

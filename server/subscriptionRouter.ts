@@ -58,6 +58,66 @@ const fallbackInvoicesByUser = new Map<
 >();
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const ONBOARDING_EVENT_TYPE = 'ONBOARDING_PROFILE';
+
+interface StoredOnboardingDetails {
+  completed?: boolean;
+  level?: string;
+  faculty?: string;
+  department?: string;
+  studyGoal?: string;
+  learningStyle?: string;
+  joinedWhatsApp?: boolean;
+  starterCourseIds?: string[];
+  completedAt?: string;
+}
+
+const fallbackOnboardingByUser = new Map<string, StoredOnboardingDetails>();
+
+async function readOnboardingFromSupabase(userId: string): Promise<StoredOnboardingDetails | null> {
+  if (!isSupabaseConfigured() || !UUID_RE.test(userId)) return null;
+  try {
+    const { data, error } = await supabaseAdmin
+      .from('subscription_history')
+      .select('details')
+      .eq('user_id', userId)
+      .eq('event_type', ONBOARDING_EVENT_TYPE)
+      .order('created_at', { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    if (error || !data?.details || typeof data.details !== 'object') return null;
+    return data.details as StoredOnboardingDetails;
+  } catch {
+    return null;
+  }
+}
+
+async function saveOnboardingToSupabase(userId: string, details: StoredOnboardingDetails): Promise<void> {
+  if (!isSupabaseConfigured() || !UUID_RE.test(userId)) return;
+  try {
+    const { data: existingRows } = await supabaseAdmin
+      .from('subscription_history')
+      .select('id')
+      .eq('user_id', userId)
+      .eq('event_type', ONBOARDING_EVENT_TYPE)
+      .order('created_at', { ascending: false });
+
+    if (existingRows && existingRows.length > 0) {
+      await supabaseAdmin
+        .from('subscription_history')
+        .update({ details })
+        .eq('id', existingRows[0].id);
+    } else {
+      await supabaseAdmin.from('subscription_history').insert({
+        user_id: userId,
+        event_type: ONBOARDING_EVENT_TYPE,
+        details,
+      });
+    }
+  } catch (err) {
+    console.warn('[Supabase] Non-fatal onboarding profile save warning:', err);
+  }
+}
 
 function sanitizeCallbackUrl(rawUrl: string | undefined, req: Request): string {
   const host = req.get('x-forwarded-host') || req.get('host') || 'localhost:3000';
@@ -486,12 +546,27 @@ export async function handleAuthSync(req: Request, res: Response) {
       }
     }
 
+    let onboardingDetails: StoredOnboardingDetails | null = null;
+    if (syncedToSupabase && UUID_RE.test(userId)) {
+      onboardingDetails = await readOnboardingFromSupabase(userId);
+    } else {
+      onboardingDetails = fallbackOnboardingByUser.get(effectiveClerkUserId) || null;
+    }
+
     return res.json({
       ok: true,
       userId,
       syncedToSupabase,
       schemaMissing,
-      profile: savedProfile,
+      profile: {
+        ...savedProfile,
+        faculty: onboardingDetails?.faculty || undefined,
+        department: onboardingDetails?.department || undefined,
+        studyGoal: onboardingDetails?.studyGoal || undefined,
+        learningStyle: onboardingDetails?.learningStyle || undefined,
+        joinedWhatsApp: Boolean(onboardingDetails?.joinedWhatsApp),
+        onboardingCompleted: Boolean(onboardingDetails?.completed),
+      },
     });
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : String(err);
@@ -501,13 +576,34 @@ export async function handleAuthSync(req: Request, res: Response) {
 
 export async function handleUpdateProfile(req: Request, res: Response) {
   try {
-    const { clerkUserId, email, fullName, institution, studyLevel, initials } = req.body as {
+    const {
+      clerkUserId,
+      email,
+      fullName,
+      institution,
+      studyLevel,
+      initials,
+      faculty,
+      department,
+      studyGoal,
+      learningStyle,
+      joinedWhatsApp,
+      onboardingCompleted,
+      starterCourseIds,
+    } = req.body as {
       clerkUserId?: string;
       email?: string;
       fullName?: string;
       institution?: string;
       studyLevel?: string;
       initials?: string;
+      faculty?: string;
+      department?: string;
+      studyGoal?: string;
+      learningStyle?: string;
+      joinedWhatsApp?: boolean;
+      onboardingCompleted?: boolean;
+      starterCourseIds?: string[];
     };
 
     const verifiedClerkUserId = await resolveVerifiedClerkUserId(req);
@@ -525,11 +621,20 @@ export async function handleUpdateProfile(req: Request, res: Response) {
       return res.status(400).json({ error: 'clerkUserId is required.' });
     }
 
+    const hasOnboardingPatch =
+      typeof faculty === 'string' ||
+      typeof department === 'string' ||
+      typeof studyGoal === 'string' ||
+      typeof learningStyle === 'string' ||
+      typeof joinedWhatsApp === 'boolean' ||
+      typeof onboardingCompleted === 'boolean' ||
+      Array.isArray(starterCourseIds);
+
     if (isSupabaseConfigured()) {
       const updatePayload: Record<string, string> = {
         updated_at: new Date().toISOString(),
       };
-      if (typeof email === 'string' && email.trim()) updatePayload.email = email.trim();
+      if (typeof email === 'string' && email.trim()) updatePayload.email = email.trim().toLowerCase();
       if (typeof fullName === 'string' && fullName.trim()) updatePayload.full_name = fullName.trim();
       if (typeof institution === 'string') updatePayload.institution = institution.trim();
       if (typeof studyLevel === 'string') updatePayload.study_level = studyLevel.trim();
@@ -549,6 +654,27 @@ export async function handleUpdateProfile(req: Request, res: Response) {
           throw new Error(error.message);
         }
       } else {
+        if (hasOnboardingPatch && data?.id) {
+          const prevOnboarding = (await readOnboardingFromSupabase(data.id)) || {};
+          const mergedOnboarding: StoredOnboardingDetails = {
+            ...prevOnboarding,
+            ...(typeof faculty === 'string' ? { faculty: faculty.trim() } : {}),
+            ...(typeof department === 'string' ? { department: department.trim() } : {}),
+            ...(typeof studyGoal === 'string' ? { studyGoal: studyGoal.trim() } : {}),
+            ...(typeof learningStyle === 'string' ? { learningStyle: learningStyle.trim() } : {}),
+            ...(typeof joinedWhatsApp === 'boolean' ? { joinedWhatsApp } : {}),
+            ...(Array.isArray(starterCourseIds)
+              ? { starterCourseIds: starterCourseIds.slice(0, 6).map(String) }
+              : {}),
+            ...(typeof onboardingCompleted === 'boolean'
+              ? {
+                  completed: onboardingCompleted,
+                  completedAt: onboardingCompleted ? new Date().toISOString() : prevOnboarding.completedAt,
+                }
+              : {}),
+          };
+          await saveOnboardingToSupabase(data.id, mergedOnboarding);
+        }
         return res.json({ ok: true, syncedToSupabase: true, userId: data?.id || null });
       }
     }
@@ -561,6 +687,20 @@ export async function handleUpdateProfile(req: Request, res: Response) {
         full_name: fullName || existing.full_name,
         institution: institution ?? existing.institution,
         study_level: studyLevel ?? existing.study_level,
+      });
+    }
+    if (hasOnboardingPatch) {
+      const prevOnboarding = fallbackOnboardingByUser.get(effectiveClerkUserId) || {};
+      fallbackOnboardingByUser.set(effectiveClerkUserId, {
+        ...prevOnboarding,
+        ...(typeof faculty === 'string' ? { faculty: faculty.trim() } : {}),
+        ...(typeof department === 'string' ? { department: department.trim() } : {}),
+        ...(typeof studyGoal === 'string' ? { studyGoal: studyGoal.trim() } : {}),
+        ...(typeof learningStyle === 'string' ? { learningStyle: learningStyle.trim() } : {}),
+        ...(typeof joinedWhatsApp === 'boolean' ? { joinedWhatsApp } : {}),
+        ...(typeof onboardingCompleted === 'boolean'
+          ? { completed: onboardingCompleted, completedAt: new Date().toISOString() }
+          : {}),
       });
     }
 

@@ -2,8 +2,10 @@ import { useState } from 'react';
 import {
   BillingCycle,
   ExamFormat,
+  LearningStyle,
   PaymentInvoiceRecord,
   PlanId,
+  StudyGoal,
   SubscriptionPlanPublic,
   SubscriptionUsageStatus,
   UserAccount,
@@ -11,6 +13,11 @@ import {
 import { computeInitials } from '../lib/storage';
 import { startSubscriptionCheckoutApi, verifySubscriptionPaymentApi } from '../lib/api';
 import { APEXSTUDY_SUPPORT_WHATSAPP_URL } from '../components/ApexBrandLogo';
+import {
+  FACULTY_OPTIONS,
+  LEARNING_STYLE_OPTIONS,
+  STUDY_GOAL_OPTIONS,
+} from '../lib/onboarding';
 
 interface SettingsViewProps {
   user: UserAccount;
@@ -26,6 +33,7 @@ interface SettingsViewProps {
     nextInvoices?: PaymentInvoiceRecord[]
   ) => void;
   onUpdateUser: (updated: UserAccount) => void;
+  onReplayOnboarding?: () => void;
   onSignOut: () => void;
   onDeleteAccount: () => void;
 }
@@ -131,6 +139,7 @@ export function SettingsView({
   onDismissPaymentNotice,
   onSubscriptionUpdated,
   onUpdateUser,
+  onReplayOnboarding,
   onSignOut,
   onDeleteAccount,
 }: SettingsViewProps) {
@@ -138,6 +147,12 @@ export function SettingsView({
   const [email, setEmail] = useState(user.email);
   const [institution, setInstitution] = useState(user.institution);
   const [studyLevel, setStudyLevel] = useState(user.studyLevel);
+  const [faculty, setFaculty] = useState(user.faculty || 'Physical Sciences');
+  const [department, setDepartment] = useState(user.department || '');
+  const [studyGoal, setStudyGoal] = useState<StudyGoal>(user.studyGoal || 'ace_exams');
+  const [learningStyle, setLearningStyle] = useState<LearningStyle>(
+    user.learningStyle || 'step_by_step'
+  );
   const [profileSaved, setProfileSaved] = useState(false);
 
   const [modal, setModal] = useState<'none' | 'invoices' | 'plan' | 'delete'>('none');
@@ -166,6 +181,11 @@ export function SettingsView({
       email: email.trim() || user.email,
       institution: institution.trim(),
       studyLevel: studyLevel.trim(),
+      faculty,
+      department: department.trim(),
+      studyGoal,
+      learningStyle,
+      onboardingCompleted: true,
     });
     setProfileSaved(true);
     window.setTimeout(() => setProfileSaved(false), 2500);
@@ -396,21 +416,102 @@ export function SettingsView({
               className="rounded-DEFAULT border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface-container px-3 md:px-3.5 py-2 md:py-2.5 font-body text-body-md text-light-on-surface dark:text-dark-on-surface focus:border-light-primary focus:ring-light-primary"
             />
           </div>
+
+          <div className="flex flex-col gap-1 md:gap-1.5">
+            <label htmlFor="faculty-select" className="font-label text-label-md text-light-on-surface dark:text-dark-on-surface">
+              Faculty
+            </label>
+            <select
+              id="faculty-select"
+              value={faculty}
+              onChange={(e) => setFaculty(e.target.value)}
+              className="rounded-DEFAULT border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface-container px-3 md:px-3.5 py-2 md:py-2.5 font-body text-body-md text-light-on-surface dark:text-dark-on-surface focus:border-light-primary focus:ring-light-primary"
+            >
+              {FACULTY_OPTIONS.map((opt) => (
+                <option key={opt} value={opt}>
+                  {opt}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="flex flex-col gap-1 md:gap-1.5">
+            <label htmlFor="department-input" className="font-label text-label-md text-light-on-surface dark:text-dark-on-surface">
+              Department
+            </label>
+            <input
+              id="department-input"
+              type="text"
+              value={department}
+              onChange={(e) => setDepartment(e.target.value)}
+              placeholder="e.g. Computer Science, Biochemistry"
+              className="rounded-DEFAULT border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface-container px-3 md:px-3.5 py-2 md:py-2.5 font-body text-body-md text-light-on-surface dark:text-dark-on-surface focus:border-light-primary focus:ring-light-primary"
+            />
+          </div>
+
+          <div className="flex flex-col gap-1 md:gap-1.5">
+            <label htmlFor="study-goal-select" className="font-label text-label-md text-light-on-surface dark:text-dark-on-surface">
+              Study goal
+            </label>
+            <select
+              id="study-goal-select"
+              value={studyGoal}
+              onChange={(e) => setStudyGoal(e.target.value as StudyGoal)}
+              className="rounded-DEFAULT border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface-container px-3 md:px-3.5 py-2 md:py-2.5 font-body text-body-md text-light-on-surface dark:text-dark-on-surface focus:border-light-primary focus:ring-light-primary"
+            >
+              {STUDY_GOAL_OPTIONS.map((opt) => (
+                <option key={opt.id} value={opt.id}>
+                  {opt.title}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="flex flex-col gap-1 md:gap-1.5">
+            <label htmlFor="learning-style-select" className="font-label text-label-md text-light-on-surface dark:text-dark-on-surface">
+              Preferred learning style
+            </label>
+            <select
+              id="learning-style-select"
+              value={learningStyle}
+              onChange={(e) => setLearningStyle(e.target.value as LearningStyle)}
+              className="rounded-DEFAULT border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface-container px-3 md:px-3.5 py-2 md:py-2.5 font-body text-body-md text-light-on-surface dark:text-dark-on-surface focus:border-light-primary focus:ring-light-primary"
+            >
+              {LEARNING_STYLE_OPTIONS.map((opt) => (
+                <option key={opt.id} value={opt.id}>
+                  {opt.title}
+                </option>
+              ))}
+            </select>
+          </div>
         </div>
 
-        <footer className="flex flex-col-reverse sm:flex-row sm:items-center justify-end gap-2.5 sm:gap-3 pt-1 md:pt-2">
-          {profileSaved && (
-            <span role="status" className="font-label text-label-md text-light-primary dark:text-dark-primary text-center sm:text-left">
-              Profile saved
-            </span>
-          )}
-          <button
-            type="button"
-            onClick={handleSaveProfile}
-            className="w-full sm:w-auto min-h-[44px] inline-flex items-center justify-center rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary px-5 py-2 font-label text-label-lg hover:bg-light-primary-container"
-          >
-            Save profile
-          </button>
+        <footer className="flex flex-col-reverse sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-3 pt-1 md:pt-2">
+          <div>
+            {onReplayOnboarding && (
+              <button
+                type="button"
+                onClick={onReplayOnboarding}
+                className="w-full sm:w-auto min-h-[44px] inline-flex items-center justify-center rounded-full border border-light-outline-variant dark:border-dark-outline-variant px-4 py-2 font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container"
+              >
+                Run setup guide again
+              </button>
+            )}
+          </div>
+          <div className="flex flex-col-reverse sm:flex-row sm:items-center gap-2.5 sm:gap-3">
+            {profileSaved && (
+              <span role="status" className="font-label text-label-md text-light-primary dark:text-dark-primary text-center sm:text-left">
+                Profile saved
+              </span>
+            )}
+            <button
+              type="button"
+              onClick={handleSaveProfile}
+              className="w-full sm:w-auto min-h-[44px] inline-flex items-center justify-center rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary px-5 py-2 font-label text-label-lg hover:bg-light-primary-container"
+            >
+              Save profile
+            </button>
+          </div>
         </footer>
       </section>
 

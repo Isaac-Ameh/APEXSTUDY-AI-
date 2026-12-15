@@ -1,0 +1,6 @@
+User-agent: *
+Allow: /
+Disallow: /api/
+
+Host: https://apexstudyai.com.ng
+Sitemap: https://apexstudyai.com.ng/sitemap.xml

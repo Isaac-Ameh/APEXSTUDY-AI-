@@ -1,6 +1,7 @@
 export type AppView =
   | 'loading'
   | 'auth'
+  | 'onboarding'
   | 'home'
   | 'workspaces'
   | 'explore'
@@ -10,6 +11,30 @@ export type AppView =
   | 'exam-active'
   | 'exam-results'
   | 'settings';
+
+export type StudyGoal =
+  | 'first_class'
+  | 'ace_exams'
+  | 'understand_basics'
+  | 'stay_consistent';
+
+export type LearningStyle =
+  | 'step_by_step'
+  | 'exam_focused'
+  | 'interactive_quiz'
+  | 'deep_rigorous';
+
+export interface OnboardingProfile {
+  completed: boolean;
+  level?: string;
+  faculty?: string;
+  department?: string;
+  studyGoal?: StudyGoal;
+  learningStyle?: LearningStyle;
+  joinedWhatsApp?: boolean;
+  starterCourseIds?: string[];
+  completedAt?: string;
+}
 
 export type ExamFormat = 'objective' | 'theory' | 'mixed';
 export type AssessmentPreference = 'theory' | 'objective' | 'both' | 'unsure';
@@ -103,6 +128,12 @@ export interface UserAccount {
   email: string;
   institution: string;
   studyLevel: string;
+  faculty?: string;
+  department?: string;
+  studyGoal?: StudyGoal;
+  learningStyle?: LearningStyle;
+  onboardingCompleted?: boolean;
+  joinedWhatsApp?: boolean;
   initials: string;
   planId?: PlanId;
   planName: string;
