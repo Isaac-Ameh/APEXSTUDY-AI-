@@ -401,21 +401,22 @@ export class GroqProvider implements AIProvider {
       };
     }
 
+    // Check 413/429 per-minute token/request rate limits BEFORE checking "billing"
+    // because Groq's 413/429 rate-limit messages include "https://console.groq.com/settings/billing"!
     if (
-      lower.includes('insufficient_quota') ||
-      lower.includes('insufficient balance') ||
-      lower.includes('billing') ||
-      lower.includes('credits') ||
-      status === 402
+      (status === 413 || lower.includes('request too large')) &&
+      (lower.includes('tokens per minute') || lower.includes('(tpm)') || lower.includes('tpm'))
     ) {
       return {
-        status: 402,
-        code: 'quota_exhausted',
-        category: 'QUOTA_EXHAUSTED',
-        message: 'Groq account capacity or quota is exhausted.',
+        status: 429,
+        code: 'tpm_limit_exceeded',
+        category: 'RATE_LIMIT',
+        message: 'Prompt exceeded Groq per-minute token limit for this model tier; failing over cleanly.',
         retryable: false,
         shouldRotateCredential: false,
-        sharedOrgExhausted: true,
+        sharedOrgExhausted: false,
+        retryAfterMs,
+        rateLimit,
       };
     }
 
@@ -433,10 +434,28 @@ export class GroqProvider implements AIProvider {
         category: 'RATE_LIMIT',
         message: 'Groq is currently rate-limiting requests. Please wait a moment and try again.',
         retryable: true,
-        shouldRotateCredential: !orgExhausted,
+        shouldRotateCredential: true,
         sharedOrgExhausted: orgExhausted,
         retryAfterMs,
         rateLimit,
+      };
+    }
+
+    if (
+      status === 402 ||
+      lower.includes('insufficient_quota') ||
+      lower.includes('insufficient balance') ||
+      lower.includes('out of credits') ||
+      lower.includes('exceeded your current quota')
+    ) {
+      return {
+        status: 402,
+        code: 'quota_exhausted',
+        category: 'QUOTA_EXHAUSTED',
+        message: 'Groq account capacity or quota is exhausted.',
+        retryable: false,
+        shouldRotateCredential: true,
+        sharedOrgExhausted: false,
       };
     }
 
@@ -646,18 +665,27 @@ export class GroqProvider implements AIProvider {
 
         if (!res.ok) {
           const parsedErr = await this.parseHttpError(res);
-          this.credentialManager.recordFailure(cred.id, {
-            category: parsedErr.category,
-            code: parsedErr.code,
-            retryAfterMs: parsedErr.retryAfterMs,
-            rateLimit: parsedErr.rateLimit,
-            sharedOrgExhausted: parsedErr.sharedOrgExhausted,
-          });
-          this.healthManager.recordFailure(this.name, {
-            category: parsedErr.category,
-            latencyMs: Date.now() - startedAt,
-          });
+          const isTpmRequestTooLarge = parsedErr.code === 'tpm_limit_exceeded';
+
+          // Do not poison healthy credentials when a single prompt simply exceeds this model's TPM ceiling
+          if (!isTpmRequestTooLarge) {
+            this.credentialManager.recordFailure(cred.id, {
+              category: parsedErr.category,
+              code: parsedErr.code,
+              retryAfterMs: parsedErr.retryAfterMs,
+              rateLimit: parsedErr.rateLimit,
+              sharedOrgExhausted: parsedErr.sharedOrgExhausted,
+            });
+            this.healthManager.recordFailure(this.name, {
+              category: parsedErr.category,
+              latencyMs: Date.now() - startedAt,
+            });
+          }
           lastError = parsedErr;
+
+          if (isTpmRequestTooLarge) {
+            break;
+          }
 
           const hasUnusedCred = triedCredentialIds.size < this.credentialManager.getCount();
           const isKeySpecificFailure =
@@ -756,26 +784,13 @@ export class GroqProvider implements AIProvider {
       lastError ||
       this.handleProviderError({ status: 500, code: 'provider_error', message: 'Groq generation failed.' });
 
-    this.usageTracker.record({
-      requestId,
-      idempotencyKey: request.idempotencyKey,
-      studentId: request.studentId,
-      studentPlan: request.studentPlan,
-      workspaceId: request.workspaceId,
+    const lastCredentialId = Array.from(triedCredentialIds).pop() || 'none';
+    throw Object.assign(new Error(finalErr.message), finalErr, {
       provider: this.name,
       model,
-      credentialId: Array.from(triedCredentialIds).pop() || 'none',
-      endpointTag: request.endpointTag,
-      inputTokens: 0,
-      outputTokens: 0,
-      totalTokens: 0,
-      durationMs: 0,
-      status: finalErr.category === 'ABORTED' ? 'aborted' : 'failed',
+      credentialId: lastCredentialId,
       retryCount,
-      errorCode: finalErr.code,
     });
-
-    throw Object.assign(new Error(finalErr.message), finalErr);
   }
 
   async streamResponse(
@@ -881,18 +896,27 @@ export class GroqProvider implements AIProvider {
 
         if (!res.ok) {
           const parsedErr = await this.parseHttpError(res);
-          this.credentialManager.recordFailure(cred.id, {
-            category: parsedErr.category,
-            code: parsedErr.code,
-            retryAfterMs: parsedErr.retryAfterMs,
-            rateLimit: parsedErr.rateLimit,
-            sharedOrgExhausted: parsedErr.sharedOrgExhausted,
-          });
-          this.healthManager.recordFailure(this.name, {
-            category: parsedErr.category,
-            latencyMs: Date.now() - startedAt,
-          });
+          const isTpmRequestTooLarge = parsedErr.code === 'tpm_limit_exceeded';
+
+          // Do not poison healthy credentials when a single prompt simply exceeds this model's TPM ceiling
+          if (!isTpmRequestTooLarge) {
+            this.credentialManager.recordFailure(cred.id, {
+              category: parsedErr.category,
+              code: parsedErr.code,
+              retryAfterMs: parsedErr.retryAfterMs,
+              rateLimit: parsedErr.rateLimit,
+              sharedOrgExhausted: parsedErr.sharedOrgExhausted,
+            });
+            this.healthManager.recordFailure(this.name, {
+              category: parsedErr.category,
+              latencyMs: Date.now() - startedAt,
+            });
+          }
           lastError = parsedErr;
+
+          if (isTpmRequestTooLarge) {
+            break;
+          }
 
           const hasUnusedCred = triedCredentialIds.size < this.credentialManager.getCount();
           const isKeySpecificFailure =
@@ -1109,26 +1133,14 @@ export class GroqProvider implements AIProvider {
       lastError ||
       this.handleProviderError({ status: 500, code: 'provider_error', message: 'Groq streaming failed.' });
 
-    this.usageTracker.record({
-      requestId,
-      idempotencyKey: request.idempotencyKey,
-      studentId: request.studentId,
-      studentPlan: request.studentPlan,
-      workspaceId: request.workspaceId,
+    const lastCredentialId = Array.from(triedCredentialIds).pop() || 'none';
+    throw Object.assign(new Error(finalErr.message), finalErr, {
+      afterFirstToken: false,
       provider: this.name,
       model,
-      credentialId: Array.from(triedCredentialIds).pop() || 'none',
-      endpointTag: request.endpointTag,
-      inputTokens: 0,
-      outputTokens: 0,
-      totalTokens: 0,
-      durationMs: 0,
-      status: finalErr.category === 'ABORTED' ? 'aborted' : 'failed',
+      credentialId: lastCredentialId,
       retryCount,
-      errorCode: finalErr.code,
     });
-
-    throw Object.assign(new Error(finalErr.message), finalErr, { afterFirstToken: false });
   }
 
   async transcribeAudio(params: {

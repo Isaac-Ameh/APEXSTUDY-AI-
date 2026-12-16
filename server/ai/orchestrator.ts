@@ -95,9 +95,14 @@ export class AIOrchestrator implements AIProvider {
       return true;
     }
 
-    // For rate limits / quota exhaustion, allow Gemini Flash failover unless explicitly blocked
-    if (err.category === 'RATE_LIMIT' || err.category === 'QUOTA_EXHAUSTED') {
-      return request?.allowPaidFallback !== false;
+    // For rate limits / TPM ceilings / quota exhaustion, always allow Gemini Flash failover
+    // (tpm_limit_exceeded means Groq's free-tier per-minute token cap was hit; Gemini handles it seamlessly)
+    if (
+      err.code === 'tpm_limit_exceeded' ||
+      err.category === 'RATE_LIMIT' ||
+      err.category === 'QUOTA_EXHAUSTED'
+    ) {
+      return err.code === 'tpm_limit_exceeded' ? true : request?.allowPaidFallback !== false;
     }
 
     return false;
@@ -205,6 +210,25 @@ export class AIOrchestrator implements AIProvider {
             return res;
           }
         }
+        const errMeta = err as { provider?: string; model?: string; credentialId?: string; retryCount?: number };
+        this.usageTracker.record({
+          requestId: request.requestId || `req-${Date.now()}`,
+          idempotencyKey: request.idempotencyKey,
+          studentId: request.studentId,
+          studentPlan: request.studentPlan,
+          workspaceId: request.workspaceId,
+          provider: errMeta.provider || this.name,
+          model: errMeta.model || request.model || this.defaultModel,
+          credentialId: errMeta.credentialId || 'none',
+          endpointTag: request.endpointTag,
+          inputTokens: 0,
+          outputTokens: 0,
+          totalTokens: 0,
+          durationMs: 0,
+          status: normalized.category === 'ABORTED' ? 'aborted' : 'failed',
+          retryCount: errMeta.retryCount ?? 0,
+          errorCode: normalized.code,
+        });
         throw err;
       }
     })();
@@ -320,6 +344,28 @@ export class AIOrchestrator implements AIProvider {
           });
           return res;
         }
+      }
+
+      if (!anyErr?.afterFirstToken) {
+        const errMeta = err as { provider?: string; model?: string; credentialId?: string; retryCount?: number };
+        this.usageTracker.record({
+          requestId: request.requestId || `req-${Date.now()}`,
+          idempotencyKey: request.idempotencyKey,
+          studentId: request.studentId,
+          studentPlan: request.studentPlan,
+          workspaceId: request.workspaceId,
+          provider: errMeta.provider || this.name,
+          model: errMeta.model || request.model || this.defaultModel,
+          credentialId: errMeta.credentialId || 'none',
+          endpointTag: request.endpointTag,
+          inputTokens: 0,
+          outputTokens: 0,
+          totalTokens: 0,
+          durationMs: 0,
+          status: normalized.category === 'ABORTED' ? 'aborted' : 'failed',
+          retryCount: errMeta.retryCount ?? 0,
+          errorCode: normalized.code,
+        });
       }
 
       throw err;

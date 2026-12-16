@@ -178,25 +178,136 @@ function getPartPalette(color?: VisualPartSpec['color']) {
   return { stroke: SVG_COLORS.primaryStroke, fill: SVG_COLORS.primaryFill };
 }
 
-function layoutPartsIfNeeded(parts: VisualPartSpec[], kind: VisualPayload['kind']): Array<VisualPartSpec & { cx: number; cy: number; w: number; h: number }> {
+function wrapSvgText(text: string, maxCharsPerLine: number, maxLines = 2): string[] {
+  const clean = (text || '').trim();
+  if (!clean) return [];
+  const words = clean.split(/\s+/);
+  const lines: string[] = [];
+  let current = '';
+
+  for (const word of words) {
+    const candidate = current ? `${current} ${word}` : word;
+    if (candidate.length <= maxCharsPerLine) {
+      current = candidate;
+    } else if (!current) {
+      lines.push(word.slice(0, maxCharsPerLine - 1) + '…');
+    } else {
+      lines.push(current);
+      current = word;
+      if (lines.length === maxLines - 1) {
+        // Put remaining text on final line cleanly
+        break;
+      }
+    }
+  }
+  if (current && lines.length < maxLines) {
+    lines.push(current);
+  }
+
+  // If there were leftover words beyond maxLines, append ellipsis on final line
+  const joinedLen = lines.join(' ').length;
+  if (joinedLen < clean.length && lines.length > 0) {
+    const last = lines[lines.length - 1];
+    lines[lines.length - 1] =
+      last.length >= maxCharsPerLine - 1 ? `${last.slice(0, maxCharsPerLine - 2)}…` : `${last}…`;
+  }
+  return lines;
+}
+
+function cleanStepTitle(rawTitle: string): string {
+  return (rawTitle || '').replace(/^\s*(step|stage)\s*\d+\s*[:\-–—.]\s*/i, '').trim() || rawTitle;
+}
+
+type PositionedPart = VisualPartSpec & {
+  cx: number;
+  cy: number;
+  w: number;
+  h: number;
+  labelLines: string[];
+  sublabelLines: string[];
+};
+
+function layoutPartsIfNeeded(parts: VisualPartSpec[], kind: VisualPayload['kind']): PositionedPart[] {
   const count = parts.length;
-  return parts.map((p, idx) => {
-    const w = p.width || (p.shape === 'circle' || p.shape === 'pin' ? 76 : 148);
-    const h = p.height || (p.shape === 'circle' || p.shape === 'pin' ? 76 : 58);
-    if (typeof p.x === 'number' && typeof p.y === 'number') {
-      return { ...p, cx: p.x, cy: p.y, w, h };
+  if (count === 0) return [];
+
+  // Pre-compute clean wrapped lines and generous card sizes so text NEVER clips or overflows
+  const sized = parts.map((p) => {
+    const isPin = p.shape === 'pin';
+    const labelLines = isPin ? [] : wrapSvgText(p.label || '', 22, 2);
+    const sublabelLines = isPin || !p.sublabel ? [] : wrapSvgText(p.sublabel, 25, 2);
+    const maxLabelLen = labelLines.reduce((m, l) => Math.max(m, l.length), 0);
+    const maxSubLen = sublabelLines.reduce((m, l) => Math.max(m, l.length), 0);
+
+    const w = isPin
+      ? 48
+      : Math.max(164, Math.min(236, Math.max(maxLabelLen * 7.6 + 34, maxSubLen * 6.5 + 32)));
+    const h = isPin
+      ? 48
+      : Math.max(
+          58,
+          24 + labelLines.length * 16 + (sublabelLines.length > 0 ? 6 + sublabelLines.length * 13 : 0)
+        );
+    return { ...p, w, h, labelLines, sublabelLines };
+  });
+
+  // Check if AI provided explicit coordinates AND whether any two boxes collide
+  const allHaveCoords = sized.every((p) => typeof p.x === 'number' && typeof p.y === 'number');
+  let hasCollision = false;
+  if (allHaveCoords) {
+    for (let i = 0; i < sized.length; i++) {
+      for (let j = i + 1; j < sized.length; j++) {
+        const a = sized[i];
+        const b = sized[j];
+        const minDx = (a.w + b.w) / 2 + 16;
+        const minDy = (a.h + b.h) / 2 + 14;
+        if (Math.abs((a.x as number) - (b.x as number)) < minDx && Math.abs((a.y as number) - (b.y as number)) < minDy) {
+          hasCollision = true;
+          break;
+        }
+      }
+      if (hasCollision) break;
     }
-    if (kind === 'flowchart') {
-      const cols = Math.min(3, Math.max(1, Math.ceil(Math.sqrt(count))));
-      const row = Math.floor(idx / cols);
-      const col = idx % cols;
-      return { ...p, cx: 120 + col * 200, cy: 70 + row * 110, w, h };
-    }
-    const cols = Math.min(4, Math.max(2, count));
+  }
+
+  if (allHaveCoords && !hasCollision) {
+    // Normalize coordinates into positive canvas space with clean outer padding
+    const minLeft = Math.min(...sized.map((p) => (p.x as number) - p.w / 2));
+    const minTop = Math.min(...sized.map((p) => (p.y as number) - p.h / 2));
+    const padX = 56;
+    const padY = 56;
+    const shiftX = minLeft < padX ? padX - minLeft : 0;
+    const shiftY = minTop < padY ? padY - minTop : 0;
+    return sized.map((p) => ({
+      ...p,
+      cx: (p.x as number) + shiftX,
+      cy: (p.y as number) + shiftY,
+    }));
+  }
+
+  // Spacious, centered, collision-free auto-grid layout
+  const cols =
+    count <= 2 ? count : count <= 4 ? 2 : kind === 'flowchart' && count === 3 ? 3 : count <= 6 ? 3 : 3;
+  const maxCardW = Math.max(...sized.map((p) => p.w));
+  const maxCardH = Math.max(...sized.map((p) => p.h));
+  const colGap = 44;
+  const rowGap = 40;
+  const padX = 64;
+  const padY = 56;
+
+  const totalRows = Math.ceil(count / cols);
+  const fullGridWidth = cols * maxCardW + (cols - 1) * colGap;
+
+  return sized.map((p, idx) => {
     const row = Math.floor(idx / cols);
     const col = idx % cols;
-    const xSpacing = 600 / cols;
-    return { ...p, cx: xSpacing * (col + 0.5) + 20, cy: 85 + row * 120, w, h };
+    const itemsInThisRow = row === totalRows - 1 ? count - row * cols : cols;
+    const rowWidth = itemsInThisRow * maxCardW + (itemsInThisRow - 1) * colGap;
+    const rowOffsetX = (fullGridWidth - rowWidth) / 2;
+
+    const cx = padX + rowOffsetX + col * (maxCardW + colGap) + maxCardW / 2;
+    const cy = padY + row * (maxCardH + rowGap) + maxCardH / 2;
+    return { ...p, cx, cy };
   });
 }
 
@@ -1078,68 +1189,135 @@ export function InteractiveVisualCard({ payload }: { payload: VisualPayload }) {
     );
   };
 
-  const renderNodeDiagramSvg = () => {
+  const renderNodeDiagramSvg = (isExpandedView = false) => {
     if (positionedParts.length === 0) return null;
     const edges = Array.isArray(payload.edges) ? payload.edges : [];
-    const maxY = Math.max(300, ...positionedParts.map((p) => p.cy + p.h / 2 + 45));
-    const maxX = Math.max(640, ...positionedParts.map((p) => p.cx + p.w / 2 + 45));
+    const minX = Math.min(...positionedParts.map((p) => p.cx - p.w / 2));
+    const minY = Math.min(...positionedParts.map((p) => p.cy - p.h / 2));
+    const rightMost = Math.max(...positionedParts.map((p) => p.cx + p.w / 2));
+    const bottomMost = Math.max(...positionedParts.map((p) => p.cy + p.h / 2));
+
+    const showCellBoundary =
+      payload.kind === 'biology_diagram' &&
+      payload.biologyConfig?.mode !== 'pathway' &&
+      edges.length === 0 &&
+      positionedParts.length <= 7;
+
+    const padX = showCellBoundary ? 56 : 44;
+    const padY = showCellBoundary ? 52 : 40;
+    const viewW = Math.max(620, rightMost + padX);
+    const viewH = Math.max(280, bottomMost + padY);
     const hasActiveStepHighlights = highlightSet.size > 0;
 
+    // Helper: clip connector line cleanly to box perimeter so arrows never poke inside cards
+    const clipToRectEdge = (
+      from: PositionedPart,
+      to: PositionedPart
+    ): { x1: number; y1: number; x2: number; y2: number } => {
+      const dx = to.cx - from.cx;
+      const dy = to.cy - from.cy;
+      if (dx === 0 && dy === 0) return { x1: from.cx, y1: from.cy, x2: to.cx, y2: to.cy };
+
+      const scaleFrom = Math.min(
+        dx !== 0 ? (from.w / 2 + 4) / Math.abs(dx) : Infinity,
+        dy !== 0 ? (from.h / 2 + 4) / Math.abs(dy) : Infinity
+      );
+      const scaleTo = Math.min(
+        dx !== 0 ? (to.w / 2 + 6) / Math.abs(dx) : Infinity,
+        dy !== 0 ? (to.h / 2 + 6) / Math.abs(dy) : Infinity
+      );
+      return {
+        x1: from.cx + dx * Math.min(0.45, scaleFrom),
+        y1: from.cy + dy * Math.min(0.45, scaleFrom),
+        x2: to.cx - dx * Math.min(0.45, scaleTo),
+        y2: to.cy - dy * Math.min(0.45, scaleTo),
+      };
+    };
+
     return (
-      <svg viewBox={`0 0 ${maxX} ${maxY}`} className="w-full h-auto max-h-[420px] select-none" role="img" aria-label={payload.title}>
+      <svg
+        viewBox={`0 0 ${viewW} ${viewH}`}
+        className={`w-full h-auto select-none ${isExpandedView ? 'max-h-[70vh]' : 'max-h-[460px]'}`}
+        role="img"
+        aria-label={payload.title}
+      >
         <defs>
-          <marker id="apex-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-            <path d="M 0 1 L 10 5 L 0 9 z" fill="#404945" />
+          <marker id="apex-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+            <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#707974" />
+          </marker>
+          <marker id="apex-arrow-active" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+            <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#8E4E00" />
           </marker>
         </defs>
-        <rect x={0} y={0} width={maxX} height={maxY} rx={12} fill="#FBF9F5" />
+        <rect x={0} y={0} width={viewW} height={viewH} rx={12} fill="#FBF9F5" />
 
-        {/* Optional Biology Cell Membrane Backdrop */}
-        {payload.kind === 'biology_diagram' && payload.biologyConfig?.mode !== 'pathway' && (
-          <ellipse
-            cx={maxX / 2}
-            cy={maxY / 2}
-            rx={maxX * 0.43}
-            ry={maxY * 0.42}
-            fill="#F5F3EF"
-            stroke="#003629"
-            strokeWidth={2.5}
-            strokeDasharray="6 4"
-          />
+        {/* Clean Cell Membrane Backdrop ONLY for genuine spatial cell diagrams (fits cleanly around all nodes) */}
+        {showCellBoundary && (
+          <g>
+            <rect
+              x={Math.max(16, minX - 30)}
+              y={Math.max(16, minY - 26)}
+              width={Math.min(viewW - 32, rightMost - minX + 60)}
+              height={Math.min(viewH - 32, bottomMost - minY + 52)}
+              rx={36}
+              fill="#F3F6F3"
+              stroke="#003629"
+              strokeWidth={2.2}
+              strokeDasharray="7 5"
+            />
+            <text
+              x={Math.max(36, minX - 10)}
+              y={Math.max(32, minY - 10)}
+              fontSize={10.5}
+              fontWeight="600"
+              fill="#003629"
+              opacity={0.75}
+              fontFamily="Space Mono, monospace"
+            >
+              Cell boundary
+            </text>
+          </g>
         )}
 
-        {/* Edges */}
+        {/* Edges (drawn cleanly between node perimeters behind opaque node cards) */}
         {edges.map((edge, idx) => {
           const from = positionedParts.find((p) => p.id === edge.from);
           const to = positionedParts.find((p) => p.id === edge.to);
           if (!from || !to) return null;
-          const midX = (from.cx + to.cx) / 2;
-          const midY = (from.cy + to.cy) / 2;
+          const { x1, y1, x2, y2 } = clipToRectEdge(from, to);
+          const midX = (x1 + x2) / 2;
+          const midY = (y1 + y2) / 2;
+          const isWrapRowEdge = Math.abs(to.cy - from.cy) > 35 && to.cx < from.cx - 40;
           const edgeActive = highlightSet.has(edge.from) || highlightSet.has(edge.to);
+          const strokeColor = edgeActive ? '#8E4E00' : '#9AA39E';
+
+          // Gentle curved path when wrapping across rows so it never cuts flatly through cards
+          const pathD = isWrapRowEdge
+            ? `M ${x1} ${y1} C ${x1} ${midY}, ${x2} ${midY}, ${x2} ${y2}`
+            : `M ${x1} ${y1} L ${x2} ${y2}`;
+
           return (
-            <g key={idx} opacity={hasActiveStepHighlights && !edgeActive ? 0.45 : 1}>
-              <line
-                x1={from.cx}
-                y1={from.cy}
-                x2={to.cx}
-                y2={to.cy}
-                stroke={edgeActive ? '#8E4E00' : '#404945'}
-                strokeWidth={edgeActive ? 2.4 : 2}
+            <g key={idx} opacity={hasActiveStepHighlights && !edgeActive ? 0.35 : 0.9}>
+              <path
+                d={pathD}
+                fill="none"
+                stroke={strokeColor}
+                strokeWidth={edgeActive ? 2.2 : 1.6}
                 strokeDasharray={edge.dashed ? '5 4' : undefined}
-                markerEnd="url(#apex-arrow)"
+                markerEnd={edgeActive ? 'url(#apex-arrow-active)' : 'url(#apex-arrow)'}
               />
               {edge.label && (
                 <>
                   <rect
-                    x={midX - Math.max(24, edge.label.length * 3.6 + 8)}
-                    y={midY - 11}
-                    width={Math.max(48, edge.label.length * 7.2 + 16)}
+                    x={midX - Math.max(24, edge.label.length * 3.5 + 8)}
+                    y={midY - 10}
+                    width={Math.max(48, edge.label.length * 7 + 16)}
                     height={20}
                     rx={6}
                     fill="#FFFFFF"
                     stroke="#C0C9C3"
                   />
-                  <text x={midX} y={midY + 3} textAnchor="middle" fontSize={11} fill="#1B1C1A" fontFamily="Space Mono, monospace">
+                  <text x={midX} y={midY + 3.5} textAnchor="middle" fontSize={10.5} fill="#1B1C1A" fontFamily="Space Mono, monospace">
                     {edge.label}
                   </text>
                 </>
@@ -1148,28 +1326,38 @@ export function InteractiveVisualCard({ payload }: { payload: VisualPayload }) {
           );
         })}
 
-        {/* Clickable Parts */}
+        {/* Clickable Parts — ALWAYS opaque fills so lines never bleed through labels */}
         {positionedParts.map((part, idx) => {
           const pal = getPartPalette(part.color);
           const isSelected = selectedPartId === part.id;
           const isHighlighted = highlightSet.has(part.id);
           const isActive = isSelected || isHighlighted;
+          const isMuted = hasActiveStepHighlights && !isActive;
           const isHiddenLabel = recallMode && !revealedPartIds[part.id];
-          const strokeWidth = isActive ? 3 : 1.75;
-          const stroke = isActive ? '#8E4E00' : pal.stroke;
+          const strokeWidth = isActive ? 2.6 : 1.5;
+          const stroke = isActive ? '#8E4E00' : isMuted ? '#B8C1BC' : pal.stroke;
           const fillColor = isHiddenLabel
             ? '#F5F3EF'
             : isHighlighted
-              ? '#FFE2C2'
+              ? '#FFF0DF'
               : isSelected
-                ? '#FFEEE2'
-                : pal.fill;
-          const opacity = hasActiveStepHighlights && !isActive ? 0.58 : 1;
+                ? '#FFF6EC'
+                : isMuted
+                  ? '#FFFFFF'
+                  : pal.fill;
+          const textColor = isMuted ? '#5E6662' : '#1B1C1A';
+          const subTextColor = isMuted ? '#7A837E' : '#404945';
+
+          const totalTextLines =
+            part.labelLines.length + (part.sublabelLines.length > 0 ? part.sublabelLines.length : 0);
+          const totalTextHeight =
+            part.labelLines.length * 15.5 +
+            (part.sublabelLines.length > 0 ? 5 + part.sublabelLines.length * 13 : 0);
+          const startTextY = part.cy - totalTextHeight / 2 + 12;
 
           return (
             <g
               key={part.id}
-              opacity={opacity}
               onClick={() => {
                 if (inspectMode || true) {
                   setSelectedPartId(part.id);
@@ -1178,7 +1366,7 @@ export function InteractiveVisualCard({ payload }: { payload: VisualPayload }) {
                   }
                 }
               }}
-              className="cursor-pointer transition-opacity"
+              className="cursor-pointer"
               role="button"
               tabIndex={0}
               aria-label={isHiddenLabel ? `Reveal part ${idx + 1}` : `Inspect ${part.label}`}
@@ -1191,22 +1379,11 @@ export function InteractiveVisualCard({ payload }: { payload: VisualPayload }) {
                   strokeWidth={strokeWidth}
                   strokeDasharray={isHiddenLabel ? '5 4' : undefined}
                 />
-              ) : part.shape === 'circle' || part.shape === 'pin' ? (
+              ) : part.shape === 'pin' ? (
                 <circle
                   cx={part.cx}
                   cy={part.cy}
                   r={Math.min(part.w, part.h) / 2}
-                  fill={fillColor}
-                  stroke={stroke}
-                  strokeWidth={strokeWidth}
-                  strokeDasharray={isHiddenLabel ? '5 4' : undefined}
-                />
-              ) : part.shape === 'ellipse' ? (
-                <ellipse
-                  cx={part.cx}
-                  cy={part.cy}
-                  rx={part.w / 2}
-                  ry={part.h / 2}
                   fill={fillColor}
                   stroke={stroke}
                   strokeWidth={strokeWidth}
@@ -1218,7 +1395,7 @@ export function InteractiveVisualCard({ payload }: { payload: VisualPayload }) {
                   y={part.cy - part.h / 2}
                   width={part.w}
                   height={part.h}
-                  rx={part.shape === 'pill' ? 24 : 10}
+                  rx={part.shape === 'pill' || part.shape === 'ellipse' || part.shape === 'circle' ? 22 : 12}
                   fill={fillColor}
                   stroke={stroke}
                   strokeWidth={strokeWidth}
@@ -1227,30 +1404,49 @@ export function InteractiveVisualCard({ payload }: { payload: VisualPayload }) {
               )}
 
               {part.shape === 'pin' ? (
-                <text x={part.cx} y={part.cy + 4} textAnchor="middle" fontSize={13} fontWeight="bold" fill="#1B1C1A" fontFamily="Space Mono, monospace">
+                <text x={part.cx} y={part.cy + 4.5} textAnchor="middle" fontSize={13} fontWeight="bold" fill={textColor} fontFamily="Space Mono, monospace">
                   {isHiddenLabel ? `?${idx + 1}` : idx + 1}
                 </text>
               ) : isHiddenLabel ? (
                 <>
-                  <text x={part.cx} y={part.cy - 2} textAnchor="middle" fontSize={13} fontWeight="700" fill="#8E4E00" fontFamily="Space Mono, monospace">
+                  <text x={part.cx} y={part.cy - 2} textAnchor="middle" fontSize={12.5} fontWeight="700" fill="#8E4E00" fontFamily="Space Mono, monospace">
                     ? Part {idx + 1}
                   </text>
-                  <text x={part.cx} y={part.cy + 13} textAnchor="middle" fontSize={10} fill="#404945" fontFamily="Instrument Sans, sans-serif">
+                  <text x={part.cx} y={part.cy + 14} textAnchor="middle" fontSize={10.5} fill="#5E6662" fontFamily="Instrument Sans, sans-serif">
                     Tap to reveal
                   </text>
                 </>
-              ) : (
+              ) : totalTextLines > 0 ? (
                 <>
-                  <text x={part.cx} y={part.sublabel ? part.cy - 3 : part.cy + 4} textAnchor="middle" fontSize={12.5} fontWeight="600" fill="#1B1C1A" fontFamily="Instrument Sans, sans-serif">
-                    {part.label.slice(0, 24)}
-                  </text>
-                  {part.sublabel && (
-                    <text x={part.cx} y={part.cy + 14} textAnchor="middle" fontSize={10.5} fill="#404945" fontFamily="Space Mono, monospace">
-                      {part.sublabel.slice(0, 26)}
+                  {part.labelLines.map((line, lIdx) => (
+                    <text
+                      key={`l-${lIdx}`}
+                      x={part.cx}
+                      y={startTextY + lIdx * 15.5}
+                      textAnchor="middle"
+                      fontSize={12}
+                      fontWeight="600"
+                      fill={textColor}
+                      fontFamily="Instrument Sans, sans-serif"
+                    >
+                      {line}
                     </text>
-                  )}
+                  ))}
+                  {part.sublabelLines.map((line, sIdx) => (
+                    <text
+                      key={`s-${sIdx}`}
+                      x={part.cx}
+                      y={startTextY + part.labelLines.length * 15.5 + 4 + sIdx * 13}
+                      textAnchor="middle"
+                      fontSize={10}
+                      fill={subTextColor}
+                      fontFamily="Space Mono, monospace"
+                    >
+                      {line}
+                    </text>
+                  ))}
                 </>
-              )}
+              ) : null}
             </g>
           );
         })}
@@ -1258,7 +1454,7 @@ export function InteractiveVisualCard({ payload }: { payload: VisualPayload }) {
     );
   };
 
-  const renderVisualCanvas = () => {
+  const renderVisualCanvas = (isExpandedView = false) => {
     if (payload.kind === 'venn_diagram' || payload.vennConfig) {
       return renderVennDiagramSvg();
     }
@@ -1266,18 +1462,18 @@ export function InteractiveVisualCard({ payload }: { payload: VisualPayload }) {
       return renderMathPlotSvg();
     }
     if ((payload.kind === 'physics_circuit' || payload.kind === 'physics_diagram') && payload.physicsConfig) {
-      return renderPhysicsSvg() || renderNodeDiagramSvg();
+      return renderPhysicsSvg() || renderNodeDiagramSvg(isExpandedView);
     }
     if (payload.kind === 'chemistry_reaction' && payload.chemistryConfig) {
-      return renderChemistrySvg() || renderNodeDiagramSvg();
+      return renderChemistrySvg() || renderNodeDiagramSvg(isExpandedView);
     }
-    return renderNodeDiagramSvg();
+    return renderNodeDiagramSvg(isExpandedView);
   };
 
-  const renderDeck = () => (
+  const renderDeck = (isExpandedView = false) => (
     <div className="flex flex-col gap-4">
       <div className="rounded-DEFAULT border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface overflow-hidden">
-        {renderVisualCanvas()}
+        {renderVisualCanvas(isExpandedView)}
       </div>
 
       {/* Live parameter sliders (always labeled with value + unit) */}
@@ -1321,7 +1517,7 @@ export function InteractiveVisualCard({ payload }: { payload: VisualPayload }) {
           {activeStep && (
             <div>
               <div className="font-label text-label-md text-light-primary dark:text-dark-primary">
-                Step {activeStepIdx + 1}: {activeStep.title}
+                Step {activeStepIdx + 1}: {cleanStepTitle(activeStep.title)}
               </div>
               <p className="font-body text-body-sm text-light-on-surface dark:text-dark-on-surface mt-0.5">
                 {activeStep.description}
@@ -1487,7 +1683,7 @@ export function InteractiveVisualCard({ payload }: { payload: VisualPayload }) {
           </div>
         </header>
 
-        {renderDeck()}
+        {renderDeck(false)}
 
         {payload.caption && (
           <figcaption className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
@@ -1502,7 +1698,7 @@ export function InteractiveVisualCard({ payload }: { payload: VisualPayload }) {
         subtitle={payload.subtitle || KIND_LABELS[payload.kind]}
         onClose={() => setExpanded(false)}
       >
-        {renderDeck()}
+        {renderDeck(true)}
       </ExpandModal>
     </>
   );

@@ -42,33 +42,33 @@ export const LEARNING_STYLE_OPTIONS: Array<{
   {
     id: 'step_by_step',
     title: 'Simple & step-by-step',
-    description: 'Plain English, relatable analogies, and gentle pacing.',
+    description: 'Detailed explanations built from plain analogies into full university depth.',
     promptRule:
-      'Teach in clear, plain English using everyday analogies and step-by-step breakdowns before introducing heavy notation.',
+      'Deliver a detailed, thorough step-by-step teaching process: build from everyday analogies straight into full university-level mechanisms, terminology, and worked examples without skimming.',
     icon: 'stairs',
   },
   {
     id: 'exam_focused',
     title: 'Exam-focused & sharp',
-    description: 'Past-question patterns, marking-scheme keywords, and timing tips.',
+    description: 'Full depth focused on exam patterns, marking-scheme keywords, and traps.',
     promptRule:
-      'Prioritize university exam readiness: highlight likely exam questions, marking-scheme keywords, common traps, and concise model answers.',
+      'Deliver full university depth focused on exam readiness: teach mechanisms thoroughly alongside marking-scheme keywords, common traps, and applied exam questions.',
     icon: 'target',
   },
   {
     id: 'interactive_quiz',
     title: 'Interactive & quizzed',
-    description: 'Explain a little, then test me right away so concepts stick.',
+    description: 'Teach one part deeply at a time, with interactive visuals and applied checks.',
     promptRule:
-      'Use an active Socratic style: keep each explanation concise and immediately follow with a quick diagnostic or practice check question.',
+      'Never give a shallow overview. Teach one sub-topic at a time in full university depth, pair it with an interactive visual or model, and follow with a university-level applied check before advancing to the next part.',
     icon: 'psychology',
   },
   {
     id: 'deep_rigorous',
     title: 'Deep & rigorous',
-    description: 'Full mathematical derivations, proofs, and textbook precision.',
+    description: 'Full mathematical derivations, mechanisms, authorities, and textbook precision.',
     promptRule:
-      'Provide thorough, rigorous explanations with complete mathematical derivations, formal definitions, and precise scientific terminology.',
+      'Provide thorough, rigorous explanations with complete derivations, mechanisms, formal authorities/definitions, and precise academic terminology.',
     icon: 'functions',
   },
 ];
