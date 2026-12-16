@@ -1,12 +1,12 @@
 import { Request, Response } from 'express';
-import { supabaseAdmin, isSupabaseConfigured } from './supabaseClient';
+import { supabaseAdmin, isSupabaseConfigured } from './supabaseClient.js';
 import {
   isClerkBackendEnabled,
   isMissingTableError,
   lookupSupabaseProfileId,
   resolveVerifiedClerkEmail,
   resolveVerifiedClerkUserId,
-} from './clerkAuth';
+} from './clerkAuth.js';
 import {
   BillingCycle,
   PlanId,
@@ -15,18 +15,18 @@ import {
   getPlanPriceNgn,
   normalizeBillingCycle,
   normalizePlanId,
-} from './subscriptionEngine';
+} from './subscriptionEngine.js';
 import {
   getUsageReportForUser,
   resolveBillingContext,
   setFallbackSubscription,
-} from './usageLedger';
+} from './usageLedger.js';
 import {
   initializePaystackTransaction,
   isPaystackConfigured,
   verifyPaystackTransaction,
   verifyPaystackWebhookSignature,
-} from './paystack';
+} from './paystack.js';
 
 let loggedSchemaWarning = false;
 function warnMissingSchemaOnce(detail?: string) {

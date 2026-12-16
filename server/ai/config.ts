@@ -1,4 +1,4 @@
-import { CredentialRecord } from './types';
+import { CredentialRecord } from './types.js';
 
 export const GROQ_CONFIG = {
   baseUrl: (process.env.GROQ_BASE_URL || 'https://api.groq.com/openai/v1').replace(/\/+$/, ''),

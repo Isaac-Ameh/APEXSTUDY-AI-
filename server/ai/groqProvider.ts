@@ -1,7 +1,7 @@
-import { GROQ_CONFIG } from './config';
-import { CredentialManager } from './credentialManager';
-import { ProviderHealthManager } from './healthManager';
-import { selectGroqModel } from './modelRouter';
+import { GROQ_CONFIG } from './config.js';
+import { CredentialManager } from './credentialManager.js';
+import { ProviderHealthManager } from './healthManager.js';
+import { selectGroqModel } from './modelRouter.js';
 import {
   AIMessageInput,
   AIProvider,
@@ -13,8 +13,8 @@ import {
   ErrorCategory,
   NormalizedProviderError,
   RateLimitSnapshot,
-} from './types';
-import { calculateEstimatedCostUsd, UsageTracker } from './usageTracker';
+} from './types.js';
+import { calculateEstimatedCostUsd, UsageTracker } from './usageTracker.js';
 
 function sanitizeSecrets(raw: string): string {
   return raw.replace(/\b(gsk_|xai-|sk-|AIza)[A-Za-z0-9_-]{8,}\b/g, '[REDACTED_KEY]');

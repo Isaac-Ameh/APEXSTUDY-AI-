@@ -1,6 +1,6 @@
-import { GROQ_CONFIG } from './config';
-import { CredentialManager } from './credentialManager';
-import { ErrorCategory, HealthState, ProviderHealthSnapshot } from './types';
+import { GROQ_CONFIG } from './config.js';
+import { CredentialManager } from './credentialManager.js';
+import { ErrorCategory, HealthState, ProviderHealthSnapshot } from './types.js';
 
 interface MutableProviderStats {
   totalRequests: number;

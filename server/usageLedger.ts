@@ -1,6 +1,6 @@
 import { Request } from 'express';
-import { supabaseAdmin, isSupabaseConfigured } from './supabaseClient';
-import { isMissingTableError, lookupSupabaseProfileId, resolveVerifiedClerkUserId } from './clerkAuth';
+import { supabaseAdmin, isSupabaseConfigured } from './supabaseClient.js';
+import { isMissingTableError, lookupSupabaseProfileId, resolveVerifiedClerkUserId } from './clerkAuth.js';
 import {
   BillingCycle,
   PlanId,
@@ -10,9 +10,9 @@ import {
   evaluateUsageStatus,
   normalizeBillingCycle,
   normalizePlanId,
-} from './subscriptionEngine';
-import { UsageAuditRecord } from './ai/types';
-import { UsageTracker } from './ai/usageTracker';
+} from './subscriptionEngine.js';
+import { UsageAuditRecord } from './ai/types.js';
+import { UsageTracker } from './ai/usageTracker.js';
 
 export interface ResolvedBillingContext {
   userId: string;

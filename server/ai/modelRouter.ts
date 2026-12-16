@@ -1,5 +1,5 @@
-import { GROQ_CONFIG } from './config';
-import { ModelTier, RequestComplexity, StudentPlan } from './types';
+import { GROQ_CONFIG } from './config.js';
+import { ModelTier, RequestComplexity, StudentPlan } from './types.js';
 
 export interface ModelRouteDecision {
   model: string;

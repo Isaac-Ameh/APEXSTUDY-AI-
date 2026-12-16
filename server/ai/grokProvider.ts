@@ -1,4 +1,4 @@
-import { AI_CONFIG, getXaiApiKey } from './config';
+import { AI_CONFIG, getXaiApiKey } from './config.js';
 import {
   AIMessageInput,
   AIProvider,
@@ -8,8 +8,8 @@ import {
   AIProviderStreamRequest,
   AIUsageMetrics,
   NormalizedProviderError,
-} from './types';
-import { calculateEstimatedCostUsd } from './usageTracker';
+} from './types.js';
+import { calculateEstimatedCostUsd } from './usageTracker.js';
 
 function toXaiInput(input: string | AIMessageInput[]): string | Array<Record<string, unknown>> {
   if (typeof input === 'string') return input;

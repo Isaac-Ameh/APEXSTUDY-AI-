@@ -1,13 +1,13 @@
 import { Request, Response } from 'express';
-import { supabaseAdmin, isSupabaseConfigured } from './supabaseClient';
+import { supabaseAdmin, isSupabaseConfigured } from './supabaseClient.js';
 import {
   isClerkBackendEnabled,
   isMissingTableError,
   lookupSupabaseProfileId,
   resolveVerifiedClerkEmail,
   resolveVerifiedClerkUserId,
-} from './clerkAuth';
-import { checkQuotaAllowance } from './usageLedger';
+} from './clerkAuth.js';
+import { checkQuotaAllowance } from './usageLedger.js';
 
 interface StoredWorkspaceRecord {
   id: string;

@@ -1,5 +1,4 @@
 import crypto from 'crypto';
-import fetch from 'node-fetch';
 
 function getPaystackSecretKey(): string {
   const raw = (process.env.PAYSTACK_SECRET_KEY || '').trim().replace(/^["']+|["']+$/g, '');

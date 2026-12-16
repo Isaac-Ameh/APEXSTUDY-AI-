@@ -1,10 +1,10 @@
-import { GROQ_CONFIG, loadGroqCredentialsFromEnv } from './config';
+import { GROQ_CONFIG, loadGroqCredentialsFromEnv } from './config.js';
 import {
   CredentialPublicStatus,
   CredentialRecord,
   ErrorCategory,
   RateLimitSnapshot,
-} from './types';
+} from './types.js';
 
 export interface SelectionResult {
   credential: CredentialRecord | null;

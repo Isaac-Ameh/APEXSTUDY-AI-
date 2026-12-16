@@ -1,5 +1,5 @@
 import { GoogleGenAI } from '@google/genai';
-import { GEMINI_CONFIG, getGeminiApiKey } from './config';
+import { GEMINI_CONFIG, getGeminiApiKey } from './config.js';
 import {
   AIContentPart,
   AIJsonSchemaFormat,
@@ -12,7 +12,7 @@ import {
   AIUsageMetrics,
   ErrorCategory,
   NormalizedProviderError,
-} from './types';
+} from './types.js';
 
 type InteractionContentBlock =
   | { type: 'text'; text: string }

@@ -1,6 +1,6 @@
-import { GEMINI_CONFIG, GROQ_CONFIG, XAI_CONFIG } from './config';
-import { USD_TO_NGN_RATE } from '../subscriptionEngine';
-import { UsageAuditRecord } from './types';
+import { GEMINI_CONFIG, GROQ_CONFIG, XAI_CONFIG } from './config.js';
+import { USD_TO_NGN_RATE } from '../subscriptionEngine.js';
+import { UsageAuditRecord } from './types.js';
 
 interface ModelPricePerMillion {
   inputUsd: number;

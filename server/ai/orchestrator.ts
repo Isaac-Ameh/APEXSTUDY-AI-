@@ -1,9 +1,9 @@
-import { GEMINI_CONFIG, GROQ_CONFIG, hasIndependentFallbackConfigured, isGeminiConfigured, XAI_CONFIG } from './config';
-import { CredentialManager } from './credentialManager';
-import { GeminiProvider } from './geminiProvider';
-import { GrokProvider } from './grokProvider';
-import { GroqProvider } from './groqProvider';
-import { ProviderHealthManager } from './healthManager';
+import { GEMINI_CONFIG, GROQ_CONFIG, hasIndependentFallbackConfigured, isGeminiConfigured, XAI_CONFIG } from './config.js';
+import { CredentialManager } from './credentialManager.js';
+import { GeminiProvider } from './geminiProvider.js';
+import { GrokProvider } from './grokProvider.js';
+import { GroqProvider } from './groqProvider.js';
+import { ProviderHealthManager } from './healthManager.js';
 import {
   AIProvider,
   AIProviderGenerateRequest,
@@ -14,8 +14,8 @@ import {
   NormalizedProviderError,
   ProviderHealthSnapshot,
   UsageAuditRecord,
-} from './types';
-import { UsageTracker } from './usageTracker';
+} from './types.js';
+import { UsageTracker } from './usageTracker.js';
 
 export class AIOrchestrator implements AIProvider {
   readonly name = 'groq';

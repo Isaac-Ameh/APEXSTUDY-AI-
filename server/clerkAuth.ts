@@ -1,6 +1,6 @@
 import { Request } from 'express';
 import { clerkClient, getAuth, verifyToken } from '@clerk/express';
-import { supabaseAdmin, isSupabaseConfigured } from './supabaseClient';
+import { supabaseAdmin, isSupabaseConfigured } from './supabaseClient.js';
 
 export function isClerkBackendEnabled(): boolean {
   const pubKey = process.env.CLERK_PUBLISHABLE_KEY || process.env.VITE_CLERK_PUBLISHABLE_KEY;
