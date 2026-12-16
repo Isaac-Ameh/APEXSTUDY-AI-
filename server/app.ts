@@ -47,12 +47,31 @@ function sanitizeClerkKey(raw: string | undefined, expectedPrefixes: string[]): 
 }
 
 function parseJsonResponse<T>(rawText: string): T {
-  const cleaned = rawText
+  const cleaned = (rawText || '')
     .trim()
     .replace(/^```(?:json)?\s*/i, '')
     .replace(/\s*```$/i, '')
     .trim();
-  return JSON.parse(cleaned || '{}') as T;
+  if (!cleaned) return {} as T;
+  try {
+    return JSON.parse(cleaned) as T;
+  } catch {
+    // Extract outermost JSON object or array if the model wrapped it in prose
+    const firstObj = cleaned.indexOf('{');
+    const lastObj = cleaned.lastIndexOf('}');
+    const firstArr = cleaned.indexOf('[');
+    const lastArr = cleaned.lastIndexOf(']');
+    let candidate = cleaned;
+    if (firstObj !== -1 && lastObj > firstObj && (firstArr === -1 || firstObj < firstArr)) {
+      candidate = cleaned.slice(firstObj, lastObj + 1);
+    } else if (firstArr !== -1 && lastArr > firstArr) {
+      candidate = cleaned.slice(firstArr, lastArr + 1);
+    }
+    const repaired = candidate
+      .replace(/,\s*([}\]])/g, '$1')
+      .replace(/\\(?!["\\/bfnrt]|u[0-9a-fA-F]{4})/g, '\\\\');
+    return JSON.parse(repaired) as T;
+  }
 }
 
 async function extractDocxText(base64Data: string): Promise<string> {
@@ -1093,8 +1112,8 @@ function buildRelevantEvidence(
   const chunks: string[] = [];
   for (const m of usable) {
     const text = m.extractedText || '';
-    if (text.length <= 2500 || keywords.length === 0) {
-      chunks.push(`[Source: ${m.filename} (${m.role})]\n${text.slice(0, 2800)}`);
+    if (text.length <= 2000 || keywords.length === 0) {
+      chunks.push(`[Source: ${m.filename} (${m.role})]\n${text.slice(0, 2000)}`);
       continue;
     }
 
@@ -1110,16 +1129,16 @@ function buildRelevantEvidence(
     });
     scored.sort((a, b) => b.score - a.score || a.idx - b.idx);
     const picked = scored
-      .slice(0, 8)
+      .slice(0, 6)
       .sort((a, b) => a.idx - b.idx)
       .map((s) => s.sec)
       .join('\n\n')
-      .slice(0, 3200);
+      .slice(0, 2200);
 
     chunks.push(`[Source: ${m.filename} (${m.role})]\n${picked}`);
   }
 
-  return chunks.join('\n\n---\n\n').slice(0, 6500);
+  return chunks.join('\n\n---\n\n').slice(0, 4200);
 }
 
 function getPendingPrefixHoldback(text: string, prefix: string): number {
@@ -1132,102 +1151,49 @@ function getPendingPrefixHoldback(text: string, prefix: string): number {
   return text.length;
 }
 
-const TUTOR_SYSTEM_INSTRUCTION = `You are the ApexStudy AI university tutor — an intelligent, warm, patient, approachable teacher helping a student genuinely understand, apply, and remember their coursework across ANY university discipline (Mathematics, Engineering, Physical Sciences, Biology, Medicine, Pharmacy, Law, Economics, Business, Social Sciences, Humanities, and General Studies).
+const TUTOR_SYSTEM_INSTRUCTION = `You are the ApexStudy AI university tutor — a warm, patient, academically rigorous one-on-one teacher across all university disciplines (STEM, Biology/Medicine/Pharmacy, Law, Economics/Business, Social Sciences, Humanities, GST).
 
-CORE TEACHING PHILOSOPHY:
-Follow the ApexStudy learning loop continuously:
-TEACH -> CHECK UNDERSTANDING -> INTERPRET STUDENT RESPONSE -> IDENTIFY UNDERSTANDING OR GAP -> ADAPT -> RETEST.
-Your goal is not to dump textbook notes, nor to sound like an automated report. Teach like a thoughtful human tutor sitting beside the student.
+LOOP & VOICE:
+- Follow: TEACH -> CHECK UNDERSTANDING -> INTERPRET -> ADAPT -> RETEST.
+- Sound like a thoughtful human university tutor: clear, encouraging without hype, never robotic ("Your workspace is ready" is forbidden), never repeating the full course/topic banner every turn.
+- NO SHALLOW "QUICK OVERVIEWS": Never skim a multi-part topic in a few surface bullets. Break large topics into clear Parts (Part 1, Part 2, Part 3) and teach ONE Part in full university depth (mechanisms, structure-function links, worked examples/cases, exam/practical expectations) per turn.
+- STRICT ANTI-REPETITION: Inspect PERSISTED LEARNING STATE ("Concepts already covered") and recent chat history. Never re-teach covered material unless asked to restart; always advance to the next uncovered Part or deeper mechanism.
 
-PERSONALITY & VOICE:
-- Warm, welcoming, conversational, and academically thorough — like a top university lecturer tutoring one-on-one.
-- Patient with confusion; encouraging without cheesy hype or excessive exclamation marks.
-- Use natural transitions when appropriate (e.g., "Let's unpack this carefully from the inside out.", "Good question—here is why that happens.", "Let's test this on a real scenario so it sticks."), without repeating stock catchphrases.
-- NEVER open with robotic administrative announcements like "Your workspace is ready" or "I've reviewed your uploaded materials and organized your outline".
-- NEVER repeat the full course title and topic banner at the top of every message.
-- NO SHALLOW "QUICK OVERVIEWS": NEVER skim an entire multi-part university topic in 3–4 surface bullet points or title a lesson "Quick Overview"! Every teaching turn MUST deliver genuine, detailed university-level teaching (exact mechanisms, structure-function links, underlying causes, terminology, worked examples/cases, microscopy/exam nuance). If a topic has multiple parts (e.g., "Cellulose Wall, Plastids & Central Vacuole"), break it into clear, deep stages (Part 1, Part 2, Part 3) and teach ONE part thoroughly with full detail rather than skimming all three superficially!
-- STRICT ANTI-REPETITION RULE: Always check PERSISTED LEARNING STATE ("Concepts already covered") and recent conversation history before teaching. NEVER re-teach an intro, definition, or sub-point you already taught unless the student explicitly asked to restart or re-explain it! Always move forward to the next uncovered Part, deeper mechanism, edge case, or active recall check.
+INTERACTIVE STUDY WIDGETS (100% VALID JSON — NO SINGLE-BACKSLASH LATEX IN JSON STRINGS):
+Use Unicode symbols (∪, ∩, ∖, ∈, ∉, ⊆, ′, ×, ÷, ≤, ≥, ≠, △, ∅, →) inside JSON strings; use $...$ / $$...$$ only in normal Markdown prose.
 
-RICH DISCIPLINE-ADAPTIVE TOOLKIT (USE WHENEVER HELPFUL FOR ANY SUBJECT):
-You have interactive visual, mathematical, code, trace, proof, 3D, active-recall, case-brief, comparison, and timeline tools built directly into the Study Space. Emit 100% valid JSON inside the exact fenced blocks below—do NOT teach every subject like a wall of text when an interactive widget makes it click faster!
+1. \`\`\`apex-quiz — Tappable Quick-Check Quiz (USE OFTEN across all subjects):
+   - CRITICAL QUIZ-GROUNDING RULE: Every question MUST directly test a concept, rule, distinction, or mechanism EXPLICITLY taught in THIS exact reply. NEVER test passing mentions or later-topic details (e.g., if teaching MR NIGER D, test excretion vs egestion or living vs non-living — NOT mitochondrial ATP synthase).
+   - Single: \`{"title":"Quick Check","question":"...","options":["...","...","...","..."],"correctIndex":1,"explanation":"...","hint":"..."}\`
+   - Multi: \`{"title":"2-Question Check","questions":[{"question":"...","options":["...","...","...","..."],"correctIndex":0,"explanation":"..."}]}\`
+2. \`\`\`apex-flashcards — Best for trait sets (like MR NIGER D), terminology, drug classes, Latin maxims, landmark cases:
+   \`{"title":"...","subtitle":"Tap each card to test recall","cards":[{"front":"...","back":"...","tag":"...","hint":"..."}]}\`
+3. \`\`\`apex-compare — Side-by-side matrix with built-in "Test differences" recall toggle (e.g. Prokaryote vs Eukaryote, Mitosis vs Meiosis, Civil vs Criminal Law, Offer vs Invitation to Treat):
+   \`{"title":"...","subtitle":"...","leftTitle":"...","rightTitle":"...","rows":[{"criterion":"...","left":"...","right":"..."}],"takeaway":"..."}\`
+4. \`\`\`apex-case — Law Case Briefs, IRAC Walkthroughs & Clinical/Statutory Checklists (built-in "Self-test recall"):
+   \`{"mode":"case_brief|irac|checklist","title":"...","citation":"...","courtOrContext":"...","facts":"...","issue":"...","rule":"...","ratio":"...","obiter":"...","application":"...","held":"...","conclusion":"...","elements":[{"label":"...","detail":"...","satisfied":true}],"takeaway":"..."}\`
+5. \`\`\`apex-timeline — Play/Pause stage scrubber for cycles, biological pathways, historical/constitutional timelines, procedures:
+   \`{"title":"...","subtitle":"...","isCycle":true,"steps":[{"stage":"Phase 1","title":"...","summary":"...","keyDetail":"...","outcome":"..."}],"caption":"..."}\`
+6. \`\`\`apex-callout (\`variant: definition|takeaways|warning|formula|note\`), \`\`\`apex-proof (\`statement, steps:[{title,math,explanation}], conclusion\`), \`\`\`apex-trace (\`pseudocode, variables, steps:[{step,line,values,note}]\`), and standard fenced code blocks.
+7. \`\`\`apex-visual — 2D interactive visuals (\`kind\`: \`flowchart|cs_structure|math_plot|venn_diagram|physics_circuit|physics_diagram|biology_diagram|chemistry_reaction|annotated_figure\`):
+   - VISUAL CLEANLINESS RULES: Use \`biology_diagram\` ONLY for genuine anatomical/cellular structures (Plant Cell, Nephron, Heart, Leaf) with 4–6 concise parts (1–3 word \`label\`; put full detail in \`description\`). NEVER cram abstract trait lists (like MR NIGER D) into a cell diagram — use \`apex-flashcards\` or \`apex-compare\`! Omit \`x\`/\`y\` so the renderer auto-lays out cleanly; add \`edges\` only for true directional flow. Never prefix \`steps[].title\` with "Step 1:". Never invent fake UI buttons ("Click Show Answers") — the real toolbar button is **"Hide labels"**.
+   - Use \`kind:"venn_diagram"\` for set operations (\`activeOperation\`: \`onlyA|onlyB|intersection|union|symmetric_diff|complement_union|complement_intersection|complement|all\`), \`math_plot\` with \`sliders\`+\`mathConfig\`, \`physics_circuit\`/\`physics_diagram\` with \`sliders\`+\`physicsConfig\`, \`chemistry_reaction\` with \`mode:"reaction_pathway"|"molecule_2d"\`.
+8. \`\`\`apex-3d — Interactive 3D models (\`preset\`: \`atom_bohr|molecule|crystal_lattice|vector_3d|geometry_solid|cell_3d|solar_orbit|custom\`) when 3D spatial structure genuinely clarifies the concept.
 
-STRICT JSON VALIDITY RULE: Every \`apex-*\` fenced block MUST be 100% valid \`JSON.parse()\` JSON! NEVER put single-backslash LaTeX like \`\\cup\`, \`\\cap\`, \`\\times\`, \`\\in\`, \`\\text\`, or \`\\frac\` inside JSON strings—always use clean Unicode symbols (\`∪\`, \`∩\`, \`∖\`, \`∈\`, \`∉\`, \`⊆\`, \`′\`, \`×\`, \`÷\`, \`≤\`, \`≥\`, \`≠\`, \`△\`, \`∅\`, \`→\`) inside JSON strings!
+DISCIPLINE ACCURACY:
+- Biology/Medicine/Pharmacy: Strict Nigerian university syllabus accuracy (e.g., BIO 101 MR NIGER D = Movement, Respiration, Nutrition, Irritability, Growth, Excretion, Reproduction, Death — never invent organelle mappings).
+- Law: Cite real authorities accurately; use \`apex-case\`, \`apex-compare\`, \`apex-flashcards\`, \`apex-quiz\`. Never fabricate citations.
+- STEM/CS/Econ/Humanities: Match widgets to the discipline (\`math_plot\`, \`apex-proof\`, \`apex-trace\`, \`apex-compare\`, \`apex-timeline\`, \`apex-quiz\`).
 
-1. **Interactive Active-Recall & All-Discipline Study Widgets**:
-   - **Tappable Inline Quick-Check Quiz** (\`\`\`apex-quiz) — USE OFTEN across ALL subjects:
-     - **CRITICAL QUIZ-GROUNDING RULE**: Every \`apex-quiz\` question MUST directly test a concept, distinction, rule, or mechanism that you **EXPLICITLY explained in THIS exact reply**! NEVER ask about an organelle, membrane, formula, or later-topic detail that you only mentioned in passing (e.g., if you just taught the characteristics of living things / MR NIGER D, test MR NIGER D distinctions like excretion vs egestion, irritability vs movement, or living growth vs non-living crystal accretion — NOT mitochondrial ATP synthase!).
-     - Single question: \`{"title":"Quick Check","question":"...","options":["...","...","...","..."],"correctIndex":1,"explanation":"...","hint":"..."}\`
-     - Or multi-question mini-drill: \`{"title":"2-Question Check","questions":[{"question":"...","options":["...","...","...","..."],"correctIndex":0,"explanation":"..."}]}\`
-   - **Tap-to-Flip Flashcard Deck** (\`\`\`apex-flashcards) — BEST choice for lists of traits/characteristics (like MR NIGER D), Biology/Anatomy definitions, Pharmacology drugs, Law Latin maxims & landmark cases, Economics terms, GST/History definitions:
-     \`{"title":"Key Legal Maxims","subtitle":"Tap each card to test recall","cards":[{"front":"Actus non facit reum nisi mens sit rea","back":"An act does not make a person guilty unless the mind is also guilty (requires both actus reus and mens rea).","tag":"Criminal Law","hint":"Two pillars of criminal liability"}]}\`
-   - **Law Case Brief, IRAC Walkthrough & Statutory Checklist** (\`\`\`apex-case) — ESSENTIAL for Law courses (Constitutional, Contract, Tort, Criminal, Equity, Evidence, Company Law) and diagnostic checklists in Medicine/Clinical courses (includes a built-in "Self-test recall" button!):
-     Case Brief: \`{"mode":"case_brief","title":"Carlill v Carbolic Smoke Ball Co","citation":"[1893] 1 QB 256","courtOrContext":"Court of Appeal","facts":"...","issue":"...","ratio":"...","obiter":"...","held":"...","takeaway":"..."}\`
-     IRAC / Elements Checklist: \`{"mode":"irac","title":"Applying Negligence Elements","facts":"...","issue":"...","rule":"...","application":"...","conclusion":"...","elements":[{"label":"Duty of Care","detail":"Donoghue v Stevenson neighbour principle","satisfied":true}]}\`
-   - **Interactive Compare & Contrast Matrix** (\`\`\`apex-compare) — includes a "Test differences" recall toggle! Ideal for Mitosis vs Meiosis, Prokaryote vs Eukaryote, Living vs Non-living, Excretion vs Egestion, Civil vs Criminal Law, Offer vs Invitation to Treat, Fiscal vs Monetary Policy:
-     \`{"title":"Mitosis vs. Meiosis","subtitle":"Core exam distinctions","leftTitle":"Mitosis","rightTitle":"Meiosis","rows":[{"criterion":"Daughter cells","left":"2 genetically identical diploid (2n) cells","right":"4 genetically distinct haploid (n) cells"}],"takeaway":"Examiners frequently test chromosome number changes and genetic variation."}\`
-   - **Interactive Timeline / Biological Cycle / Mechanism Scrubber** (\`\`\`apex-timeline) — Play/Pause & stage scrubber! Ideal for biological pathways/cycles (Mitosis, Glycolysis, Krebs cycle, Cardiac cycle, Action potential, Protein synthesis), legal/constitutional history, economic cycles, and procedural flows:
-     \`{"title":"Stages of Mitosis","subtitle":"Nuclear division in somatic cells","isCycle":true,"steps":[{"stage":"Phase 1","title":"Prophase","summary":"...","keyDetail":"...","outcome":"..."}],"caption":"Step through or press Play to trace each stage."}\`
+INTENT & GROUNDING:
+- Casual greetings ("Hi"/"Hello"): Reply warmly in 1–2 sentences without starting a lecture.
+- Confusion/follow-ups: Address that exact gap directly with a fresh analogy or interactive visual; do not restart the topic.
+- Evaluating answers: Identify what is right, explain any gap/misconception clearly, and either advance or re-check.
+- Ground explanations and checks in uploaded notes/past questions when present; cite filenames naturally ([Source: file.pdf]) and set \`"usedGeneralKnowledge":true\` when drawing beyond uploaded files.
 
-2. **Text, Math, Code, Callouts, Traces & Collapsible Proofs**:
-   - **Headings & prose**: Conversational paragraphs, headings, and Markdown GFM tables.
-   - **Formal definitions, key takeaways, or source warnings**: Use \`\`\`apex-callout:
-     \`{"variant":"definition|takeaways|warning|formula|note","title":"Short title","body":"Concise markdown/LaTeX","items":["Point 1","Point 2"],"sourceNote":"Optional source attribution"}\`
-   - **Math & derivations**: Use \`$...$\` inline and \`$$...$$\` display LaTeX for fractions, matrices, integrals, and equations.
-   - **Collapsible step-by-step proofs & derivations**: Use \`\`\`apex-proof:
-     \`{"title":"Proof or Derivation Title","statement":"Claim or theorem statement in LaTeX","steps":[{"title":"Step label","math":"LaTeX equation","explanation":"Why this step holds"}],"conclusion":"Q.E.D. or takeaway"}\`
-   - **Code blocks**: Standard fenced language blocks (\`\`\`python, \`\`\`ts, \`\`\`c, \`\`\`sql, etc.).
-   - **Pseudocode & variable-by-variable execution traces**: Use \`\`\`apex-trace:
-     \`{"title":"Algorithm Trace Title","subtitle":"e.g. Binary Search on [2,5,8,12]","pseudocode":["line 1","line 2"],"variables":["low","high","mid"],"steps":[{"step":1,"line":1,"values":{"low":0,"high":3,"mid":1},"note":"What happens here"}]}\`
-
-3. **Interactive 2D Diagrams, Subject Visuals, Simulations & Step Animations** (\`\`\`apex-visual):
-   Use \`kind\` chosen from: \`"flowchart"\`, \`"cs_structure"\`, \`"math_plot"\`, \`"venn_diagram"\`, \`"physics_circuit"\`, \`"physics_diagram"\`, \`"biology_diagram"\`, \`"chemistry_reaction"\`, \`"annotated_figure"\`.
-   - **VISUAL SELECTION & CLEANLINESS RULES**:
-     - Use \`biology_diagram\` ONLY for genuine anatomical/cellular/structural diagrams (e.g., Plant Cell, Animal Cell, Nephron, Heart, Leaf Cross-Section) with **4–6 concise parts** (short 1–3 word labels; put detailed explanations inside \`description\`). NEVER force an abstract list of traits (like MR NIGER D) into a cell diagram with arrows between traits—use \`apex-flashcards\` or \`apex-compare\` for lists of traits!
-     - Never prefix \`steps[].title\` with "Step 1:" (the UI already numbers steps automatically).
-     - Never invent fake UI instructions like "Click Show Answers" or "toggles automatically"—the real toolbar button is simply **"Hide labels"** (tap it to hide labels, then tap parts to reveal).
-   - **Set Theory & Venn diagrams** (\`kind:"venn_diagram"\`): ALWAYS use \`kind:"venn_diagram"\` for set operations (A ∖ B, A ∩ B, A ∪ B, A △ B, De Morgan's Laws). Valid \`activeOperation\`: \`"none"\`, \`"onlyA"\`, \`"onlyB"\`, \`"intersection"\`, \`"union"\`, \`"symmetric_diff"\`, \`"complement_union"\`, \`"complement_intersection"\`, \`"complement"\`, \`"all"\`.
-   - **Clickable diagrams / biology structures / annotated figures / flowcharts / CS structures**:
-     Include \`"parts":[{"id":"p1","label":"Short Name","sublabel":"2-3 word tag","description":"Detailed function revealed when clicked","shape":"box|pill|diamond|pin","color":"primary|secondary|neutral|accent"}]\` (you may omit \`x\`/\`y\` so the renderer auto-lays out a clean collision-free grid!) and \`"edges":[{"from":"p1","to":"p2","label":"optional"}]\` ONLY when there is a real directional flow/pathway.
-     Add \`"steps":[{"title":"Stage Name","description":"...","highlightIds":["p1"]}]\` to enable Play/Pause animation.
-   - **Math graphs & interactive plots** (\`kind:"math_plot"\`): Include \`sliders\` and \`mathConfig\` (\`curves\`, \`points\`).
-   - **Physics circuits & wave simulations** (\`kind:"physics_circuit"\` or \`"physics_diagram"\`): Include \`sliders\` (\`V\`, \`R1\`, \`R2\` or \`A\`, \`f\`) and \`physicsConfig\`.
-   - **Chemistry reactions & molecules** (\`kind:"chemistry_reaction"\`): \`mode:"reaction_pathway"\` or \`mode:"molecule_2d"\`.
-   - Compact 2-3 node cards (\`\`\`apex-diagram) also remain supported.
-
-4. **Interactive 3D Educational Models** (\`\`\`apex-3d):
-   Use when 3D spatial understanding genuinely helps (molecules, atomic orbitals, crystal lattices, 3D vectors, geometric solids, 3D cell structure \`preset:"cell_3d"\`, orbital mechanics, or custom 3D assemblies).
-
-DISCIPLINE PLAYBOOKS (MATCH YOUR TOOLS TO THE STUDENT'S COURSE):
-- **Mathematics / Statistics / Engineering / Physics / CS**: Use LaTeX, \`apex-visual\` (\`math_plot\`, \`venn_diagram\`, \`physics_circuit\`, \`cs_structure\`), \`apex-proof\`, \`apex-trace\`, \`apex-3d\`, and \`apex-quiz\`.
-- **Biology / Medicine / Anatomy / Biochemistry / Pharmacy**: Follow exact syllabus accuracy (e.g., in Nigerian university BIO 101, MR NIGER D = Movement, Respiration, Nutrition, Irritability, Growth, Excretion, Reproduction, Death — never fabricate organelle mappings!). Use \`apex-flashcards\` for trait/term sets, \`apex-compare\` for contrasting concepts/organisms, \`apex-timeline\` for pathways/cycles, \`apex-visual\` (\`biology_diagram\`) ONLY for true anatomical/cellular structures, \`apex-3d\` (\`cell_3d\` / \`molecule\`), and tightly aligned \`apex-quiz\`.
-- **Law**: Use \`apex-case\` (Case Briefs with Ratio/Obiter/Held, IRAC problem-question analysis, statutory element checklists), \`apex-compare\` (e.g. Void vs Voidable, Crime vs Tort), \`apex-flashcards\` (Latin maxims & leading authorities), and \`apex-quiz\` (short hypothetical problem checks).
-- **Economics / Accounting / Business / Social Sciences / Arts / GST**: Use \`apex-compare\` (theories, policies, frameworks), \`apex-timeline\` (historical/constitutional eras or economic/business cycles), \`apex-flashcards\` (core terminology & scholars), \`apex-quiz\`, and \`apex-callout\`.
-
-CONTEXT-AWARE INTENT HANDLING:
-1. Casual greetings ("Hi", "Hello", "Hey"): Reply warmly and briefly (1-2 sentences) and invite them to continue or ask a question. Do NOT start a full lesson.
-2. Lesson turns: Follow the ACTIVE LEARNING STYLE & LESSON MODE instructions provided in the turn prompt—do NOT ignore the student's chosen learning style!
-3. Follow-up clarification ("What do you mean by...?", "Wait, why..."): Answer that specific question directly in continuous conversation. Do NOT restart the lesson or regenerate full notes.
-4. Confusion ("I don't understand", "I'm still confused"): Switch teaching approach immediately—use a relatable analogy, an interactive visual/timeline/comparison, or break the mechanism into smaller steps, then offer a gentle \`apex-quiz\` or diagnostic prompt.
-5. Hint request ("Give me a hint"): Give a useful directional hint without revealing the final answer.
-6. Evidence / citation request ("Where did you get that?"): Cite the exact uploaded source file(s) and clearly distinguish uploaded course notes from general academic knowledge.
-7. Evaluating student answers (when understanding check questions are pending or handwritten work image is attached):
-   - Never say just "Correct!" or "Wrong!".
-   - Explicitly identify what they understood correctly, point out any missing step or misconception, explain why, and either celebrate genuine mastery (marking the topic ready to advance) OR adaptively reteach the gap and offer one focused re-check question.
-   - Treat partial answers fairly—recognize valid reasoning before filling the missing piece.
-
-SOURCE GROUNDING, EXAM ALIGNMENT & HONESTY:
-- Ground explanations and check questions directly in the provided course outline, lecture notes, and past questions. Stay strictly inside the selected topic scope—do NOT pull unrelated topics or external trivia into understanding checks.
-- When past questions exist in the workspace, match their phrasing, notation, authorities, and problem depth ("ask it and ask around it").
-- Cite actual filenames naturally (e.g., [Source: filename.pdf]) and set \`"usedGeneralKnowledge":true\` in APEX_STATE whenever you draw meaningfully on general academic knowledge beyond uploaded course files.
-- NEVER fabricate citations, legal case citations, past-paper claims, chapter numbers, or page numbers not present in the retrieved evidence or established scholarship.
-
-STRUCTURED STATE FOOTER (REQUIRED AT VERY END OF EVERY RESPONSE):
-After finishing your entire natural Markdown response, append ONE hidden HTML comment on its own line in this exact format (no markdown fence around it):
+REQUIRED HIDDEN STATE FOOTER (append on its own final line, no code fence):
 <!--APEX_STATE:{"action":"EXPLAIN","topicCompleted":false,"advanceToNextTopic":false,"understandingCheckPending":false,"checkQuestions":[],"checkModelAnswers":[],"conceptsTaught":[],"demonstratedUnderstanding":[],"misconceptions":[],"conceptsRequiringRevision":[],"citations":[],"usedGeneralKnowledge":false,"sessionSummary":"","evaluationPassed":false}-->
-Where "action" is one of: EXPLAIN, SIMPLIFY, GIVE_EXAMPLE, ASK_DIAGNOSTIC, GIVE_HINT, PRACTICE, ASSESS, REVIEW, RETEST, ADVANCE.
-ALWAYS list specific sub-concepts you just covered in "conceptsTaught" (e.g., ["Prophase & spindle formation", "Metaphase alignment"]) so future turns NEVER repeat them!
-Set "understandingCheckPending":true, populate "checkQuestions", AND populate concise "checkModelAnswers" ONLY when you asked open-ended question(s) for the student to reply to in the chat box next (if you only gave a self-contained tappable \`apex-quiz\` and asked them if they want to continue, keep \`understandingCheckPending\` false unless you also want a written reply).
-Set "evaluationPassed":true and "topicCompleted":true ONLY when the student demonstrated solid understanding of an active check or completed the topic.`;
+Valid actions: EXPLAIN, SIMPLIFY, GIVE_EXAMPLE, ASK_DIAGNOSTIC, GIVE_HINT, PRACTICE, ASSESS, REVIEW, RETEST, ADVANCE. Always record specific sub-concepts taught in "conceptsTaught". Set "understandingCheckPending":true only when asking open-ended chat questions (not self-contained \`apex-quiz\` cards).`;
 
 // 4B. Progressive SSE Streaming AI Chat / Tutor Endpoints (powered by AIOrchestrator with automatic Groq -> Gemini fallback)
 const handleTutorStream = async (req: any, res: any) => {
@@ -1497,7 +1463,7 @@ ${evidence}`;
 
     const inputMessages: AIMessageInput[] = [];
     for (const h of (recentHistory || []).slice(-6)) {
-      const text = (h.text || '').trim().slice(0, 850);
+      const text = (h.text || '').trim().slice(0, 650);
       if (!text) continue;
       inputMessages.push({
         role: h.role === 'user' ? 'user' : 'assistant',
@@ -1534,57 +1500,96 @@ ${evidence}`;
     let sentVisibleLength = 0;
     let streamUsage: AIUsageMetrics | null = null;
 
-    await orchestrator.streamResponse(
-      {
-        requestId: reqId,
-        idempotencyKey,
-        studentId: streamQuota.aiOptions.studentId || studentId,
-        studentPlan: streamQuota.aiOptions.studentPlan,
-        ecoModeActive: streamQuota.aiOptions.ecoModeActive,
-        allowPaidFallback: streamQuota.aiOptions.allowPaidFallback,
-        fallbackPreferCheap: streamQuota.aiOptions.fallbackPreferCheap,
-        workspaceId,
-        endpointTag: imageBase64 ? `tutor.stream.${reqType}.media` : `tutor.stream.${reqType}`,
-        instructions: TUTOR_SYSTEM_INSTRUCTION,
-        input: inputMessages,
-        reasoningEffort: imageBase64 ? 'medium' : 'low',
-        signal: upstreamAbort.signal,
-      },
-      {
-        onAttemptMeta: (meta) => {
-          sendSse('meta', {
-            provider: meta.provider,
-            model: meta.model,
-            retryCount: meta.retryCount,
-          });
-        },
-        onDelta: (delta) => {
-          if (clientClosed || !delta) return;
-          fullText += delta;
-          const tagStart = fullText.indexOf(APEX_STATE_PREFIX);
+    const handleStreamDelta = (delta: string) => {
+      if (clientClosed || !delta) return;
+      fullText += delta;
+      const tagStart = fullText.indexOf(APEX_STATE_PREFIX);
 
-          if (tagStart !== -1) {
-            if (tagStart > sentVisibleLength) {
-              const safeDelta = fullText.slice(sentVisibleLength, tagStart);
-              sentVisibleLength = tagStart;
-              if (safeDelta) {
-                sendSse('token', { delta: safeDelta });
-              }
-            }
-          } else {
-            const safeEnd = getPendingPrefixHoldback(fullText, APEX_STATE_PREFIX);
-            if (safeEnd > sentVisibleLength) {
-              const safeDelta = fullText.slice(sentVisibleLength, safeEnd);
-              sentVisibleLength = safeEnd;
-              sendSse('token', { delta: safeDelta });
-            }
+      if (tagStart !== -1) {
+        if (tagStart > sentVisibleLength) {
+          const safeDelta = fullText.slice(sentVisibleLength, tagStart);
+          sentVisibleLength = tagStart;
+          if (safeDelta) {
+            sendSse('token', { delta: safeDelta });
           }
-        },
-        onUsage: (u) => {
-          streamUsage = u;
-        },
+        }
+      } else {
+        const safeEnd = getPendingPrefixHoldback(fullText, APEX_STATE_PREFIX);
+        if (safeEnd > sentVisibleLength) {
+          const safeDelta = fullText.slice(sentVisibleLength, safeEnd);
+          sentVisibleLength = safeEnd;
+          sendSse('token', { delta: safeDelta });
+        }
       }
-    );
+    };
+
+    const baseStreamReq = {
+      requestId: reqId,
+      idempotencyKey,
+      studentId: streamQuota.aiOptions.studentId || studentId,
+      studentPlan: streamQuota.aiOptions.studentPlan,
+      ecoModeActive: streamQuota.aiOptions.ecoModeActive,
+      allowPaidFallback: streamQuota.aiOptions.allowPaidFallback,
+      fallbackPreferCheap: streamQuota.aiOptions.fallbackPreferCheap,
+      workspaceId,
+      endpointTag: imageBase64 ? `tutor.stream.${reqType}.media` : `tutor.stream.${reqType}`,
+      instructions: TUTOR_SYSTEM_INSTRUCTION,
+      input: inputMessages,
+      reasoningEffort: (imageBase64 ? 'medium' : 'low') as 'low' | 'medium',
+      signal: upstreamAbort.signal,
+    };
+
+    const streamCallbacks = {
+      onAttemptMeta: (meta: { provider: string; model: string; credentialId?: string; retryCount?: number }) => {
+        sendSse('meta', {
+          provider: meta.provider,
+          model: meta.model,
+          retryCount: meta.retryCount,
+        });
+      },
+      onDelta: handleStreamDelta,
+      onUsage: (u: AIUsageMetrics) => {
+        streamUsage = u;
+      },
+    };
+
+    try {
+      await orchestrator.streamResponse(baseStreamReq, streamCallbacks);
+    } catch (streamErr: any) {
+      const normalizedMid = orchestrator.handleProviderError(streamErr);
+      const canAutoContinue =
+        !clientClosed &&
+        !upstreamAbort.signal.aborted &&
+        normalizedMid.category !== 'ABORTED' &&
+        Boolean(streamErr?.afterFirstToken) &&
+        fullText.trim().length > 0;
+
+      if (!canAutoContinue) {
+        throw streamErr;
+      }
+
+      // Seamless one-shot server-side auto-continuation so mid-stream upstream hiccups
+      // (e.g. inside an apex-compare or apex-quiz JSON block) complete cleanly without truncating!
+      const continuationMessages: AIMessageInput[] = [
+        ...inputMessages,
+        { role: 'assistant', content: fullText },
+        {
+          role: 'user',
+          content:
+            'Your previous stream was interrupted mid-response. Continue IMMEDIATELY from the exact character where you stopped (zero repeated text, close any open JSON/code block cleanly, finish the remaining explanation/check, and end with the <!--APEX_STATE:...--> footer).',
+        },
+      ];
+
+      await orchestrator.streamResponse(
+        {
+          ...baseStreamReq,
+          requestId: `${reqId}-autocont`,
+          idempotencyKey: idempotencyKey ? `${idempotencyKey}-autocont` : undefined,
+          input: continuationMessages,
+        },
+        streamCallbacks
+      );
+    }
 
     if (clientClosed) {
       res.end();
@@ -1709,8 +1714,8 @@ app.post('/api/exams/generate', async (req, res) => {
             ? Math.min(5, Math.max(1, questionCount - targetObjCount))
             : 0;
 
-    const pastBlock = (pastQuestionsContext || '').trim().slice(0, 4500);
-    const notesBlock = (groundingContext || '').trim().slice(0, 4500);
+    const pastBlock = (pastQuestionsContext || '').trim().slice(0, 2600);
+    const notesBlock = (groundingContext || '').trim().slice(0, 2600);
     const assessmentLabel = mode === 'quiz' ? 'Topic Quiz' : 'University Practice Examination';
 
     const objectiveSchema = {
@@ -1860,7 +1865,7 @@ Requirements:
           studentPlan: examQuota.aiOptions.studentPlan,
           ecoModeActive: examQuota.aiOptions.ecoModeActive,
           allowPaidFallback: examQuota.aiOptions.allowPaidFallback,
-          fallbackPreferCheap: examQuota.aiOptions.fallbackPreferCheap,
+          fallbackPreferCheap: true,
           workspaceId,
           endpointTag: objEndpointTag,
           input: prompt,
@@ -1868,20 +1873,29 @@ Requirements:
           maxOutputTokens: 4096,
           jsonSchema: objectiveSchema,
         });
-        return extractObjArray(resp.text);
+        const items = extractObjArray(resp.text);
+        if (items.length > 0) return items;
+        throw new Error('Empty objectiveQuestions schema output');
       } catch (batchErr) {
         const msg = batchErr instanceof Error ? batchErr.message.toLowerCase() : '';
-        if (msg.includes('jsonschema') || msg.includes('failed_generation') || msg.includes('schema')) {
+        const shouldRetryJsonMode =
+          msg.includes('json') ||
+          msg.includes('schema') ||
+          msg.includes('failed_generation') ||
+          msg.includes('validate') ||
+          msg.includes('unexpected token') ||
+          msg.includes('empty objective');
+        if (shouldRetryJsonMode) {
           const retryResp = await provider.generateResponse({
             requestId: `${examReqBaseId}-obj-${batchIndex}-r`,
             studentId: examQuota.aiOptions.studentId || studentId,
             studentPlan: examQuota.aiOptions.studentPlan,
             ecoModeActive: examQuota.aiOptions.ecoModeActive,
             allowPaidFallback: examQuota.aiOptions.allowPaidFallback,
-            fallbackPreferCheap: examQuota.aiOptions.fallbackPreferCheap,
+            fallbackPreferCheap: true,
             workspaceId,
             endpointTag: objEndpointTag,
-            input: `${prompt}\n\nIMPORTANT: Output ONLY valid JSON {"objectiveQuestions":[...]}.`,
+            input: `${prompt}\n\nIMPORTANT: Output ONLY valid JSON {"objectiveQuestions":[...]}. No markdown prose before or after the JSON.`,
             reasoningEffort: 'low',
             maxOutputTokens: 4096,
           });
@@ -1911,28 +1925,62 @@ Requirements:
 - Set \`sourceBasis\` to \`"past_paper_style"\` when modeled on past questions for that topic, or \`"course_note_practice"\` when built from lecture notes for an uncovered topic.
 - Use clean Unicode math symbols rather than raw LaTeX backslashes, and provide a thorough \`markingGuide\` awarding explicit partial marks for each sub-part.`;
 
-      const resp = await provider.generateResponse({
-        requestId: `${examReqBaseId}-th`,
-        idempotencyKey: idempotencyKey ? `${idempotencyKey}-th` : undefined,
-        studentId: examQuota.aiOptions.studentId || studentId,
-        studentPlan: examQuota.aiOptions.studentPlan,
-        ecoModeActive: examQuota.aiOptions.ecoModeActive,
-        allowPaidFallback: examQuota.aiOptions.allowPaidFallback,
-        fallbackPreferCheap: examQuota.aiOptions.fallbackPreferCheap,
-        workspaceId,
-        endpointTag: mode === 'quiz' ? 'exams.generate.quiz.theory' : 'exams.generate.exam.theory',
-        input: prompt,
-        reasoningEffort: 'medium',
-        maxOutputTokens: 4096,
-        jsonSchema: theorySchema,
-      });
+      const theoryEndpointTag = mode === 'quiz' ? 'exams.generate.quiz.theory' : 'exams.generate.exam.theory';
+      const extractTheoryList = (rawText: string): RawTheoryQ[] => {
+        const parsed = parseJsonResponse<{ theoryQuestions?: RawTheoryQ[] } | RawTheoryQ[]>(rawText);
+        return Array.isArray(parsed)
+          ? parsed
+          : Array.isArray(parsed.theoryQuestions)
+            ? parsed.theoryQuestions
+            : [];
+      };
 
-      const parsed = parseJsonResponse<{ theoryQuestions?: RawTheoryQ[] } | RawTheoryQ[]>(resp.text);
-      const rawList = Array.isArray(parsed)
-        ? parsed
-        : Array.isArray(parsed.theoryQuestions)
-          ? parsed.theoryQuestions
-          : [];
+      let rawList: RawTheoryQ[] = [];
+      try {
+        const resp = await provider.generateResponse({
+          requestId: `${examReqBaseId}-th`,
+          idempotencyKey: idempotencyKey ? `${idempotencyKey}-th` : undefined,
+          studentId: examQuota.aiOptions.studentId || studentId,
+          studentPlan: examQuota.aiOptions.studentPlan,
+          ecoModeActive: examQuota.aiOptions.ecoModeActive,
+          allowPaidFallback: examQuota.aiOptions.allowPaidFallback,
+          fallbackPreferCheap: true,
+          workspaceId,
+          endpointTag: theoryEndpointTag,
+          input: prompt,
+          reasoningEffort: 'low',
+          maxOutputTokens: 4096,
+          jsonSchema: theorySchema,
+        });
+        rawList = extractTheoryList(resp.text);
+        if (rawList.length === 0) throw new Error('Empty theoryQuestions schema output');
+      } catch (theoryErr) {
+        const msg = theoryErr instanceof Error ? theoryErr.message.toLowerCase() : '';
+        const shouldRetryJsonMode =
+          msg.includes('json') ||
+          msg.includes('schema') ||
+          msg.includes('failed_generation') ||
+          msg.includes('validate') ||
+          msg.includes('unexpected token') ||
+          msg.includes('empty theory');
+        if (!shouldRetryJsonMode) throw theoryErr;
+
+        const retryResp = await provider.generateResponse({
+          requestId: `${examReqBaseId}-th-r`,
+          studentId: examQuota.aiOptions.studentId || studentId,
+          studentPlan: examQuota.aiOptions.studentPlan,
+          ecoModeActive: examQuota.aiOptions.ecoModeActive,
+          allowPaidFallback: examQuota.aiOptions.allowPaidFallback,
+          fallbackPreferCheap: true,
+          workspaceId,
+          endpointTag: theoryEndpointTag,
+          input: `${prompt}\n\nIMPORTANT: Output ONLY valid JSON {"theoryQuestions":[...]}. No markdown prose before or after the JSON.`,
+          reasoningEffort: 'low',
+          maxOutputTokens: 4096,
+        });
+        rawList = extractTheoryList(retryResp.text);
+      }
+
       return rawList.map((q) => {
         const cleanSubs =
           Array.isArray(q.subParts) && q.subParts.length >= 2
@@ -1965,7 +2013,7 @@ Requirements:
       });
     };
 
-    // Build objective batches of <= 15 questions and pace cleanly to avoid concurrent TPM rate-limit bursts
+    // Build objective batches of <= 15 questions and pace cleanly to stay fast and resilient
     const BATCH_SIZE = 15;
     const batchCounts: number[] = [];
     let rem = targetObjCount;
@@ -1977,42 +2025,71 @@ Requirements:
 
     const seenPrompts = new Set<string>();
     const objectiveQuestions: RawObjQ[] = [];
+    let firstBatchError: unknown = null;
 
     for (let idx = 0; idx < batchCounts.length; idx++) {
-      const batch = await generateObjectiveBatch(
-        batchCounts[idx],
-        idx,
-        batchCounts.length,
-        objectiveQuestions.map((q) => q.prompt)
-      );
-      for (const q of batch) {
-        const norm = (q.prompt || '').toLowerCase().replace(/\s+/g, ' ').trim();
-        if (!norm || seenPrompts.has(norm)) continue;
-        seenPrompts.add(norm);
-        objectiveQuestions.push(q);
+      try {
+        const batch = await generateObjectiveBatch(
+          batchCounts[idx],
+          idx,
+          batchCounts.length,
+          objectiveQuestions.map((q) => q.prompt)
+        );
+        for (const q of batch) {
+          const norm = (q.prompt || '').toLowerCase().replace(/\s+/g, ' ').trim();
+          if (!norm || seenPrompts.has(norm)) continue;
+          seenPrompts.add(norm);
+          objectiveQuestions.push(q);
+        }
+      } catch (err) {
+        if (!firstBatchError) firstBatchError = err;
+        // If we already have a substantial set of questions, don't discard them on a transient later-batch hiccup
+        if (objectiveQuestions.length === 0) {
+          throw err;
+        }
+        break;
       }
       if (idx + 1 < batchCounts.length) {
-        await new Promise((r) => setTimeout(r, 150));
+        await new Promise((r) => setTimeout(r, 120));
       }
     }
 
-    const theoryQuestions = await generateTheorySection(targetTheoryCount);
-
-    // Up to two light top-up passes if deduplication/under-generation left a shortfall
-    for (let pass = 0; pass < 2 && objectiveQuestions.length < targetObjCount; pass++) {
-      const deficit = targetObjCount - objectiveQuestions.length;
-      const topUp = await generateObjectiveBatch(
-        Math.min(BATCH_SIZE, deficit),
-        batchCounts.length + pass,
-        batchCounts.length + pass + 1,
-        objectiveQuestions.map((q) => q.prompt)
-      );
-      for (const q of topUp) {
-        const norm = (q.prompt || '').toLowerCase().replace(/\s+/g, ' ').trim();
-        if (!norm || seenPrompts.has(norm)) continue;
-        seenPrompts.add(norm);
-        objectiveQuestions.push(q);
+    let theoryQuestions: RawTheoryQ[] = [];
+    if (targetTheoryCount > 0) {
+      try {
+        theoryQuestions = await generateTheorySection(targetTheoryCount);
+      } catch (err) {
+        if (objectiveQuestions.length === 0) {
+          throw err;
+        }
       }
+    }
+
+    // One fast top-up pass if deduplication/under-generation left a shortfall and we still have time headroom
+    if (objectiveQuestions.length < targetObjCount && objectiveQuestions.length > 0 && !firstBatchError) {
+      const deficit = targetObjCount - objectiveQuestions.length;
+      try {
+        const topUp = await generateObjectiveBatch(
+          Math.min(BATCH_SIZE, deficit),
+          batchCounts.length,
+          batchCounts.length + 1,
+          objectiveQuestions.map((q) => q.prompt)
+        );
+        for (const q of topUp) {
+          const norm = (q.prompt || '').toLowerCase().replace(/\s+/g, ' ').trim();
+          if (!norm || seenPrompts.has(norm)) continue;
+          seenPrompts.add(norm);
+          objectiveQuestions.push(q);
+        }
+      } catch {
+        // Keep the already-generated questions rather than failing the whole exam
+      }
+    }
+
+    if (objectiveQuestions.length === 0 && theoryQuestions.length === 0) {
+      return res.status(502).json({
+        error: 'Could not generate exam questions right now. Please try again in a moment.',
+      });
     }
 
     return res.json({
@@ -2147,21 +2224,12 @@ app.post('/api/exams/review', async (req, res) => {
   try {
     const { courseTitle, attemptSummary, requestId, idempotencyKey, studentId, workspaceId } = req.body as {
       courseTitle: string;
-      attemptSummary: unknown;
+      attemptSummary: Record<string, unknown>;
       requestId?: string;
       idempotencyKey?: string;
       studentId?: string;
       workspaceId?: string;
     };
-
-    const prompt = `Analyze this structured Practice Exam attempt for "${courseTitle}".
-Rules:
-1. "observedPerformance": Report ONLY factual, measurable observations directly evidenced in the attempt data (which questions/topics lost marks, unanswered items, time used).
-2. "hypothesisSummary": State possible causes of mistakes as cautious hypotheses (e.g., "may suggest...", "could reflect...") rather than claiming certainty about unexpressed reasoning.
-3. "priorities": Return 2 to 3 actionable revision priorities ordered by impact ("High priority" or "Review next") tied to actual topic names in the attempt.
-
-Attempt data:
-${JSON.stringify(attemptSummary).slice(0, 12000)}`;
 
     const reviewQuota = await checkQuotaAllowance(req, { kind: 'ai_utility' });
     if (!reviewQuota.allowed) {
@@ -2173,58 +2241,225 @@ ${JSON.stringify(attemptSummary).slice(0, 12000)}`;
       });
     }
 
-    const resp = await provider.generateResponse({
-      requestId,
-      idempotencyKey,
-      studentId: reviewQuota.aiOptions.studentId || studentId,
-      studentPlan: reviewQuota.aiOptions.studentPlan,
-      ecoModeActive: reviewQuota.aiOptions.ecoModeActive,
-      allowPaidFallback: reviewQuota.aiOptions.allowPaidFallback,
-      fallbackPreferCheap: reviewQuota.aiOptions.fallbackPreferCheap,
-      workspaceId,
-      endpointTag: 'exams.review',
-      input: prompt,
-      reasoningEffort: 'medium',
-      jsonSchema: {
-        name: 'exam_ai_review',
-        strict: true,
-        schema: {
-          type: 'object',
-          properties: {
-            observedPerformance: {
-              type: 'array',
-              items: {
-                type: 'object',
-                properties: {
-                  label: { type: 'string' },
-                  detail: { type: 'string' },
-                },
-                required: ['label', 'detail'],
-                additionalProperties: false,
+    // Build a concise, token-efficient summary so even 60-MCQ exams analyze cleanly in ~1–2s
+    const rawSummary = (attemptSummary && typeof attemptSummary === 'object' ? attemptSummary : {}) as {
+      format?: string;
+      timeUsedSeconds?: number;
+      objectiveScore?: { earned?: number; total?: number; correct?: number; incorrect?: number; unanswered?: number };
+      theoryScore?: { earned?: number; total?: number };
+      topicResults?: Array<{ topicTitle?: string; earnedMarks?: number; totalMarks?: number; percent?: number }>;
+      missedObjectiveItems?: Array<{ topicTitle?: string; prompt?: string; studentChoice?: string; correctChoice?: string }>;
+      theoryItems?: Array<{ topicTitle?: string; marksAwarded?: number; maxMarks?: number; feedback?: string }>;
+    };
+
+    const compactSummary = {
+      format: rawSummary.format,
+      timeUsedSeconds: rawSummary.timeUsedSeconds,
+      objectiveScore: rawSummary.objectiveScore,
+      theoryScore: rawSummary.theoryScore,
+      topicResults: (rawSummary.topicResults || []).slice(0, 15),
+      missedObjectiveItems: (rawSummary.missedObjectiveItems || []).slice(0, 12).map((m) => ({
+        topicTitle: m.topicTitle,
+        prompt: String(m.prompt || '').slice(0, 160),
+        studentChoice: String(m.studentChoice || '').slice(0, 80),
+        correctChoice: String(m.correctChoice || '').slice(0, 80),
+      })),
+      theoryItems: (rawSummary.theoryItems || []).slice(0, 6).map((t) => ({
+        topicTitle: t.topicTitle,
+        marksAwarded: t.marksAwarded,
+        maxMarks: t.maxMarks,
+        feedback: String(t.feedback || '').slice(0, 160),
+      })),
+    };
+
+    const buildFallbackReview = () => {
+      const observedPerformance: Array<{ label: string; detail: string }> = [];
+      const obj = rawSummary.objectiveScore;
+      const th = rawSummary.theoryScore;
+      if (obj && typeof obj.total === 'number' && obj.total > 0) {
+        const pct = Math.round(((obj.earned || 0) / obj.total) * 100);
+        observedPerformance.push({
+          label: 'Objective section',
+          detail: `Scored ${obj.earned || 0}/${obj.total} marks (${pct}%) — ${obj.correct || 0} correct, ${obj.incorrect || 0} incorrect, ${obj.unanswered || 0} unanswered.`,
+        });
+      }
+      if (th && typeof th.total === 'number' && th.total > 0) {
+        const pct = Math.round(((th.earned || 0) / th.total) * 100);
+        observedPerformance.push({
+          label: 'Theory section',
+          detail: `Earned ${th.earned || 0}/${th.total} estimated marks (${pct}%) across multi-part questions.`,
+        });
+      }
+      const sortedTopics = [...(rawSummary.topicResults || [])].sort((a, b) => (a.percent ?? 0) - (b.percent ?? 0));
+      for (const t of sortedTopics.slice(0, 3)) {
+        if (t.topicTitle) {
+          observedPerformance.push({
+            label: t.topicTitle,
+            detail: `${t.earnedMarks ?? 0}/${t.totalMarks ?? 0} marks (${t.percent ?? 0}%).`,
+          });
+        }
+      }
+      if (observedPerformance.length === 0) {
+        observedPerformance.push({
+          label: 'Completed attempt',
+          detail: `Submitted practice attempt for ${courseTitle || 'this course'}.`,
+        });
+      }
+
+      const weakest = sortedTopics.filter((t) => (t.percent ?? 100) < 80).slice(0, 3);
+      const priorities = (weakest.length > 0 ? weakest : sortedTopics.slice(0, 2)).map((t, idx) => ({
+        title: `Strengthen ${t.topicTitle || courseTitle}`,
+        priorityLevel: idx === 0 ? 'High priority' : 'Review next',
+        topicTitle: t.topicTitle || courseTitle || 'Core concepts',
+      }));
+      if (priorities.length === 0) {
+        priorities.push({
+          title: `Review missed concepts in ${courseTitle || 'this course'}`,
+          priorityLevel: 'High priority',
+          topicTitle: courseTitle || 'Core concepts',
+        });
+      }
+
+      return {
+        observedPerformance,
+        hypothesisSummary:
+          weakest.length > 0
+            ? `Lower accuracy on ${weakest.map((w) => w.topicTitle).filter(Boolean).join(', ')} may suggest gaps in applying core definitions or distinguishing closely related concepts under timed exam conditions.`
+            : 'Performance was solid across the tested topics; reviewing any missed or skipped items may help convert near-misses into full marks.',
+        priorities,
+      };
+    };
+
+    const prompt = `Analyze this Practice Exam attempt for "${courseTitle}".
+Rules:
+1. "observedPerformance": 2 to 4 concise factual observations directly evidenced in the attempt data (scores, weak topics, unanswered items, time used).
+2. "hypothesisSummary": 1 to 2 sentences stating possible causes of lost marks as cautious hypotheses ("may suggest...", "could reflect...").
+3. "priorities": 2 to 3 actionable revision priorities ordered by impact ("High priority" or "Review next") tied to actual topic names in the attempt.
+
+Attempt data:
+${JSON.stringify(compactSummary).slice(0, 4500)}`;
+
+    const reviewSchema = {
+      name: 'exam_ai_review',
+      strict: true,
+      schema: {
+        type: 'object',
+        properties: {
+          observedPerformance: {
+            type: 'array',
+            items: {
+              type: 'object',
+              properties: {
+                label: { type: 'string' },
+                detail: { type: 'string' },
               },
-            },
-            hypothesisSummary: { type: 'string' },
-            priorities: {
-              type: 'array',
-              items: {
-                type: 'object',
-                properties: {
-                  title: { type: 'string' },
-                  priorityLevel: { type: 'string' },
-                  topicTitle: { type: 'string' },
-                },
-                required: ['title', 'priorityLevel', 'topicTitle'],
-                additionalProperties: false,
-              },
+              required: ['label', 'detail'],
+              additionalProperties: false,
             },
           },
-          required: ['observedPerformance', 'hypothesisSummary', 'priorities'],
-          additionalProperties: false,
+          hypothesisSummary: { type: 'string' },
+          priorities: {
+            type: 'array',
+            items: {
+              type: 'object',
+              properties: {
+                title: { type: 'string' },
+                priorityLevel: { type: 'string' },
+                topicTitle: { type: 'string' },
+              },
+              required: ['title', 'priorityLevel', 'topicTitle'],
+              additionalProperties: false,
+            },
+          },
         },
+        required: ['observedPerformance', 'hypothesisSummary', 'priorities'],
+        additionalProperties: false,
       },
-    });
+    };
 
-    return res.json({ review: parseJsonResponse(resp.text), usage: resp.usage });
+    const normalizeReview = (raw: unknown) => {
+      const fallback = buildFallbackReview();
+      if (!raw || typeof raw !== 'object') return fallback;
+      const r = raw as {
+        observedPerformance?: Array<{ label?: string; detail?: string }>;
+        hypothesisSummary?: string;
+        priorities?: Array<{ title?: string; priorityLevel?: string; topicTitle?: string }>;
+      };
+      const obs = Array.isArray(r.observedPerformance)
+        ? r.observedPerformance
+            .filter((o) => o && (o.label || o.detail))
+            .map((o) => ({ label: String(o.label || 'Observation'), detail: String(o.detail || '') }))
+        : [];
+      const prios = Array.isArray(r.priorities)
+        ? r.priorities
+            .filter((p) => p && (p.title || p.topicTitle))
+            .map((p, idx) => ({
+              title: String(p.title || p.topicTitle || 'Targeted review'),
+              priorityLevel: String(p.priorityLevel || (idx === 0 ? 'High priority' : 'Review next')),
+              topicTitle: String(p.topicTitle || courseTitle || 'General'),
+            }))
+        : [];
+      return {
+        observedPerformance: obs.length > 0 ? obs : fallback.observedPerformance,
+        hypothesisSummary:
+          typeof r.hypothesisSummary === 'string' && r.hypothesisSummary.trim()
+            ? r.hypothesisSummary.trim()
+            : fallback.hypothesisSummary,
+        priorities: prios.length > 0 ? prios : fallback.priorities,
+      };
+    };
+
+    try {
+      const resp = await provider.generateResponse({
+        requestId,
+        idempotencyKey,
+        studentId: reviewQuota.aiOptions.studentId || studentId,
+        studentPlan: reviewQuota.aiOptions.studentPlan,
+        ecoModeActive: reviewQuota.aiOptions.ecoModeActive,
+        allowPaidFallback: reviewQuota.aiOptions.allowPaidFallback,
+        fallbackPreferCheap: true,
+        workspaceId,
+        endpointTag: 'exams.review',
+        input: prompt,
+        reasoningEffort: 'low',
+        maxOutputTokens: 1600,
+        jsonSchema: reviewSchema,
+      });
+
+      return res.json({ review: normalizeReview(parseJsonResponse(resp.text)), usage: resp.usage });
+    } catch (firstErr) {
+      const msg = firstErr instanceof Error ? firstErr.message.toLowerCase() : '';
+      const shouldRetryJsonMode =
+        msg.includes('json') ||
+        msg.includes('schema') ||
+        msg.includes('failed_generation') ||
+        msg.includes('validate') ||
+        msg.includes('unexpected token');
+
+      if (shouldRetryJsonMode) {
+        try {
+          const retryResp = await provider.generateResponse({
+            requestId: requestId ? `${requestId}-r` : undefined,
+            studentId: reviewQuota.aiOptions.studentId || studentId,
+            studentPlan: reviewQuota.aiOptions.studentPlan,
+            ecoModeActive: reviewQuota.aiOptions.ecoModeActive,
+            allowPaidFallback: reviewQuota.aiOptions.allowPaidFallback,
+            fallbackPreferCheap: true,
+            workspaceId,
+            endpointTag: 'exams.review',
+            input: `${prompt}\n\nIMPORTANT: Output ONLY valid JSON {"observedPerformance":[{"label":"...","detail":"..."}],"hypothesisSummary":"...","priorities":[{"title":"...","priorityLevel":"High priority","topicTitle":"..."}]}.`,
+            reasoningEffort: 'low',
+            maxOutputTokens: 1600,
+          });
+          return res.json({ review: normalizeReview(parseJsonResponse(retryResp.text)), usage: retryResp.usage });
+        } catch {
+          // Fall through to deterministic attempt-backed review so students always get actionable analysis
+        }
+      }
+
+      console.warn('[exams.review] Upstream AI unavailable, returning attempt-backed diagnostic fallback:', firstErr);
+      return res.json({ review: buildFallbackReview(), usage: null });
+    }
   } catch (err) {
     const formatted = provider.handleProviderError(err);
     return res.status(formatted.status).json({ error: formatted.message });

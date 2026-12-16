@@ -17,6 +17,7 @@ export class CredentialManager {
   private credentials: CredentialRecord[] = [];
   private lastUsedIndex = -1;
   private orgCooldownUntil = new Map<string, number>();
+  private modelCooldownUntil = new Map<string, number>();
 
   constructor(initialCredentials?: CredentialRecord[]) {
     this.credentials = initialCredentials ? [...initialCredentials] : loadGroqCredentialsFromEnv();
@@ -88,9 +89,14 @@ export class CredentialManager {
         this.orgCooldownUntil.delete(org);
       }
     }
+    for (const [key, until] of this.modelCooldownUntil.entries()) {
+      if (now >= until) {
+        this.modelCooldownUntil.delete(key);
+      }
+    }
   }
 
-  selectCredential(excludeIds: Set<string> = new Set(), now = Date.now()): SelectionResult {
+  selectCredential(excludeIds: Set<string> = new Set(), now = Date.now(), model?: string): SelectionResult {
     this.refreshExpiredCooldowns(now);
 
     if (this.credentials.length === 0) {
@@ -110,9 +116,17 @@ export class CredentialManager {
 
       if (excludeIds.has(candidate.id)) continue;
       if (candidate.health === 'DISABLED') continue;
-      if (candidate.health === 'UNHEALTHY' || candidate.health === 'RATE_LIMITED') continue;
+      if (candidate.health === 'UNHEALTHY') continue;
+      // If a model is specified, check per-model rate limit cooldown rather than blocking other models
+      if (model) {
+        const modelBlockedUntil = this.modelCooldownUntil.get(`${candidate.id}:${model}`);
+        if (modelBlockedUntil && modelBlockedUntil > now) continue;
+        if (candidate.health === 'RATE_LIMITED' && candidate.lastErrorCode === 'quota_exhausted') continue;
+      } else if (candidate.health === 'RATE_LIMITED') {
+        continue;
+      }
 
-      const orgBlockedUntil = this.orgCooldownUntil.get(candidate.orgGroup);
+      const orgBlockedUntil = this.orgCooldownUntil.get(model ? `${candidate.orgGroup}:${model}` : candidate.orgGroup);
       if (orgBlockedUntil && orgBlockedUntil > now) {
         continue;
       }
@@ -131,7 +145,7 @@ export class CredentialManager {
     let anyOrgExhausted = false;
 
     for (const c of this.credentials) {
-      const orgUntil = this.orgCooldownUntil.get(c.orgGroup);
+      const orgUntil = this.orgCooldownUntil.get(model ? `${c.orgGroup}:${model}` : c.orgGroup);
       if (orgUntil && orgUntil > now) {
         anyOrgExhausted = true;
         activeCooldowns.push(orgUntil);
@@ -139,13 +153,16 @@ export class CredentialManager {
       if (c.health !== 'DISABLED' && c.lastErrorCode !== 'invalid_api_key' && c.lastErrorCode !== 'permission_denied') {
         allAuthOrDisabled = false;
       }
-      if (c.health !== 'RATE_LIMITED') {
+      const modelUntil = model ? this.modelCooldownUntil.get(`${c.id}:${model}`) : undefined;
+      if (c.health !== 'RATE_LIMITED' && !(modelUntil && modelUntil > now)) {
         allRateOrQuotaLimited = false;
       }
       if (c.lastErrorCode === 'quota_exhausted') {
         anyQuotaExhausted = true;
       }
-      if (c.cooldownUntil && c.cooldownUntil > now) {
+      if (modelUntil && modelUntil > now) {
+        activeCooldowns.push(modelUntil);
+      } else if (c.cooldownUntil && c.cooldownUntil > now) {
         activeCooldowns.push(c.cooldownUntil);
       }
     }
@@ -157,7 +174,7 @@ export class CredentialManager {
         credential: null,
         reasonIfUnavailable: anyQuotaExhausted
           ? 'Groq account quota is temporarily exhausted.'
-          : 'Shared Groq organization rate limit is temporarily exhausted.',
+          : 'Groq rate limit is temporarily reached for this model.',
         unavailableCategory: anyQuotaExhausted ? 'QUOTA_EXHAUSTED' : 'RATE_LIMIT',
         earliestCooldownUntil: earliest,
       };
@@ -180,26 +197,27 @@ export class CredentialManager {
     };
   }
 
-  recordSuccess(credentialId: string, rateLimit?: RateLimitSnapshot): void {
+  recordSuccess(credentialId: string, rateLimit?: RateLimitSnapshot, model?: string): void {
     const cred = this.credentials.find((c) => c.id === credentialId);
     if (!cred) return;
     cred.health = 'AVAILABLE';
     cred.cooldownUntil = null;
     cred.consecutiveFailures = 0;
     cred.lastErrorCode = undefined;
+    if (model) {
+      this.modelCooldownUntil.delete(`${cred.id}:${model}`);
+    }
     if (rateLimit) {
       cred.lastRateLimit = rateLimit;
-      // Proactively detect near-exhausted org bucket if remaining requests or tokens hit 0
-      if (
-        (rateLimit.remainingRequests !== undefined && rateLimit.remainingRequests <= 0) ||
-        (rateLimit.remainingTokens !== undefined && rateLimit.remainingTokens <= 0)
-      ) {
-        const waitMs = Math.max(
-          rateLimit.resetRequestsMs ?? 0,
-          rateLimit.resetTokensMs ?? 0,
-          1_000
-        );
-        this.orgCooldownUntil.set(cred.orgGroup, Date.now() + Math.min(waitMs, 60_000));
+      // Only proactively cool down when remaining quota truly hits 0
+      if (rateLimit.remainingRequests !== undefined && rateLimit.remainingRequests <= 0) {
+        const waitMs = Math.min(Math.max(rateLimit.resetRequestsMs ?? 10_000, 1_000), 30_000);
+        const bucket = model ? `${cred.orgGroup}:${model}` : cred.orgGroup;
+        this.orgCooldownUntil.set(bucket, Date.now() + waitMs);
+      } else if (rateLimit.remainingTokens !== undefined && rateLimit.remainingTokens <= 0) {
+        const waitMs = Math.min(Math.max(rateLimit.resetTokensMs ?? 5_000, 1_000), 30_000);
+        const bucket = model ? `${cred.orgGroup}:${model}` : cred.orgGroup;
+        this.orgCooldownUntil.set(bucket, Date.now() + waitMs);
       }
     }
   }
@@ -212,6 +230,7 @@ export class CredentialManager {
       retryAfterMs?: number;
       rateLimit?: RateLimitSnapshot;
       sharedOrgExhausted?: boolean;
+      model?: string;
     },
     now = Date.now()
   ): void {
@@ -246,15 +265,25 @@ export class CredentialManager {
 
     if (params.category === 'RATE_LIMIT') {
       cred.rateLimitHits += 1;
-      const headerWaitMs = Math.max(
-        params.retryAfterMs ?? 0,
-        params.rateLimit?.resetRequestsMs ?? 0,
-        params.rateLimit?.resetTokensMs ?? 0
-      );
-      const waitMs = headerWaitMs > 0 ? headerWaitMs : GROQ_CONFIG.defaultRateLimitCooldownMs;
-      const boundedWait = Math.min(Math.max(waitMs, 250), 120_000);
-      cred.health = 'RATE_LIMITED';
-      cred.cooldownUntil = now + boundedWait;
+      // Respect retryAfterMs first; ignore multi-hour daily resetRequestsMs unless remainingRequests === 0!
+      let waitMs = params.retryAfterMs && params.retryAfterMs > 0 ? params.retryAfterMs : 0;
+      if (!waitMs) {
+        if (params.rateLimit?.remainingTokens !== undefined && params.rateLimit.remainingTokens <= 500 && params.rateLimit.resetTokensMs) {
+          waitMs = params.rateLimit.resetTokensMs;
+        } else if (params.rateLimit?.remainingRequests === 0 && params.rateLimit.resetRequestsMs) {
+          waitMs = params.rateLimit.resetRequestsMs;
+        } else {
+          waitMs = GROQ_CONFIG.defaultRateLimitCooldownMs;
+        }
+      }
+      const boundedWait = Math.min(Math.max(waitMs, 1_000), 30_000);
+      if (params.model) {
+        // Scope rate-limit cooldown to the specific model so secondary fast model (20B) remains immediately usable!
+        this.modelCooldownUntil.set(`${cred.id}:${params.model}`, now + boundedWait);
+      } else {
+        cred.health = 'RATE_LIMITED';
+        cred.cooldownUntil = now + boundedWait;
+      }
       return;
     }
 

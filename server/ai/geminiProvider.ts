@@ -419,7 +419,11 @@ export class GeminiProvider implements AIProvider {
           break;
         }
         if (normalized.category === 'PROVIDER_OUTAGE' || normalized.category === 'RATE_LIMIT' || normalized.category === 'NETWORK_TIMEOUT') {
-          this.markTransientCooldown(model);
+          const rawErrMsg = err instanceof Error ? err.message.toLowerCase() : '';
+          const isDailyQuota =
+            normalized.category === 'RATE_LIMIT' &&
+            (rawErrMsg.includes('per day') || rawErrMsg.includes('daily'));
+          this.markTransientCooldown(model, isDailyQuota ? 15 * 60_000 : 120_000);
         }
       }
     }
@@ -476,6 +480,24 @@ export class GeminiProvider implements AIProvider {
         for await (const event of stream) {
           if (request.signal?.aborted) break;
 
+          if (event?.event_type === 'error' || event?.event_type === 'interaction.failed') {
+            const errObj = event?.error as { message?: string; code?: string } | undefined;
+            const errCode = String(errObj?.code || 'provider_outage').toLowerCase();
+            const isUnavailable =
+              errCode.includes('unavailable') ||
+              errCode.includes('overloaded') ||
+              errCode.includes('internal');
+            throw Object.assign(
+              new Error(errObj?.message || 'Gemini stream interrupted by upstream error.'),
+              {
+                status: isUnavailable ? 503 : 502,
+                code: emittedFirstToken ? 'incomplete_stream' : errCode || 'provider_outage',
+                category: emittedFirstToken ? 'INCOMPLETE_STREAM' : isUnavailable ? 'PROVIDER_OUTAGE' : 'UNKNOWN',
+                retryable: !emittedFirstToken,
+              }
+            );
+          }
+
           if (event?.event_type === 'step.delta' && event?.delta?.type === 'text' && typeof event?.delta?.text === 'string') {
             const delta = event.delta.text as string;
             if (delta.length > 0) {
@@ -484,26 +506,40 @@ export class GeminiProvider implements AIProvider {
               callbacks.onDelta(delta);
             }
           } else if (event?.event_type === 'interaction.completed') {
-            completed = true;
+            const status = String(event?.interaction?.status || 'completed').toLowerCase();
             const rawUsage = event?.interaction?.usage;
             if (rawUsage) {
               usage = this.countUsage(rawUsage, model);
               if (usage) callbacks.onUsage?.(usage);
             }
+            if (status === 'incomplete' || status === 'failed' || status === 'cancelled') {
+              completed = false;
+            } else {
+              completed = true;
+            }
           }
         }
 
-        if (!request.signal?.aborted && !completed && !fullText) {
-          throw Object.assign(new Error('Gemini stream ended with empty response.'), {
-            status: 502,
-            code: 'incomplete_stream',
-          });
+        if (!request.signal?.aborted && !completed) {
+          throw Object.assign(
+            new Error(
+              fullText
+                ? 'Gemini response stream was interrupted before completion.'
+                : 'Gemini stream ended with empty response.'
+            ),
+            {
+              status: 502,
+              code: 'incomplete_stream',
+              category: 'INCOMPLETE_STREAM',
+              retryable: !emittedFirstToken,
+            }
+          );
         }
 
         return {
           fullText,
           usage,
-          completed: !request.signal?.aborted,
+          completed: !request.signal?.aborted && completed,
           provider: this.name,
           model,
           credentialId: 'gemini_env',
@@ -511,6 +547,19 @@ export class GeminiProvider implements AIProvider {
         };
       } catch (err) {
         const normalized = this.handleProviderError(err);
+        const rawErrMsg = err instanceof Error ? err.message.toLowerCase() : '';
+        const isDailyQuota =
+          normalized.category === 'RATE_LIMIT' &&
+          (rawErrMsg.includes('per day') || rawErrMsg.includes('daily'));
+
+        if (
+          normalized.category === 'PROVIDER_OUTAGE' ||
+          normalized.category === 'RATE_LIMIT' ||
+          normalized.category === 'NETWORK_TIMEOUT'
+        ) {
+          this.markTransientCooldown(model, isDailyQuota ? 15 * 60_000 : 120_000);
+        }
+
         if (emittedFirstToken || normalized.category === 'ABORTED') {
           throw Object.assign(new Error(normalized.message), normalized, {
             afterFirstToken: emittedFirstToken,
@@ -518,9 +567,6 @@ export class GeminiProvider implements AIProvider {
           });
         }
         lastErr = normalized;
-        if (normalized.category === 'PROVIDER_OUTAGE' || normalized.category === 'RATE_LIMIT' || normalized.category === 'NETWORK_TIMEOUT') {
-          this.markTransientCooldown(model);
-        }
         if (normalized.category === 'MISSING_CONFIG' || normalized.category === 'PERMISSION_ERROR') {
           break;
         }

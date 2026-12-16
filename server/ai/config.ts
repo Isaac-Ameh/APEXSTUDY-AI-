@@ -38,7 +38,7 @@ export const GEMINI_CONFIG = {
   primaryModel: (process.env.GEMINI_PRIMARY_MODEL || 'gemini-4-hydrogen').trim(),
   fallbackModel: (process.env.GEMINI_FALLBACK_MODEL || 'gemini-3.5-flash-lite').trim(),
   transcribeModel: (process.env.GEMINI_TRANSCRIBE_MODEL || 'gemini-3.5-transcribe').trim(),
-  requestTimeoutMs: 10_000,
+  requestTimeoutMs: 6_000,
   fallbackTimeoutMs: 25_000,
 } as const;
 

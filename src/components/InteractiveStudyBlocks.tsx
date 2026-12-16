@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { Fragment, ReactNode, useEffect, useMemo, useState } from 'react';
 import {
   CaseBriefPayload,
   CaseBriefSection,
@@ -8,6 +8,55 @@ import {
   QuizCheckQuestion,
   TimelinePayload,
 } from '../types';
+
+/**
+ * Lightweight inline formatter for **bold**, *italic*, and `code` inside JSON-backed interactive cards.
+ * Uses pure React nodes (no raw HTML injection) so stray markdown asterisks never appear in quizzes/cards.
+ */
+function InlineRichText({ text }: { text: string }) {
+  if (!text) return null;
+  const tokens: ReactNode[] = [];
+  const pattern = /(\*\*[^*\n]+\*\*|`[^`\n]+`|\*[^*\n]+\*)/g;
+  let lastIndex = 0;
+  let match: RegExpExecArray | null;
+  let key = 0;
+
+  while ((match = pattern.exec(text)) !== null) {
+    if (match.index > lastIndex) {
+      tokens.push(<Fragment key={key++}>{text.slice(lastIndex, match.index)}</Fragment>);
+    }
+    const raw = match[0];
+    if (raw.startsWith('**') && raw.endsWith('**')) {
+      tokens.push(
+        <strong key={key++} className="font-semibold text-light-on-surface dark:text-dark-on-surface">
+          {raw.slice(2, -2)}
+        </strong>
+      );
+    } else if (raw.startsWith('`') && raw.endsWith('`')) {
+      tokens.push(
+        <code
+          key={key++}
+          className="rounded-sm bg-light-surface-container dark:bg-dark-surface-container px-1 py-0.5 font-mono text-[0.9em]"
+        >
+          {raw.slice(1, -1)}
+        </code>
+      );
+    } else if (raw.startsWith('*') && raw.endsWith('*')) {
+      tokens.push(
+        <em key={key++} className="italic">
+          {raw.slice(1, -1)}
+        </em>
+      );
+    }
+    lastIndex = pattern.lastIndex;
+  }
+
+  if (lastIndex < text.length) {
+    tokens.push(<Fragment key={key++}>{text.slice(lastIndex)}</Fragment>);
+  }
+
+  return <>{tokens}</>;
+}
 
 /**
  * 1. QuickCheckBlock (`apex-quiz`)
@@ -107,7 +156,7 @@ export function QuickCheckBlock({ payload }: { payload: QuizCheckPayload }) {
       </header>
 
       <p className="font-body text-body-md font-medium text-light-on-surface dark:text-dark-on-surface text-pretty leading-[1.6]">
-        {q.question}
+        <InlineRichText text={q.question} />
       </p>
 
       <div className="flex flex-col gap-2" role="radiogroup" aria-label="Answer choices">
@@ -157,7 +206,7 @@ export function QuickCheckBlock({ payload }: { payload: QuizCheckPayload }) {
                 {hasAnswered && isRightOption ? '✓' : hasAnswered && isPicked ? '✕' : letter}
               </span>
               <span className="font-body text-body-sm sm:text-body-md text-pretty flex-1 leading-[1.5]">
-                {opt}
+                <InlineRichText text={opt} />
               </span>
             </button>
           );
@@ -180,7 +229,7 @@ export function QuickCheckBlock({ payload }: { payload: QuizCheckPayload }) {
           </button>
           {showHintByIdx[activeIndex] && (
             <p className="rounded-DEFAULT bg-light-surface-container-low dark:bg-dark-surface-container border border-light-outline-variant/60 dark:border-dark-outline-variant/60 px-3.5 py-2.5 font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-              {q.hint}
+              <InlineRichText text={q.hint} />
             </p>
           )}
         </div>
@@ -214,7 +263,7 @@ export function QuickCheckBlock({ payload }: { payload: QuizCheckPayload }) {
           </div>
           {q.explanation && (
             <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant leading-[1.6]">
-              {q.explanation}
+              <InlineRichText text={q.explanation} />
             </p>
           )}
         </div>
@@ -351,11 +400,19 @@ export function FlashcardDeckBlock({ payload }: { payload: FlashcardDeckPayload 
         </div>
 
         <div className="font-body text-body-md sm:text-body-lg text-light-on-surface dark:text-dark-on-surface text-pretty leading-[1.6]">
-          {flipped ? card.back : card.front}
+          <InlineRichText text={flipped ? card.back : card.front} />
         </div>
 
         <div className="flex items-center justify-between gap-2 w-full text-light-on-surface-variant dark:text-dark-on-surface-variant font-label text-label-sm">
-          <span>{!flipped && card.hint ? `Hint: ${card.hint}` : ''}</span>
+          <span>
+            {!flipped && card.hint ? (
+              <>
+                Hint: <InlineRichText text={card.hint} />
+              </>
+            ) : (
+              ''
+            )}
+          </span>
           <span className="inline-flex items-center gap-1 shrink-0">
             <span className="material-symbols-outlined text-[15px]" aria-hidden="true">
               flip
@@ -537,7 +594,7 @@ export function CaseBriefBlock({ payload }: { payload: CaseBriefPayload }) {
                   </button>
                 ) : (
                   <p className="font-body text-body-sm sm:text-body-md text-light-on-surface dark:text-dark-on-surface leading-[1.6] text-pretty">
-                    {sec.content}
+                    <InlineRichText text={sec.content} />
                   </p>
                 )}
               </div>
@@ -602,7 +659,7 @@ export function CaseBriefBlock({ payload }: { payload: CaseBriefPayload }) {
       {payload.takeaway && (
         <p className="rounded-DEFAULT bg-light-surface-container-low dark:bg-dark-surface-container px-3.5 py-2.5 font-body text-body-sm text-light-on-surface dark:text-dark-on-surface">
           <strong className="font-medium text-light-primary dark:text-dark-primary">Exam takeaway: </strong>
-          {payload.takeaway}
+          <InlineRichText text={payload.takeaway} />
         </p>
       )}
     </section>
@@ -690,7 +747,7 @@ export function CompareMatrixBlock({ payload }: { payload: CompareMatrixPayload 
               className="rounded-DEFAULT border border-light-outline-variant/70 dark:border-dark-outline-variant/70 bg-light-surface dark:bg-dark-surface p-3 grid grid-cols-1 sm:grid-cols-12 gap-2.5 sm:gap-3 items-start"
             >
               <div className="sm:col-span-3 font-label text-label-md text-light-on-surface dark:text-dark-on-surface">
-                {row.criterion}
+                <InlineRichText text={row.criterion} />
               </div>
 
               <div className="sm:col-span-4 flex flex-col gap-1">
@@ -707,7 +764,7 @@ export function CompareMatrixBlock({ payload }: { payload: CompareMatrixPayload 
                   </button>
                 ) : (
                   <p className="font-body text-body-sm text-light-on-surface dark:text-dark-on-surface leading-[1.55]">
-                    {row.left}
+                    <InlineRichText text={row.left} />
                   </p>
                 )}
               </div>
@@ -726,7 +783,7 @@ export function CompareMatrixBlock({ payload }: { payload: CompareMatrixPayload 
                   </button>
                 ) : (
                   <p className="font-body text-body-sm text-light-on-surface dark:text-dark-on-surface leading-[1.55]">
-                    {row.right}
+                    <InlineRichText text={row.right} />
                   </p>
                 )}
               </div>
@@ -738,7 +795,7 @@ export function CompareMatrixBlock({ payload }: { payload: CompareMatrixPayload 
       {payload.takeaway && (
         <p className="rounded-DEFAULT bg-light-surface-container-low dark:bg-dark-surface-container px-3.5 py-2.5 font-body text-body-sm text-light-on-surface dark:text-dark-on-surface">
           <strong className="font-medium text-light-primary dark:text-dark-primary">Key distinction: </strong>
-          {payload.takeaway}
+          <InlineRichText text={payload.takeaway} />
         </p>
       )}
     </section>
@@ -847,16 +904,16 @@ export function TimelineProcessBlock({ payload }: { payload: TimelinePayload }) 
           </span>
         </div>
         <p className="font-body text-body-md text-light-on-surface dark:text-dark-on-surface leading-[1.6] text-pretty">
-          {current.summary}
+          <InlineRichText text={current.summary} />
         </p>
         {current.keyDetail && (
           <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant border-l-2 border-light-primary dark:border-dark-primary pl-3 mt-1">
-            {current.keyDetail}
+            <InlineRichText text={current.keyDetail} />
           </p>
         )}
         {current.outcome && (
           <div className="font-label text-label-sm text-light-primary dark:text-dark-primary pt-1">
-            Result → {current.outcome}
+            Result → <InlineRichText text={current.outcome} />
           </div>
         )}
       </div>

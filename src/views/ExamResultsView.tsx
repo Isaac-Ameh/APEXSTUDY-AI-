@@ -80,21 +80,22 @@ export function ExamResultsView({
         topicResults: attempt.topicResults,
         missedObjectiveItems: attempt.objectiveQuestions
           .filter((q) => attempt.objectiveAnswers[q.id] !== q.correctIndex)
+          .slice(0, 15)
           .map((q) => ({
             topicTitle: q.topicTitle,
-            prompt: q.prompt,
+            prompt: q.prompt.slice(0, 180),
             studentChoice:
               attempt.objectiveAnswers[q.id] === undefined
                 ? 'Unanswered'
-                : q.options[attempt.objectiveAnswers[q.id]],
-            correctChoice: q.options[q.correctIndex],
+                : (q.options[attempt.objectiveAnswers[q.id]] || '').slice(0, 90),
+            correctChoice: (q.options[q.correctIndex] || '').slice(0, 90),
           })),
-        theoryItems: attempt.theoryQuestions.map((q) => ({
+        theoryItems: attempt.theoryQuestions.slice(0, 8).map((q) => ({
           topicTitle: q.topicTitle,
           marksAwarded: attempt.theoryScore?.perQuestion[q.id]?.marksAwarded ?? 0,
           maxMarks: q.marks,
-          feedback: attempt.theoryScore?.perQuestion[q.id]?.feedback || '',
-          studentResponse: attempt.theoryAnswers[q.id]?.text || '(unanswered)',
+          feedback: (attempt.theoryScore?.perQuestion[q.id]?.feedback || '').slice(0, 180),
+          studentResponse: (attempt.theoryAnswers[q.id]?.text || '(unanswered)').slice(0, 180),
         })),
       };
 
@@ -103,12 +104,16 @@ export function ExamResultsView({
         attemptSummary,
       });
 
+      if (!res?.review) {
+        throw new Error('AI Review returned an empty analysis. Please tap Generate AI Review to try again.');
+      }
+
       const report: AIReviewReport = {
         attemptId: attempt.id,
         createdAt: new Date().toISOString(),
-        observedPerformance: res.review.observedPerformance || [],
+        observedPerformance: Array.isArray(res.review.observedPerformance) ? res.review.observedPerformance : [],
         hypothesisSummary: res.review.hypothesisSummary || '',
-        priorities: res.review.priorities || [],
+        priorities: Array.isArray(res.review.priorities) ? res.review.priorities : [],
       };
 
       onUpdateAttempt({

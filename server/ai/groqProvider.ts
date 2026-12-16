@@ -594,7 +594,7 @@ export class GroqProvider implements AIProvider {
 
     for (let attempt = 0; attempt < maxAttempts; attempt++) {
       const startedAt = Date.now();
-      const selection = this.credentialManager.selectCredential(triedCredentialIds);
+      const selection = this.credentialManager.selectCredential(triedCredentialIds, Date.now(), model);
       if (!selection.credential) {
         lastError = this.handleProviderError({
           status:
@@ -675,6 +675,7 @@ export class GroqProvider implements AIProvider {
               retryAfterMs: parsedErr.retryAfterMs,
               rateLimit: parsedErr.rateLimit,
               sharedOrgExhausted: parsedErr.sharedOrgExhausted,
+              model,
             });
             this.healthManager.recordFailure(this.name, {
               category: parsedErr.category,
@@ -725,7 +726,7 @@ export class GroqProvider implements AIProvider {
         const usage = this.countUsage(data.usage, model, cred.id);
         const durationMs = Date.now() - startedAt;
 
-        this.credentialManager.recordSuccess(cred.id, rateLimit);
+        this.credentialManager.recordSuccess(cred.id, rateLimit, model);
         this.healthManager.recordSuccess(this.name, {
           latencyMs: durationMs,
           inputTokens: usage?.inputTokens,
@@ -831,7 +832,7 @@ export class GroqProvider implements AIProvider {
 
     for (let attempt = 0; attempt < maxAttempts; attempt++) {
       const startedAt = Date.now();
-      const selection = this.credentialManager.selectCredential(triedCredentialIds);
+      const selection = this.credentialManager.selectCredential(triedCredentialIds, Date.now(), model);
       if (!selection.credential) {
         lastError = this.handleProviderError({
           status:
@@ -906,6 +907,7 @@ export class GroqProvider implements AIProvider {
               retryAfterMs: parsedErr.retryAfterMs,
               rateLimit: parsedErr.rateLimit,
               sharedOrgExhausted: parsedErr.sharedOrgExhausted,
+              model,
             });
             this.healthManager.recordFailure(this.name, {
               category: parsedErr.category,
@@ -1008,8 +1010,20 @@ export class GroqProvider implements AIProvider {
             callbacks.onDelta(deltaContent);
           }
 
-          if (choice?.finish_reason === 'stop' || choice?.finish_reason === 'length') {
+          let hitLengthLimit = false;
+          if (choice?.finish_reason === 'stop') {
             completed = true;
+          } else if (choice?.finish_reason === 'length') {
+            hitLengthLimit = true;
+            completed = false;
+          }
+          if (hitLengthLimit) {
+            throw Object.assign(new Error('Response reached output token limit before finishing.'), {
+              status: 502,
+              code: 'incomplete_stream',
+              category: 'INCOMPLETE_STREAM',
+              retryable: false,
+            });
           }
         };
 
@@ -1045,7 +1059,7 @@ export class GroqProvider implements AIProvider {
 
         const finalUsage = usage as AIUsageMetrics | null;
         const durationMs = Date.now() - startedAt;
-        this.credentialManager.recordSuccess(cred.id, rateLimit);
+        this.credentialManager.recordSuccess(cred.id, rateLimit, model);
         this.healthManager.recordSuccess(this.name, {
           latencyMs: durationMs,
           inputTokens: finalUsage?.inputTokens,

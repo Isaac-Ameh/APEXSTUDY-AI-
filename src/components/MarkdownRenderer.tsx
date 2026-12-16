@@ -62,19 +62,19 @@ function normalizeStreamingMarkdown(raw: string, isStreaming?: boolean): string 
     .replace(/\\\[([\s\S]*?)\\\]/g, (_m, inner) => `$$${inner}$$`)
     .replace(/\\\(([\s\S]*?)\\\)/g, (_m, inner) => `$${inner}$`);
 
-  if (!isStreaming) {
-    return cleaned;
-  }
-
-  // Handle unclosed fenced code blocks during live streaming so formatting stays intact
   const fenceMatches = cleaned.match(/```/g);
   if (fenceMatches && fenceMatches.length % 2 === 1) {
-    const lastFenceIdx = cleaned.lastIndexOf('```');
-    const afterLastFence = cleaned.slice(lastFenceIdx + 3).trimStart();
-    const matchedHold = STREAMING_HOLD_LABELS.find((item) => afterLastFence.startsWith(item.prefix));
-    if (matchedHold) {
-      cleaned = `${cleaned.slice(0, lastFenceIdx)}\n> *${matchedHold.message}*`;
+    if (isStreaming) {
+      const lastFenceIdx = cleaned.lastIndexOf('```');
+      const afterLastFence = cleaned.slice(lastFenceIdx + 3).trimStart();
+      const matchedHold = STREAMING_HOLD_LABELS.find((item) => afterLastFence.startsWith(item.prefix));
+      if (matchedHold) {
+        cleaned = `${cleaned.slice(0, lastFenceIdx)}\n> *${matchedHold.message}*`;
+      } else {
+        cleaned = `${cleaned}\n\`\`\``;
+      }
     } else {
+      // Close any orphaned trailing fence from a previously interrupted message so CodeBlock handles it cleanly
       cleaned = `${cleaned}\n\`\`\``;
     }
   }
@@ -140,13 +140,15 @@ function repairAndParseJson<T>(raw: string): T | null {
   try {
     return JSON.parse(trimmed) as T;
   } catch {
-    // Repair common single-backslash LaTeX sequences inside AI-emitted JSON strings (e.g. "$A\cup B$", "$A\cap B$")
+    // Repair common single-backslash LaTeX sequences & minor syntax glitches inside AI-emitted JSON strings
     let repaired = trimmed;
     for (const [pattern, unicode] of LATEX_COMMAND_UNICODE) {
       repaired = repaired.replace(pattern, unicode);
     }
     // Strip stray single-$ math wrappers when they sit around inline formulas inside JSON strings
     repaired = repaired.replace(/\$([^$"\n]{1,60})\$/g, '$1');
+    // Remove trailing commas before closing } or ]
+    repaired = repaired.replace(/,\s*([}\]])/g, '$1');
     // Double-escape any remaining invalid backslash escapes so JSON.parse does not throw
     repaired = repaired.replace(/\\(?!["\\/bfnrt]|u[0-9a-fA-F]{4})/g, '\\\\');
     try {
@@ -160,6 +162,20 @@ function repairAndParseJson<T>(raw: string): T | null {
 function safeParseJsonBlock<T>(codeText: string): T | null {
   return repairAndParseJson<T>(codeText);
 }
+
+const APEX_BLOCK_LABELS: Record<string, string> = {
+  'apex-diagram': 'Concept diagram',
+  'apex-callout': 'Study callout',
+  'apex-trace': 'Execution trace',
+  'apex-proof': 'Step-by-step derivation',
+  'apex-visual': 'Interactive diagram',
+  'apex-3d': 'Interactive 3D model',
+  'apex-quiz': 'Quick check quiz',
+  'apex-flashcards': 'Flashcard deck',
+  'apex-case': 'Case brief',
+  'apex-compare': 'Comparison matrix',
+  'apex-timeline': 'Interactive timeline',
+};
 
 const KNOWN_VISUAL_KINDS = new Set([
   'flowchart',
@@ -283,6 +299,21 @@ function CodeBlock({
   if (language === 'apex-timeline') {
     const parsed = safeParseJsonBlock<TimelinePayload>(codeText);
     if (parsed) return <TimelineProcessBlock key={parsed.title || codeText.slice(0, 40)} payload={parsed} />;
+  }
+
+  // Never leak raw broken JSON to students if an apex-* interactive block was interrupted mid-stream
+  if (language.startsWith('apex-')) {
+    const friendlyLabel = APEX_BLOCK_LABELS[language] || 'Interactive study block';
+    return (
+      <div className="my-3 rounded-DEFAULT border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container px-4 py-3 flex items-center gap-2.5 font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+        <span className="material-symbols-outlined text-[18px] text-light-secondary dark:text-dark-secondary shrink-0" aria-hidden="true">
+          auto_awesome
+        </span>
+        <span>
+          {friendlyLabel} was interrupted before finishing. Tap <strong>Regenerate</strong> below to display it cleanly.
+        </span>
+      </div>
+    );
   }
 
   // Fallback auto-detection: if the model emitted ```json or an untagged code block containing an apex interactive payload, render it interactively instead of showing raw JSON code

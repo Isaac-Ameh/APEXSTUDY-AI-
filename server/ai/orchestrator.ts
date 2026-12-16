@@ -130,14 +130,18 @@ export class AIOrchestrator implements AIProvider {
   }
 
   private resolveGeminiFallbackModel(
-    request: { fallbackPreferCheap?: boolean },
+    request: { fallbackPreferCheap?: boolean; endpointTag?: string },
     err?: NormalizedProviderError
   ): string {
-    // Always use Gemini Flash (gemini-4-hydrogen) on Groq outage / 5xx failover for reliable student experience
+    const tag = request.endpointTag || '';
+    // Structured exam generation/review/grading JSON batches run reliably & fast (~1.5s) on gemini-3.5-flash-lite
+    if (request.fallbackPreferCheap || tag.startsWith('exams.')) {
+      return GEMINI_CONFIG.fallbackModel;
+    }
     if (err && this.isOutageOr5xxError(err)) {
       return GEMINI_CONFIG.primaryModel;
     }
-    return request.fallbackPreferCheap ? GEMINI_CONFIG.fallbackModel : GEMINI_CONFIG.primaryModel;
+    return GEMINI_CONFIG.primaryModel;
   }
 
   async generateResponse(request: AIProviderGenerateRequest): Promise<AIProviderGenerateResponse> {
@@ -153,13 +157,33 @@ export class AIOrchestrator implements AIProvider {
         return await this.primaryProvider.generateResponse(request);
       } catch (err) {
         const normalized = this.handleProviderError(err);
+        const errMeta0 = err as { model?: string };
+
+        // Fast in-Groq model failover: when 120B hits its 8,000 TPM ceiling, try Groq's secondary
+        // fast model (20B, separate TPM pool, ~1.5s) BEFORE leaving Groq for Gemini!
+        if (
+          (normalized.category === 'RATE_LIMIT' || normalized.code === 'tpm_limit_exceeded') &&
+          errMeta0?.model !== GROQ_CONFIG.secondaryModel &&
+          request.model !== GROQ_CONFIG.secondaryModel &&
+          this.credentialManager.getCount() > 0
+        ) {
+          try {
+            return await this.primaryProvider.generateResponse({
+              ...request,
+              model: GROQ_CONFIG.secondaryModel,
+            });
+          } catch {
+            // Fall through to independent fallback providers below
+          }
+        }
+
         if (this.canFallbackToIndependentProvider(normalized, request)) {
           if (this.geminiFallbackProvider) {
             const startedAt = Date.now();
             try {
               const res = await this.geminiFallbackProvider.generateResponse({
                 ...request,
-                model: this.resolveGeminiFallbackModel(request),
+                model: this.resolveGeminiFallbackModel(request, normalized),
               });
               this.usageTracker.record({
                 requestId: request.requestId || `req-${Date.now()}`,

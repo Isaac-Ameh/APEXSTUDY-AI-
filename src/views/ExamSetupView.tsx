@@ -359,6 +359,10 @@ export function ExamSetupView({
       const objectiveQuestions = [...pickedVerifiedObj, ...generatedObj];
       const theoryQuestions = [...pickedVerifiedTheory, ...generatedTheory];
 
+      if (objectiveQuestions.length === 0 && theoryQuestions.length === 0) {
+        throw new Error('No questions were generated for this exam. Please tap Start again to retry.');
+      }
+
       const attempt: ExamAttempt = {
         id: `att-${Date.now()}`,
         workspaceId: workspace.id,
