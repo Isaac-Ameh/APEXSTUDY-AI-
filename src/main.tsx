@@ -4,6 +4,7 @@ import { ClerkProvider } from '@clerk/react';
 import 'katex/dist/katex.min.css';
 import App from './App.tsx';
 import { LoadingScreen } from './components/LoadingScreen';
+import { navigateAuthUrl } from './lib/authRouting';
 import './index.css';
 
 function sanitizePublishableKey(raw: string | undefined | null): string | null {
@@ -98,7 +99,16 @@ function BootstrapRoot() {
   }
 
   return (
-    <ClerkProvider publishableKey={publishableKey} afterSignOutUrl="/">
+    <ClerkProvider
+      publishableKey={publishableKey}
+      signInUrl="/sign-in"
+      signUpUrl="/sign-up"
+      signInFallbackRedirectUrl="/"
+      signUpFallbackRedirectUrl="/"
+      afterSignOutUrl="/"
+      routerPush={(to) => navigateAuthUrl(to, false)}
+      routerReplace={(to) => navigateAuthUrl(to, true)}
+    >
       <App />
     </ClerkProvider>
   );

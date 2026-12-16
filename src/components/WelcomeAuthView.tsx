@@ -1,9 +1,13 @@
-import { useState } from 'react';
-import { SignIn, SignUp } from '@clerk/react';
+import { useEffect, useState } from 'react';
+import { AuthenticateWithRedirectCallback, SignIn, SignUp } from '@clerk/react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { ApexBrandLogo, APEXSTUDY_SUPPORT_WHATSAPP_URL } from './ApexBrandLogo';
-
-type EntryStage = 'welcome' | 'sign-up' | 'sign-in';
+import {
+  AuthEntryStage,
+  isSsoCallbackUrl,
+  navigateAuthUrl,
+  resolveAuthStageFromLocation,
+} from '../lib/authRouting';
 
 const VALUE_HIGHLIGHTS = [
   {
@@ -24,8 +28,30 @@ const VALUE_HIGHLIGHTS = [
 ];
 
 export function WelcomeAuthView() {
-  const [stage, setStage] = useState<EntryStage>('welcome');
+  const [stage, setStage] = useState<AuthEntryStage>(() => resolveAuthStageFromLocation());
+  const [isHandlingCallback, setIsHandlingCallback] = useState<boolean>(() => isSsoCallbackUrl());
   const prefersReducedMotion = useReducedMotion();
+
+  useEffect(() => {
+    const syncFromLocation = () => {
+      setStage(resolveAuthStageFromLocation());
+      setIsHandlingCallback(isSsoCallbackUrl());
+    };
+
+    window.addEventListener('popstate', syncFromLocation);
+    window.addEventListener('hashchange', syncFromLocation);
+    return () => {
+      window.removeEventListener('popstate', syncFromLocation);
+      window.removeEventListener('hashchange', syncFromLocation);
+    };
+  }, []);
+
+  const goToStage = (next: 'welcome' | 'sign-up' | 'sign-in') => {
+    const targetPath = next === 'welcome' ? '/' : `/${next}`;
+    navigateAuthUrl(targetPath, false);
+    setStage(next);
+    setIsHandlingCallback(false);
+  };
 
   const clerkAppearance = {
     elements: {
@@ -80,7 +106,7 @@ export function WelcomeAuthView() {
                 <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 pt-1 max-w-md">
                   <button
                     type="button"
-                    onClick={() => setStage('sign-up')}
+                    onClick={() => goToStage('sign-up')}
                     className="min-h-[48px] flex-1 inline-flex items-center justify-center gap-2 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary px-6 py-3 font-label text-label-lg hover:bg-light-primary-container transition-colors whitespace-nowrap"
                   >
                     <span>Get started</span>
@@ -90,7 +116,7 @@ export function WelcomeAuthView() {
                   </button>
                   <button
                     type="button"
-                    onClick={() => setStage('sign-in')}
+                    onClick={() => goToStage('sign-in')}
                     className="min-h-[48px] inline-flex items-center justify-center rounded-full border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-low text-light-on-surface dark:text-dark-on-surface px-6 py-3 font-label text-label-lg hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container transition-colors whitespace-nowrap"
                   >
                     I already have an account
@@ -119,6 +145,35 @@ export function WelcomeAuthView() {
                 ))}
               </div>
             </motion.section>
+          ) : stage === 'sso-callback' ? (
+            <motion.section
+              key="sso-callback"
+              initial={prefersReducedMotion ? false : { opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={prefersReducedMotion ? undefined : { opacity: 0 }}
+              transition={{ duration: 0.18 }}
+              className="w-full max-w-md mx-auto flex flex-col items-center text-center gap-4 py-12"
+            >
+              <span
+                className="w-10 h-10 rounded-full border-2 border-light-primary/25 border-t-light-primary dark:border-dark-primary/25 dark:border-t-dark-primary animate-spin"
+                aria-hidden="true"
+              />
+              <div className="flex flex-col gap-1">
+                <h1 className="font-headline text-headline-sm text-light-on-surface dark:text-dark-on-surface">
+                  Completing your sign-in…
+                </h1>
+                <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                  Taking you straight into your ApexStudy AI workspace.
+                </p>
+              </div>
+              <AuthenticateWithRedirectCallback
+                signInUrl="/sign-in"
+                signUpUrl="/sign-up"
+                signInFallbackRedirectUrl="/"
+                signUpFallbackRedirectUrl="/"
+                continueSignUpUrl="/sign-up/continue"
+              />
+            </motion.section>
           ) : (
             <motion.section
               key={stage}
@@ -128,50 +183,81 @@ export function WelcomeAuthView() {
               transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
               className="w-full max-w-[440px] mx-auto flex flex-col items-center gap-5"
             >
-              <div className="w-full flex items-center justify-between">
-                <button
-                  type="button"
-                  onClick={() => setStage('welcome')}
-                  className="min-h-[44px] -ml-2 px-2.5 inline-flex items-center gap-1.5 rounded-full font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container transition-colors"
-                >
-                  <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
-                    arrow_back
-                  </span>
-                  <span>Back</span>
-                </button>
-                <span className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                  {stage === 'sign-up' ? 'Create account' : 'Welcome back'}
-                </span>
-              </div>
+              {!isHandlingCallback && (
+                <>
+                  <div className="w-full flex items-center justify-between">
+                    <button
+                      type="button"
+                      onClick={() => goToStage('welcome')}
+                      className="min-h-[44px] -ml-2 px-2.5 inline-flex items-center gap-1.5 rounded-full font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container transition-colors"
+                    >
+                      <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
+                        arrow_back
+                      </span>
+                      <span>Back</span>
+                    </button>
+                    <span className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                      {stage === 'sign-up' ? 'Create account' : 'Welcome back'}
+                    </span>
+                  </div>
 
-              <div className="text-center flex flex-col items-center gap-1.5">
-                <h1 className="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface">
-                  {stage === 'sign-up' ? 'Start your ApexStudy AI account' : 'Sign in to ApexStudy AI'}
-                </h1>
-                <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                  {stage === 'sign-up'
-                    ? 'Next, we’ll personalize your level, courses, and tutoring style.'
-                    : 'Pick up right where you left off across all your study spaces.'}
-                </p>
-              </div>
+                  <div className="text-center flex flex-col items-center gap-1.5">
+                    <h1 className="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface">
+                      {stage === 'sign-up' ? 'Start your ApexStudy AI account' : 'Sign in to ApexStudy AI'}
+                    </h1>
+                    <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                      {stage === 'sign-up'
+                        ? 'Next, we’ll personalize your level, courses, and tutoring style.'
+                        : 'Pick up right where you left off across all your study spaces.'}
+                    </p>
+                  </div>
+                </>
+              )}
+
+              {isHandlingCallback && (
+                <div className="text-center flex flex-col items-center gap-1">
+                  <h1 className="font-headline text-headline-sm text-light-on-surface dark:text-dark-on-surface">
+                    Completing your sign-in…
+                  </h1>
+                  <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                    Redirecting you directly into ApexStudy AI.
+                  </p>
+                </div>
+              )}
 
               <div className="w-full flex justify-center">
                 {stage === 'sign-in' ? (
-                  <SignIn routing="hash" appearance={clerkAppearance} />
+                  <SignIn
+                    routing="path"
+                    path="/sign-in"
+                    signUpUrl="/sign-up"
+                    fallbackRedirectUrl="/"
+                    signUpFallbackRedirectUrl="/"
+                    appearance={clerkAppearance}
+                  />
                 ) : (
-                  <SignUp routing="hash" appearance={clerkAppearance} />
+                  <SignUp
+                    routing="path"
+                    path="/sign-up"
+                    signInUrl="/sign-in"
+                    fallbackRedirectUrl="/"
+                    signInFallbackRedirectUrl="/"
+                    appearance={clerkAppearance}
+                  />
                 )}
               </div>
 
-              <button
-                type="button"
-                onClick={() => setStage((prev) => (prev === 'sign-in' ? 'sign-up' : 'sign-in'))}
-                className="min-h-[44px] px-4 inline-flex items-center justify-center font-label text-label-md text-light-primary dark:text-dark-primary hover:underline"
-              >
-                {stage === 'sign-in'
-                  ? 'New to ApexStudy AI? Create an account'
-                  : 'Already have an account? Sign in'}
-              </button>
+              {!isHandlingCallback && (
+                <button
+                  type="button"
+                  onClick={() => goToStage(stage === 'sign-in' ? 'sign-up' : 'sign-in')}
+                  className="min-h-[44px] px-4 inline-flex items-center justify-center font-label text-label-md text-light-primary dark:text-dark-primary hover:underline"
+                >
+                  {stage === 'sign-in'
+                    ? 'New to ApexStudy AI? Create an account'
+                    : 'Already have an account? Sign in'}
+                </button>
+              )}
             </motion.section>
           )}
         </AnimatePresence>

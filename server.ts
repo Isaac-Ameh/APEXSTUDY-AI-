@@ -1443,34 +1443,69 @@ ${evidence}`;
               }
             }
           } else {
-            const safeDelta = fullText.slice(sentVisibleLength);
-            sentVisibleLength = fullText.length;
-            if (safeDelta) {
+            const safeEnd = getPendingPrefixHoldback(fullText, APEX_STATE_PREFIX);
+            if (safeEnd > sentVisibleLength) {
+              const safeDelta = fullText.slice(sentVisibleLength, safeEnd);
+              sentVisibleLength = safeEnd;
               sendSse('token', { delta: safeDelta });
             }
           }
         },
+        onUsage: (u) => {
+          streamUsage = u;
+        },
       }
     );
 
-    sendSse('done', {
-      fullText,
-      usage: streamUsage,
-      completed: true,
-    });
+    if (clientClosed) {
+      res.end();
+      return;
+    }
+
+    const tagStart = fullText.indexOf(APEX_STATE_PREFIX);
+    let parsedState: Record<string, unknown> = {};
+
+    if (tagStart !== -1) {
+      if (tagStart > sentVisibleLength) {
+        sendSse('token', { delta: fullText.slice(sentVisibleLength, tagStart) });
+      }
+      const afterPrefix = fullText.slice(tagStart + APEX_STATE_PREFIX.length);
+      const closeIdx = afterPrefix.indexOf('-->');
+      const jsonStr = (closeIdx !== -1 ? afterPrefix.slice(0, closeIdx) : afterPrefix).trim();
+      try {
+        parsedState = JSON.parse(jsonStr);
+      } catch {
+        parsedState = {};
+      }
+    } else if (fullText.length > sentVisibleLength) {
+      sendSse('token', { delta: fullText.slice(sentVisibleLength) });
+    }
+
+    sendSse('state', parsedState);
+    if (streamUsage) {
+      sendSse('usage', streamUsage);
+    }
+    sendSse('done', { ok: true, requestId: reqId });
     return res.end();
   } catch (err: any) {
     if (clientClosed || res.writableEnded) return;
+    const anyErr = err as { afterFirstToken?: boolean };
     const normalized = orchestrator.handleProviderError(err);
     console.error('Streaming tutor chat error:', normalized);
     sendSse('error', {
+      message: normalized.message || 'Streaming failed.',
       error: normalized.message || 'Streaming failed.',
       code: normalized.code,
       requestId: reqId,
+      afterFirstToken: Boolean(anyErr?.afterFirstToken),
+      partialPreserved: Boolean(anyErr?.afterFirstToken),
     });
     return res.end();
   }
 };
+
+app.post('/api/chat', handleTutorStream);
+app.post('/api/tutor/stream', handleTutorStream);
 
 // 5. Generate Practice Exam or Topic Quiz questions (batched for 40-60 MCQs + multi-part Theory Q1-Q5)
 app.post('/api/exams/generate', async (req, res) => {

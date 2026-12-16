@@ -37,6 +37,7 @@ import {
 } from './lib/api';
 import { PREPARED_COURSES } from './data/preparedCourses';
 import { buildTutorPreferencePrompt } from './lib/onboarding';
+import { isAuthRoutePath, isClerkCallbackUrl } from './lib/authRouting';
 import { LoadingScreen } from './components/LoadingScreen';
 import { SplashScreen } from './components/SplashScreen';
 import { WelcomeAuthView } from './components/WelcomeAuthView';
@@ -175,6 +176,15 @@ function AuthenticatedApp() {
     setApiAuthTokenGetter(acquireClerkToken);
     return () => setApiAuthTokenGetter(null);
   }, [acquireClerkToken]);
+
+  // Clean up any leftover Clerk auth/callback path (/sign-in, /sign-up, /sso-callback) once signed in
+  useEffect(() => {
+    if (isAuthRoutePath()) {
+      const params = new URLSearchParams(window.location.search);
+      const keepSearch = params.has('reference') || params.has('trxref') ? window.location.search : '';
+      window.history.replaceState({}, document.title, `/${keepSearch}`);
+    }
+  }, []);
 
   const applySubscriptionToUser = useCallback((sub: SubscriptionUsageStatus | null) => {
     if (!sub) return;
@@ -966,13 +976,15 @@ export default function App() {
 
 function ClerkRootContent() {
   const { isLoaded, isSignedIn } = useAuth();
-  const [splashDone, setSplashDone] = useState(false);
+  // Skip the splash delay when returning directly from a Google / OAuth redirect callback
+  // so Clerk finalizes the session and enters onboarding or home immediately.
+  const [splashDone, setSplashDone] = useState(() => isClerkCallbackUrl());
 
   const handleSplashComplete = useCallback(() => {
     setSplashDone(true);
   }, []);
 
-  // Show the staged emblem -> full ApexStudy AI splash animation every time the app opens
+  // Show the staged emblem -> full ApexStudy AI splash animation on normal app opens
   const showSplash = !splashDone || !isLoaded;
 
   return (
