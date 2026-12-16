@@ -805,6 +805,14 @@ export async function handleCheckout(req: Request, res: Response) {
     const safeCallback = sanitizeCallbackUrl(callbackUrl, req);
 
     if (!isPaystackConfigured()) {
+      const isProductionDeploy =
+        process.env.VERCEL_ENV === 'production' || process.env.NODE_ENV === 'production';
+      if (isProductionDeploy) {
+        return res.status(503).json({
+          error:
+            'Paid plan checkout is being activated shortly. Reach out on our WhatsApp support group if you need early access.',
+        });
+      }
       return res.json({
         ok: true,
         simulation: true,
@@ -948,7 +956,15 @@ export async function handleVerifyPayment(req: Request, res: Response) {
       });
     }
 
-    // Preview simulation mode (only reachable when PAYSTACK_SECRET_KEY is not configured in Secrets)
+    // Preview simulation mode (only allowed in non-production preview/dev when PAYSTACK_SECRET_KEY is unset)
+    const isProductionDeploy =
+      process.env.VERCEL_ENV === 'production' || process.env.NODE_ENV === 'production';
+    if (isProductionDeploy) {
+      return res.status(503).json({
+        error: 'Payment verification is unavailable until Paystack billing is enabled.',
+      });
+    }
+
     const simPlanId = requestedPlanId === 'pro' || requestedPlanId === 'plus' ? requestedPlanId : null;
     const simCycle: BillingCycle = requestedCycle === 'semester' ? 'semester' : 'monthly';
     if (!simPlanId || !reference.startsWith('apex_')) {

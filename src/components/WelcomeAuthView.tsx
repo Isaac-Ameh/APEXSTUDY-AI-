@@ -12,18 +12,18 @@ import {
 const VALUE_HIGHLIGHTS = [
   {
     icon: 'menu_book',
-    title: 'Curated 100L courses & your own PDFs',
-    description: 'Start immediately with UNIBEN 100L study spaces or upload lecture notes from any department.',
+    title: 'University Course & Exam Studio',
+    description: 'Start immediately with curated 100-level university courses or upload your own lecture PDFs and slides from any department.',
   },
   {
     icon: 'auto_stories',
-    title: 'Step-by-step tutoring in your style',
-    description: 'Clear explanations, interactive diagrams, and instant checks tailored to how you learn best.',
+    title: 'Step-by-Step Guided Tutoring',
+    description: 'An AI teacher that builds deep step-by-step understanding with clear explanations, visual diagrams, and quick mastery checks.',
   },
   {
     icon: 'assignment_turned_in',
-    title: 'Real past-question exam practice',
-    description: 'Drill objective and theory exams modeled on university marking schemes, including handwritten grading.',
+    title: 'Timed Practice Quizzes & Diagnostic Review',
+    description: 'Take realistic objective and theory quiz practice exams modeled on university marking schemes, complete with diagnostic feedback.',
   },
 ];
 
@@ -93,13 +93,13 @@ export function WelcomeAuthView() {
               <div className="lg:col-span-7 flex flex-col gap-6">
                 <div className="flex flex-col gap-3">
                   <p className="font-label text-label-md text-[#8E4E00] dark:text-[#FFB778]">
-                    Built for Nigerian university students
+                    Personalized AI Tutor · University Course &amp; Exam Studio
                   </p>
                   <h1 className="font-display text-[32px] sm:text-[40px] lg:text-[46px] leading-[1.12] tracking-tight text-light-on-surface dark:text-dark-on-surface text-balance">
-                    Master your courses, past questions, and exams.
+                    Study to your apex with step-by-step AI tutoring.
                   </h1>
                   <p className="font-body text-body-md sm:text-body-lg text-light-on-surface-variant dark:text-dark-on-surface-variant max-w-xl text-pretty">
-                    Set up your level, faculty, and preferred learning style in under a minute—then turn lecture notes into guided lessons and realistic exam prep.
+                    Your personalized university tutor for lecture notes, past questions, and timed quiz practice exams—tailored to your level, faculty, and learning style in under a minute.
                   </p>
                 </div>
 

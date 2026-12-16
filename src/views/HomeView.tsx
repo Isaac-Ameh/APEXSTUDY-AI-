@@ -151,7 +151,6 @@ export function HomeView({
             </h1>
             <p className="font-body text-body-sm md:text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
               All of your prepared courses and personal study spaces, synced with your conversation and progress.
-              {onDeleteWorkspace && visibleWorkspaces.length > 0 && ' Swipe left on any card to remove it.'}
             </p>
           </div>
           <div className="flex items-center gap-3 w-full md:w-auto">
@@ -366,16 +365,9 @@ export function HomeView({
       ) : (
         <section className="flex flex-col gap-4 md:gap-5">
           <div className="flex items-baseline justify-between gap-2 md:gap-4">
-            <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 min-w-0">
-              <h2 className="font-headline text-headline-sm md:text-headline-md text-light-on-surface dark:text-dark-on-surface">
-                Continue Learning
-              </h2>
-              {onDeleteWorkspace && visibleWorkspaces.length > 0 && (
-                <span className="font-body text-body-sm text-light-on-surface-variant/80 dark:text-dark-on-surface-variant/80">
-                  Swipe left on a card to remove
-                </span>
-              )}
-            </div>
+            <h2 className="font-headline text-headline-sm md:text-headline-md text-light-on-surface dark:text-dark-on-surface">
+              Continue Learning
+            </h2>
             <button
               type="button"
               onClick={() => onNavigate('workspaces')}
