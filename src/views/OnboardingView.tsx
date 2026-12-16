@@ -541,7 +541,7 @@ export function OnboardingView({
                         </span>
                         {alreadyOwned && (
                           <span className="font-label text-[11px] text-light-primary dark:text-dark-primary">
-                            Already in your workspace
+                            Already in your study spaces
                           </span>
                         )}
                       </div>

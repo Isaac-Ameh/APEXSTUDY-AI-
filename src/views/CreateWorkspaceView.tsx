@@ -276,7 +276,7 @@ export function CreateWorkspaceView({ ownerId, onCancel, onCreated }: CreateWork
 
   const handleRegenerateOutline = async () => {
     if (!workspaceName.trim()) {
-      setErrorMsg('Enter a workspace name before generating an outline.');
+      setErrorMsg('Enter a study space name before generating an outline.');
       return;
     }
     setErrorMsg('');
@@ -317,7 +317,7 @@ export function CreateWorkspaceView({ ownerId, onCancel, onCreated }: CreateWork
   const handleConfirm = () => {
     setErrorMsg('');
     if (!workspaceName.trim()) {
-      setErrorMsg('Workspace name is required.');
+      setErrorMsg('Study space name is required.');
       return;
     }
     if (topics.length === 0) {
@@ -390,7 +390,7 @@ export function CreateWorkspaceView({ ownerId, onCancel, onCreated }: CreateWork
               </span>
             </button>
             <h1 className="font-headline text-headline-sm text-light-on-surface dark:text-dark-on-surface truncate">
-              Create Workspace
+              Create Study Space
             </h1>
           </div>
           <span className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant shrink-0">
@@ -421,7 +421,7 @@ export function CreateWorkspaceView({ ownerId, onCancel, onCreated }: CreateWork
                 Course details
               </h2>
               <p className="font-body text-body-sm md:text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                Only the workspace name is required. Add institution or exam details if they apply to you.
+                Only the study space name is required. Add institution or exam details if they apply to you.
               </p>
             </div>
             <button
@@ -443,7 +443,7 @@ export function CreateWorkspaceView({ ownerId, onCancel, onCreated }: CreateWork
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <label className="sm:col-span-2 flex flex-col gap-1.5">
               <span className="font-label text-label-md text-light-on-surface dark:text-dark-on-surface">
-                Workspace name
+                Study space name
               </span>
               <input
                 type="text"

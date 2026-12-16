@@ -44,7 +44,7 @@ export function ExploreCoursesView({ workspaces, onOpenCourse }: ExploreCoursesV
             100-Level University Courses
           </h1>
           <p className="font-body text-body-sm md:text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
-            Curated 100-level course workspaces loaded with your lecture materials, summaries, and university past questions.
+            Curated 100-level study spaces loaded with your lecture materials, summaries, and university past questions.
           </p>
         </div>
 
@@ -173,7 +173,7 @@ export function ExploreCoursesView({ workspaces, onOpenCourse }: ExploreCoursesV
                     onClick={() => onOpenCourse(course)}
                     className="inline-flex items-center min-h-[40px] font-label text-label-lg text-light-primary dark:text-dark-primary hover:underline whitespace-nowrap"
                   >
-                    {existingWs ? 'Resume workspace →' : 'Open workspace →'}
+                    {existingWs ? 'Resume study space →' : 'Open study space →'}
                   </button>
                 </div>
               </article>

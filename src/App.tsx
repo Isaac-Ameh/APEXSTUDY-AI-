@@ -396,6 +396,14 @@ function AuthenticatedApp() {
         saveUserWorkspaces(acc.id, finalWorkspaces);
         setWorkspaces(finalWorkspaces);
 
+        // Existing users who already have saved Study Spaces in Supabase are returning users
+        const effectiveOnboardingCompleted = Boolean(acc.onboardingCompleted || finalWorkspaces.length > 0);
+        if (effectiveOnboardingCompleted && !acc.onboardingCompleted) {
+          const updatedAcc: UserAccount = { ...acc, onboardingCompleted: true };
+          setUser(updatedAcc);
+          updateStoredUser(updatedAcc);
+        }
+
         // Handle Paystack redirect verification (?reference=... or ?trxref=...) if returning from checkout
         const params = new URLSearchParams(window.location.search);
         const payRef = params.get('reference') || params.get('trxref');
@@ -437,15 +445,17 @@ function AuthenticatedApp() {
           await refreshSubscriptionStatus(token);
         } else {
           await refreshSubscriptionStatus(token);
-          if (!cancelled) setView(acc.onboardingCompleted ? 'home' : 'onboarding');
+          if (!cancelled) setView(effectiveOnboardingCompleted ? 'home' : 'onboarding');
         }
       } catch (err) {
         console.warn('[Auth Sync] Unexpected error during login sync:', err);
         if (cancelled) return;
         const acc = createAccount(clerkId);
-        setUser(acc);
-        setWorkspaces(loadUserWorkspaces(acc.id));
-        setView(acc.onboardingCompleted ? 'home' : 'onboarding');
+        const cachedWorkspaces = loadUserWorkspaces(acc.id);
+        const effectiveDone = Boolean(acc.onboardingCompleted || cachedWorkspaces.length > 0);
+        setUser(effectiveDone ? { ...acc, onboardingCompleted: true } : acc);
+        setWorkspaces(cachedWorkspaces);
+        setView(effectiveDone ? 'home' : 'onboarding');
       }
     })();
 
@@ -896,6 +906,7 @@ function AuthenticatedApp() {
           onConsumePendingRevision={() => setPendingRevisionPriorities(null)}
           onBack={() => setView('home')}
           onUpdateWorkspace={handleUpdateWorkspace}
+          onDeleteWorkspace={handleDeleteWorkspace}
           onOpenExamSetup={() => setView('exam-setup')}
         />
       )}

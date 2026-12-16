@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { AppView, PreparedCourse, UserAccount, Workspace } from '../types';
 import { PREPARED_COURSES } from '../data/preparedCourses';
 import { CourseImage } from '../components/CourseImage';
@@ -21,9 +22,121 @@ export function HomeView({
   onOpenPreparedCourse,
   onDeleteWorkspace,
 }: HomeViewProps) {
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const firstName = user.fullName.split(/\s+/)[0] || user.fullName;
   const isFirstTime = workspaces.length === 0;
   const featuredCourses = PREPARED_COURSES.slice(0, 6);
+
+  const renderStudySpaceCard = (ws: Workspace, compactMobileSummary = false) => {
+    const currentTopic = ws.topics[ws.currentTopicIndex] || ws.topics[0];
+    const isPending = ws.statusBadge === 'Check pending';
+    const isConfirmingDelete = confirmDeleteId === ws.id;
+
+    return (
+      <article
+        key={ws.id}
+        className="h-full flex flex-col justify-between gap-3.5 md:gap-5 rounded-md bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-4 md:p-6 transition-colors duration-state-change ease-state-change hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container"
+      >
+        <div className="flex flex-col gap-2.5 md:gap-3 min-w-0">
+          <div className="flex items-center justify-between gap-2">
+            <span
+              role="status"
+              className={
+                isPending
+                  ? 'inline-flex items-center gap-1.5 rounded-full bg-light-secondary-container text-light-on-secondary-container px-2.5 md:px-3 py-0.5 md:py-1 font-label text-label-md'
+                  : 'inline-flex items-center gap-1.5 rounded-full bg-light-surface-container dark:bg-dark-surface-container-high text-light-on-surface-variant dark:text-dark-on-surface-variant px-2.5 md:px-3 py-0.5 md:py-1 font-label text-label-md'
+              }
+            >
+              {ws.statusBadge}
+            </span>
+            <div className="flex items-center gap-1.5 md:gap-2 shrink-0">
+              <span className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">
+                {ws.lastActivityLabel}
+              </span>
+              {onDeleteWorkspace && (
+                <button
+                  type="button"
+                  onClick={() => setConfirmDeleteId(isConfirmingDelete ? null : ws.id)}
+                  aria-label={`Delete study space ${ws.title}`}
+                  title="Delete study space"
+                  className="inline-flex items-center justify-center w-9 h-9 -mr-1.5 rounded-full text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-error dark:hover:text-red-400 hover:bg-light-surface-container dark:hover:bg-dark-surface-container-high transition-colors"
+                >
+                  <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
+                    delete_outline
+                  </span>
+                </button>
+              )}
+            </div>
+          </div>
+
+          {isConfirmingDelete && onDeleteWorkspace && (
+            <div className="rounded-DEFAULT border border-light-error/30 bg-light-error-container/50 dark:bg-red-950/30 px-3 py-2.5 flex items-center justify-between gap-2">
+              <span className="font-body text-body-sm text-light-on-error-container dark:text-red-200">
+                Delete this study space?
+              </span>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setConfirmDeleteId(null)}
+                  className="rounded-full px-3 py-1 font-label text-label-sm text-light-on-surface dark:text-dark-on-surface hover:bg-black/5 dark:hover:bg-white/10"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setConfirmDeleteId(null);
+                    onDeleteWorkspace(ws.id);
+                  }}
+                  className="rounded-full bg-light-error text-light-on-error px-3 py-1 font-label text-label-sm hover:opacity-90"
+                >
+                  Delete
+                </button>
+              </div>
+            </div>
+          )}
+
+          <button
+            type="button"
+            onClick={() => onOpenWorkspace(ws.id)}
+            className="text-left flex flex-col gap-2 min-w-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary rounded-sm"
+          >
+            <header className="flex flex-col gap-0.5 md:gap-1 min-w-0">
+              <h3 className="font-headline text-headline-sm text-light-on-surface dark:text-dark-on-surface">
+                {ws.title}
+              </h3>
+              <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">
+                Topic {Math.min(ws.currentTopicIndex + 1, ws.topics.length)} of {ws.topics.length}
+                {currentTopic ? ` · ${currentTopic.title}` : ''}
+              </p>
+            </header>
+            <p
+              className={
+                compactMobileSummary
+                  ? 'hidden md:block font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant text-pretty'
+                  : 'font-body text-body-sm md:text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant text-pretty'
+              }
+            >
+              {ws.summaryPreview}
+            </p>
+          </button>
+        </div>
+
+        <div className="flex items-center justify-between pt-2.5 md:pt-3 border-t border-light-surface-container dark:border-dark-surface-container">
+          <button
+            type="button"
+            onClick={() => onOpenWorkspace(ws.id)}
+            className="w-full min-h-[44px] flex items-center justify-between font-label text-label-lg text-light-primary dark:text-dark-primary hover:underline"
+          >
+            <span>Continue Learning</span>
+            <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
+              arrow_forward
+            </span>
+          </button>
+        </div>
+      </article>
+    );
+  };
 
   if (mode === 'workspaces') {
     return (
@@ -31,10 +144,10 @@ export function HomeView({
         <header className="flex flex-col md:flex-row md:items-end justify-between gap-4 md:gap-6 pb-5 md:pb-6 border-b border-light-outline-variant dark:border-dark-outline-variant">
           <div className="flex flex-col gap-1 md:gap-1.5 max-w-xl">
             <h1 className="font-headline text-headline-md md:text-headline-lg text-light-on-surface dark:text-dark-on-surface">
-              My Workspaces
+              My Study Spaces
             </h1>
             <p className="font-body text-body-sm md:text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
-              All of your prepared courses and personal study workspaces, synced with your conversation and progress.
+              All of your prepared courses and personal study spaces, synced with your conversation and progress.
             </p>
           </div>
           <div className="flex items-center gap-3 w-full md:w-auto">
@@ -46,7 +159,7 @@ export function HomeView({
               <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
                 add
               </span>
-              <span>Create Workspace</span>
+              <span>Create Study Space</span>
             </button>
           </div>
         </header>
@@ -54,10 +167,10 @@ export function HomeView({
         {workspaces.length === 0 ? (
           <div className="rounded-md bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-dashed border-light-outline-variant dark:border-dark-outline-variant p-6 md:p-10 text-center flex flex-col items-center gap-4">
             <h2 className="font-headline text-headline-sm text-light-on-surface dark:text-dark-on-surface">
-              You have no study workspaces yet
+              You have no study spaces yet
             </h2>
             <p className="font-body text-body-sm md:text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant max-w-md">
-              Create a workspace from your own lecture notes or open a prepared course from the catalogue.
+              Create a study space from your own lecture notes or open a prepared course from the catalogue.
             </p>
             <div className="w-full sm:w-auto flex flex-col sm:flex-row items-stretch sm:items-center justify-center gap-2.5 sm:gap-3 pt-2">
               <button
@@ -68,7 +181,7 @@ export function HomeView({
                 <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
                   add
                 </span>
-                <span>Create Workspace</span>
+                <span>Create Study Space</span>
               </button>
               <button
                 type="button"
@@ -84,72 +197,7 @@ export function HomeView({
           </div>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 md:gap-6 items-stretch">
-            {workspaces.map((ws) => {
-              const currentTopic = ws.topics[ws.currentTopicIndex] || ws.topics[0];
-              const isPending = ws.statusBadge === 'Check pending';
-              return (
-                <article
-                  key={ws.id}
-                  className="h-full flex flex-col justify-between gap-3.5 md:gap-5 rounded-md bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-4 md:p-6 transition-colors duration-state-change ease-state-change hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container"
-                >
-                  <div className="flex flex-col gap-2.5 md:gap-3 min-w-0">
-                    <div className="flex items-center justify-between gap-2">
-                      <span
-                        role="status"
-                        className={
-                          isPending
-                            ? 'inline-flex items-center gap-1.5 rounded-full bg-light-secondary-container text-light-on-secondary-container px-2.5 md:px-3 py-0.5 md:py-1 font-label text-label-md'
-                            : 'inline-flex items-center gap-1.5 rounded-full bg-light-surface-container dark:bg-dark-surface-container-high text-light-on-surface-variant dark:text-dark-on-surface-variant px-2.5 md:px-3 py-0.5 md:py-1 font-label text-label-md'
-                        }
-                      >
-                        {ws.statusBadge}
-                      </span>
-                      <div className="flex items-center gap-1.5 md:gap-2 shrink-0">
-                        <span className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">
-                          {ws.lastActivityLabel}
-                        </span>
-                        {onDeleteWorkspace && (
-                          <button
-                            type="button"
-                            onClick={() => onDeleteWorkspace(ws.id)}
-                            aria-label={`Remove ${ws.title}`}
-                            className="inline-flex items-center justify-center w-10 h-10 -mr-1.5 rounded-full text-light-outline hover:text-light-error hover:bg-light-surface-container"
-                          >
-                            <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
-                              delete_outline
-                            </span>
-                          </button>
-                        )}
-                      </div>
-                    </div>
-                    <header className="flex flex-col gap-0.5 md:gap-1 min-w-0">
-                      <h2 className="font-headline text-headline-sm text-light-on-surface dark:text-dark-on-surface">
-                        {ws.title}
-                      </h2>
-                      <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">
-                        Topic {Math.min(ws.currentTopicIndex + 1, ws.topics.length)} of {ws.topics.length}
-                        {currentTopic ? ` · ${currentTopic.title}` : ''}
-                      </p>
-                    </header>
-                    <p className="font-body text-body-sm md:text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant text-pretty">
-                      {ws.summaryPreview}
-                    </p>
-                  </div>
-                  <div className="flex items-center justify-between pt-2.5 md:pt-3 border-t border-light-surface-container dark:border-dark-surface-container">
-                    <button
-                      type="button"
-                      onClick={() => onOpenWorkspace(ws.id)}
-                      className="w-full min-h-[44px] flex items-center justify-between font-label text-label-lg text-light-primary dark:text-dark-primary hover:underline"
-                    >
-                      <span>Continue Learning</span>
-                      <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
-                        arrow_forward
-                      </span>
-                    </button>
-                  </div>
-                </article>
-              );
-            })}
+            {workspaces.map((ws) => renderStudySpaceCard(ws, false))}
           </div>
         )}
       </main>
@@ -166,8 +214,8 @@ export function HomeView({
           </h1>
           <p className="font-body text-body-md md:text-body-lg text-light-on-surface-variant dark:text-dark-on-surface-variant text-pretty">
             {isFirstTime
-              ? 'Turn your lecture notes into a guided course workspace, or start right away with a 100-level university course below.'
-              : 'Resume your course conversation, or turn new lecture notes and past questions into a guided workspace.'}
+              ? 'Turn your lecture notes into a guided study space, or start right away with a 100-level university course below.'
+              : 'Resume your course conversation, or turn new lecture notes and past questions into a guided study space.'}
           </p>
         </div>
 
@@ -180,7 +228,7 @@ export function HomeView({
             <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
               add
             </span>
-            <span>{isFirstTime ? 'Create your first workspace' : 'Create Workspace'}</span>
+            <span>{isFirstTime ? 'Create your first study space' : 'Create Study Space'}</span>
           </button>
 
           <button
@@ -201,10 +249,10 @@ export function HomeView({
         <section className="flex flex-col gap-3 md:gap-5">
           <div className="flex items-center justify-between gap-4">
             <h2 className="font-headline text-headline-sm md:text-headline-md text-light-on-surface dark:text-dark-on-surface">
-              Your Workspaces
+              Your Study Spaces
             </h2>
             <span className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-              0 workspaces yet
+              0 study spaces yet
             </span>
           </div>
 
@@ -212,7 +260,7 @@ export function HomeView({
             <div className="flex flex-wrap items-start justify-between gap-4 md:gap-6">
               <div className="flex flex-col gap-1 md:gap-1.5 max-w-lg">
                 <h3 className="font-label text-label-lg md:font-headline md:text-headline-sm text-light-on-surface dark:text-dark-on-surface">
-                  Start your first study workspace in three steps
+                  Start your first study space in three steps
                 </h3>
                 <p className="font-body text-body-sm md:text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant text-pretty">
                   Upload your course syllabus, lecture slides, or past questions and ApexStudy builds a structured tutor around your exact exam format.
@@ -311,61 +359,12 @@ export function HomeView({
               onClick={() => onNavigate('workspaces')}
               className="inline-flex items-center min-h-[44px] px-1 font-label text-label-md md:text-label-lg text-light-primary dark:text-dark-primary hover:underline shrink-0"
             >
-              View all<span className="hidden md:inline">&nbsp;workspaces</span>
+              View all<span className="hidden md:inline">&nbsp;study spaces</span>
             </button>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4 md:gap-6 items-stretch">
-            {workspaces.slice(0, 3).map((ws) => {
-              const currentTopic = ws.topics[ws.currentTopicIndex] || ws.topics[0];
-              const isPending = ws.statusBadge === 'Check pending';
-              return (
-                <button
-                  key={ws.id}
-                  type="button"
-                  onClick={() => onOpenWorkspace(ws.id)}
-                  className="text-left h-full flex flex-col justify-between gap-3 md:gap-5 rounded-md bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-4 md:p-6 transition-colors duration-state-change ease-state-change hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary"
-                >
-                  <div className="flex flex-col gap-2.5 md:gap-3 w-full min-w-0">
-                    <div className="flex items-center justify-between gap-2 w-full">
-                      <span
-                        role="status"
-                        className={
-                          isPending
-                            ? 'inline-flex items-center gap-1.5 rounded-full bg-light-secondary-container text-light-on-secondary-container px-2.5 md:px-3 py-0.5 md:py-1 font-label text-label-md'
-                            : 'inline-flex items-center gap-1.5 rounded-full bg-light-surface-container dark:bg-dark-surface-container-high text-light-on-surface-variant dark:text-dark-on-surface-variant px-2.5 md:px-3 py-0.5 md:py-1 font-label text-label-md'
-                        }
-                      >
-                        {ws.statusBadge}
-                      </span>
-                      <span className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums shrink-0">
-                        {ws.lastActivityLabel}
-                      </span>
-                    </div>
-                    <header className="flex flex-col gap-0.5 md:gap-1 min-w-0">
-                      <h3 className="font-headline text-headline-sm text-light-on-surface dark:text-dark-on-surface">
-                        {ws.title}
-                      </h3>
-                      <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">
-                        Topic {Math.min(ws.currentTopicIndex + 1, ws.topics.length)} of {ws.topics.length}
-                        {currentTopic ? ` · ${currentTopic.title}` : ''}
-                      </p>
-                    </header>
-                    <p className="hidden md:block font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant text-pretty">
-                      {ws.summaryPreview}
-                    </p>
-                  </div>
-                  <div className="w-full flex items-center justify-between pt-2.5 md:pt-3 border-t border-light-surface-container dark:border-dark-surface-container">
-                    <span className="font-label text-label-lg text-light-primary dark:text-dark-primary">
-                      Continue Learning
-                    </span>
-                    <span className="material-symbols-outlined text-[18px] text-light-primary dark:text-dark-primary" aria-hidden="true">
-                      arrow_forward
-                    </span>
-                  </div>
-                </button>
-              );
-            })}
+            {workspaces.slice(0, 3).map((ws) => renderStudySpaceCard(ws, true))}
           </div>
         </section>
       )}
@@ -426,7 +425,7 @@ export function HomeView({
               </span>
               <div className="hidden md:block px-5 pb-4 pt-2">
                 <span className="font-label text-label-md text-light-primary dark:text-dark-primary">
-                  Open workspace →
+                  Open study space →
                 </span>
               </div>
             </button>

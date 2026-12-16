@@ -22,6 +22,7 @@ interface LearningWorkspaceViewProps {
   onConsumePendingRevision?: () => void;
   onBack: () => void;
   onUpdateWorkspace: (updated: Workspace) => void;
+  onDeleteWorkspace?: (workspaceId: string) => void;
   onOpenExamSetup: () => void;
 }
 
@@ -1026,6 +1027,7 @@ export function LearningWorkspaceView({
   onConsumePendingRevision,
   onBack,
   onUpdateWorkspace,
+  onDeleteWorkspace,
   onOpenExamSetup,
 }: LearningWorkspaceViewProps) {
   const [composerText, setComposerText] = useState('');
@@ -1039,6 +1041,7 @@ export function LearningWorkspaceView({
   const [isEditingTitle, setIsEditingTitle] = useState(false);
   const [titleDraft, setTitleDraft] = useState(workspace.title);
   const [confirmClearChat, setConfirmClearChat] = useState(false);
+  const [confirmDeleteSpace, setConfirmDeleteSpace] = useState(false);
 
   const [activeDrawer, setActiveDrawer] = useState<'none' | 'outline' | 'materials' | 'settings'>('none');
   const [showMobileMenu, setShowMobileMenu] = useState(false);
@@ -2056,7 +2059,7 @@ export function LearningWorkspaceView({
             <button
               type="button"
               onClick={onBack}
-              aria-label="Back to workspaces"
+              aria-label="Back to study spaces"
               className="inline-flex items-center justify-center w-10 h-10 rounded-full text-light-on-surface-variant dark:text-dark-on-surface-variant transition-colors duration-state-change ease-state-change hover:bg-light-surface-container dark:hover:bg-dark-surface-container focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary shrink-0"
             >
               <span className="material-symbols-outlined text-[20px]" aria-hidden="true">
@@ -2095,7 +2098,7 @@ export function LearningWorkspaceView({
                   <button
                     type="button"
                     onClick={() => setIsEditingTitle(true)}
-                    aria-label="Rename workspace"
+                    aria-label="Rename study space"
                     className="hidden md:inline-flex items-center justify-center w-7 h-7 rounded-full text-light-outline transition-colors duration-state-change ease-state-change hover:bg-light-surface-container hover:text-light-on-surface shrink-0"
                   >
                     <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
@@ -2107,7 +2110,7 @@ export function LearningWorkspaceView({
             </div>
           </div>
 
-          <nav aria-label="Workspace tools" className="flex items-center shrink-0">
+          <nav aria-label="Study Space tools" className="flex items-center shrink-0">
             {/* Desktop Tool Controls */}
             <div className="hidden md:flex items-center gap-2">
               <button
@@ -2166,7 +2169,7 @@ export function LearningWorkspaceView({
               <button
                 type="button"
                 onClick={() => setActiveDrawer((d) => (d === 'settings' ? 'none' : 'settings'))}
-                aria-label="Workspace settings"
+                aria-label="Study Space settings"
                 className="inline-flex items-center justify-center w-9 h-9 rounded-full text-light-on-surface-variant dark:text-dark-on-surface-variant transition-colors duration-state-change ease-state-change hover:bg-light-surface-container dark:hover:bg-dark-surface-container"
               >
                 <span className="material-symbols-outlined text-[20px]" aria-hidden="true">
@@ -2207,7 +2210,7 @@ export function LearningWorkspaceView({
 
               <button
                 type="button"
-                aria-label="Materials and workspace settings"
+                aria-label="Materials and study space settings"
                 aria-expanded={showMobileMenu}
                 onClick={() => setShowMobileMenu((open) => !open)}
                 className="inline-flex items-center justify-center w-10 h-10 rounded-full text-light-on-surface-variant dark:text-dark-on-surface-variant transition-colors duration-state-change ease-state-change hover:bg-light-surface-container dark:hover:bg-dark-surface-container"
@@ -2220,7 +2223,7 @@ export function LearningWorkspaceView({
               {showMobileMenu && (
                 <div
                   role="menu"
-                  aria-label="More workspace options"
+                  aria-label="More study space options"
                   className="absolute right-0 top-12 z-40 w-56 max-w-[calc(100vw-1rem)] rounded-md bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant shadow-lg py-1.5 flex flex-col"
                 >
                   <button
@@ -2255,7 +2258,7 @@ export function LearningWorkspaceView({
                     <span className="material-symbols-outlined text-[18px] text-light-on-surface-variant" aria-hidden="true">
                       tune
                     </span>
-                    <span>Workspace settings</span>
+                    <span>Study Space settings</span>
                   </button>
 
                   <button
@@ -2306,7 +2309,7 @@ export function LearningWorkspaceView({
                   ? 'Course outline & progress'
                   : activeDrawer === 'materials'
                     ? 'Course materials'
-                    : 'Workspace settings'}
+                    : 'Study Space settings'}
               </h2>
               <button
                 type="button"
@@ -2500,7 +2503,7 @@ export function LearningWorkspaceView({
                     <div className="rounded-DEFAULT bg-light-surface-container-low p-4 flex flex-col gap-1">
                       <span className="font-label text-label-md text-light-on-surface">Exam attempts recorded</span>
                       <span className="font-body text-body-sm text-light-on-surface-variant tabular-nums">
-                        {workspace.examAttempts.length} attempt(s) saved in this workspace.
+                        {workspace.examAttempts.length} attempt(s) saved in this study space.
                       </span>
                     </div>
                   )}
@@ -2526,6 +2529,55 @@ export function LearningWorkspaceView({
                       <span>Clear chat &amp; start fresh</span>
                     </button>
                   </div>
+
+                  {onDeleteWorkspace && (
+                    <div className="pt-3 border-t border-light-outline-variant dark:border-dark-outline-variant flex flex-col gap-2">
+                      <span className="font-label text-label-md text-light-error dark:text-red-400">
+                        Delete study space
+                      </span>
+                      <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                        Permanently remove this study space, its conversation history, and its uploaded files from your account.
+                      </p>
+                      {confirmDeleteSpace ? (
+                        <div className="rounded-DEFAULT border border-light-error/30 bg-light-error-container/50 dark:bg-red-950/30 p-3 flex items-center justify-between gap-2">
+                          <span className="font-body text-body-sm text-light-on-error-container dark:text-red-200">
+                            Confirm delete?
+                          </span>
+                          <div className="flex items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDeleteSpace(false)}
+                              className="rounded-full px-3 py-1 font-label text-label-sm text-light-on-surface dark:text-dark-on-surface hover:bg-black/5"
+                            >
+                              Cancel
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setConfirmDeleteSpace(false);
+                                setActiveDrawer('none');
+                                onDeleteWorkspace(workspace.id);
+                              }}
+                              className="rounded-full bg-light-error text-light-on-error px-3.5 py-1 font-label text-label-sm hover:opacity-90"
+                            >
+                              Delete
+                            </button>
+                          </div>
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => setConfirmDeleteSpace(true)}
+                          className="self-start inline-flex items-center gap-1.5 rounded-full border border-light-error/40 px-4 py-1.5 font-label text-label-md text-light-error dark:text-red-400 hover:bg-light-error-container/40"
+                        >
+                          <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
+                            delete_outline
+                          </span>
+                          <span>Delete study space</span>
+                        </button>
+                      )}
+                    </div>
+                  )}
                 </div>
               )}
             </div>

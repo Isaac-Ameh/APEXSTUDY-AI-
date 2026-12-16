@@ -163,7 +163,7 @@ export function WelcomeAuthView() {
                   Completing your sign-in…
                 </h1>
                 <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                  Taking you straight into your ApexStudy AI workspace.
+                  Taking you straight into your ApexStudy AI study spaces.
                 </p>
               </div>
               <AuthenticateWithRedirectCallback

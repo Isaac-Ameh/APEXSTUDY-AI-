@@ -49,7 +49,7 @@ export function MobileBottomNav({ activeView, onNavigate }: MobileBottomNavProps
           >
             folder_open
           </span>
-          <span className="font-label text-label-md">Workspaces</span>
+          <span className="font-label text-label-md">Study Spaces</span>
         </button>
 
         <button

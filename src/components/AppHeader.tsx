@@ -41,7 +41,7 @@ export function AppHeader({ activeView, user, onNavigate }: AppHeaderProps) {
               aria-current={activeView === 'workspaces' ? 'page' : undefined}
               className={navBtnClass(activeView === 'workspaces')}
             >
-              My Workspaces
+              My Study Spaces
             </button>
             <button
               type="button"

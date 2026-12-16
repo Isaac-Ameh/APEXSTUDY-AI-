@@ -309,7 +309,7 @@ export function SettingsView({
             href="#workspace-settings"
             className="rounded-full border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface px-4 py-1.5 font-label text-label-md hover:bg-light-surface-container-low"
           >
-            Workspace
+            Study Space
           </a>
           <a
             href="#support"
@@ -660,7 +660,7 @@ export function SettingsView({
       >
         <header className="flex flex-col gap-0.5 pb-2.5 md:pb-3 border-b border-light-surface-container dark:border-dark-surface-container">
           <h2 className="font-headline text-headline-sm text-light-on-surface dark:text-dark-on-surface">
-            Workspace settings
+            Study Space settings
           </h2>
           <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
             Defaults applied across your course conversations and Practice Exams.
@@ -791,7 +791,7 @@ export function SettingsView({
           </span>
           <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
             Uploaded lecture notes, handwritten work images, and Practice Exam attempts stay isolated to your
-            account and are deleted immediately if you remove a workspace or delete your account.
+            account and are deleted immediately if you remove a study space or delete your account.
           </p>
         </div>
       </section>
@@ -1164,7 +1164,7 @@ export function SettingsView({
               Delete account permanently?
             </h2>
             <p className="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
-              This removes your profile, all personal workspaces, uploaded materials, and Practice Exam history from
+              This removes your profile, all personal study spaces, uploaded materials, and Practice Exam history from
               this device.
             </p>
             <div className="flex items-center justify-end gap-3 pt-2">

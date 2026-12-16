@@ -4,6 +4,7 @@ import {
   isClerkBackendEnabled,
   isMissingTableError,
   lookupSupabaseProfileId,
+  resolveVerifiedClerkEmail,
   resolveVerifiedClerkUserId,
 } from './clerkAuth';
 import { checkQuotaAllowance } from './usageLedger';
@@ -63,6 +64,7 @@ async function resolveWorkspaceContext(req: Request): Promise<{
   ok: true;
   clerkUserId: string;
   profileId: string | null;
+  siblingProfileIds: string[];
 } | {
   ok: false;
   status: number;
@@ -70,7 +72,7 @@ async function resolveWorkspaceContext(req: Request): Promise<{
 }> {
   const verifiedClerkUserId = await resolveVerifiedClerkUserId(req);
   if (isClerkBackendEnabled() && !verifiedClerkUserId) {
-    return { ok: false, status: 401, error: 'Authentication required for workspace access.' };
+    return { ok: false, status: 401, error: 'Authentication required for study space access.' };
   }
 
   const clerkUserId =
@@ -82,15 +84,32 @@ async function resolveWorkspaceContext(req: Request): Promise<{
   }
 
   if (!isSupabaseConfigured()) {
-    return { ok: true, clerkUserId, profileId: null };
+    return { ok: true, clerkUserId, profileId: null, siblingProfileIds: [] };
   }
 
   const { profileId, schemaMissing } = await lookupSupabaseProfileId(clerkUserId);
   if (schemaMissing) {
-    return { ok: true, clerkUserId, profileId: null };
+    return { ok: true, clerkUserId, profileId: null, siblingProfileIds: [] };
   }
 
-  return { ok: true, clerkUserId, profileId };
+  // Also check if this Clerk-verified email has any older sibling profile rows (e.g. from pre-dedup accounts)
+  let siblingProfileIds: string[] = [];
+  if (verifiedClerkUserId) {
+    const verifiedEmail = await resolveVerifiedClerkEmail(verifiedClerkUserId);
+    if (verifiedEmail) {
+      const { data: emailRows } = await supabaseAdmin
+        .from('user_profiles')
+        .select('id')
+        .ilike('email', verifiedEmail);
+      if (Array.isArray(emailRows)) {
+        siblingProfileIds = emailRows
+          .map((r) => r.id as string)
+          .filter((id) => Boolean(id) && id !== profileId);
+      }
+    }
+  }
+
+  return { ok: true, clerkUserId, profileId, siblingProfileIds };
 }
 
 async function readSnapshotFallback(profileId: string): Promise<StoredWorkspaceRecord[]> {
@@ -159,7 +178,7 @@ export async function handleListWorkspaces(req: Request, res: Response) {
       return res.status(ctx.status).json({ error: ctx.error });
     }
 
-    const { clerkUserId, profileId } = ctx;
+    const { clerkUserId, profileId, siblingProfileIds } = ctx;
 
     if (!isSupabaseConfigured() || !profileId) {
       const localList = fallbackWorkspacesByUser.get(profileId || clerkUserId) || [];
@@ -170,15 +189,21 @@ export async function handleListWorkspaces(req: Request, res: Response) {
       });
     }
 
+    const allProfileIds = [profileId, ...siblingProfileIds];
+    const readAllSnapshots = async (): Promise<StoredWorkspaceRecord[]> => {
+      const lists = await Promise.all(allProfileIds.map((pid) => readSnapshotFallback(pid)));
+      return lists.flat();
+    };
+
     const { data, error } = await supabaseAdmin
       .from('user_workspaces')
       .select('id, data, updated_at')
-      .eq('user_id', profileId)
+      .in('user_id', allProfileIds)
       .order('updated_at', { ascending: false });
 
     if (error) {
       if (isMissingTableError(error)) {
-        const snapshotWorkspaces = await readSnapshotFallback(profileId);
+        const snapshotWorkspaces = mergeWorkspaceLists(await readAllSnapshots(), [], profileId);
         return res.json({
           ok: true,
           storage: 'supabase_snapshot',
@@ -188,20 +213,23 @@ export async function handleListWorkspaces(req: Request, res: Response) {
       throw new Error(error.message);
     }
 
-    const tableWorkspaces = (data || [])
-      .map((row) => row.data as StoredWorkspaceRecord)
-      .filter((ws) => ws && typeof ws.id === 'string')
-      .map((ws) => normalizeWorkspace(ws, profileId));
+    const tableWorkspaces = mergeWorkspaceLists(
+      (data || [])
+        .map((row) => row.data as StoredWorkspaceRecord)
+        .filter((ws) => ws && typeof ws.id === 'string'),
+      [],
+      profileId
+    );
 
     // If user_workspaces table was newly added after snapshot usage, smoothly merge & migrate snapshot rows
-    const snapshotWorkspaces = await readSnapshotFallback(profileId);
+    const snapshotWorkspaces = await readAllSnapshots();
     if (snapshotWorkspaces.length > 0 && tableWorkspaces.length === 0) {
       const merged = mergeWorkspaceLists(tableWorkspaces, snapshotWorkspaces, profileId);
       const rowsToUpsert = merged.map((ws) => ({
         id: ws.id,
         user_id: profileId,
         clerk_user_id: clerkUserId,
-        title: String(ws.title || 'Course Workspace'),
+        title: String(ws.title || 'Course Study Space'),
         course_code: ws.courseCode ? String(ws.courseCode) : null,
         data: ws,
         updated_at: ws.updatedAt || new Date().toISOString(),
@@ -230,7 +258,7 @@ export async function handleSyncAllWorkspaces(req: Request, res: Response) {
       return res.status(ctx.status).json({ error: ctx.error });
     }
 
-    const { clerkUserId, profileId } = ctx;
+    const { clerkUserId, profileId, siblingProfileIds } = ctx;
     const incoming = Array.isArray(req.body?.workspaces)
       ? (req.body.workspaces as StoredWorkspaceRecord[])
       : [];
@@ -244,14 +272,20 @@ export async function handleSyncAllWorkspaces(req: Request, res: Response) {
       return res.json({ ok: true, storage: 'memory', workspaces: merged });
     }
 
+    const allProfileIds = [profileId, ...siblingProfileIds];
+    const readAllSnapshots = async (): Promise<StoredWorkspaceRecord[]> => {
+      const lists = await Promise.all(allProfileIds.map((pid) => readSnapshotFallback(pid)));
+      return lists.flat();
+    };
+
     const { data: existingRows, error: selectErr } = await supabaseAdmin
       .from('user_workspaces')
       .select('id, data')
-      .eq('user_id', profileId);
+      .in('user_id', allProfileIds);
 
     if (selectErr) {
       if (isMissingTableError(selectErr)) {
-        const snapshotExisting = await readSnapshotFallback(profileId);
+        const snapshotExisting = await readAllSnapshots();
         const merged = mergeWorkspaceLists(incoming, snapshotExisting, profileId);
         await writeSnapshotFallback(profileId, merged);
         return res.json({ ok: true, storage: 'supabase_snapshot', workspaces: merged });
@@ -263,7 +297,7 @@ export async function handleSyncAllWorkspaces(req: Request, res: Response) {
       .map((r) => r.data as StoredWorkspaceRecord)
       .filter((ws) => ws && typeof ws.id === 'string');
 
-    const snapshotExisting = await readSnapshotFallback(profileId);
+    const snapshotExisting = await readAllSnapshots();
     const merged = mergeWorkspaceLists(incoming, [...existingList, ...snapshotExisting], profileId);
 
     if (merged.length > 0) {
@@ -271,7 +305,7 @@ export async function handleSyncAllWorkspaces(req: Request, res: Response) {
         id: ws.id,
         user_id: profileId,
         clerk_user_id: clerkUserId,
-        title: String(ws.title || 'Course Workspace'),
+        title: String(ws.title || 'Course Study Space'),
         course_code: ws.courseCode ? String(ws.courseCode) : null,
         data: ws,
         updated_at: ws.updatedAt || new Date().toISOString(),
@@ -416,10 +450,10 @@ export async function handleDeleteWorkspace(req: Request, res: Response) {
       return res.status(ctx.status).json({ error: ctx.error });
     }
 
-    const { clerkUserId, profileId } = ctx;
+    const { clerkUserId, profileId, siblingProfileIds } = ctx;
     const workspaceId = req.params.id;
     if (!workspaceId) {
-      return res.status(400).json({ error: 'Workspace id is required.' });
+      return res.status(400).json({ error: 'Study space id is required.' });
     }
 
     const canonicalOwnerId = profileId || clerkUserId;
@@ -433,29 +467,39 @@ export async function handleDeleteWorkspace(req: Request, res: Response) {
       return res.json({ ok: true, storage: 'memory' });
     }
 
+    const allProfileIds = [profileId, ...siblingProfileIds];
+
     const { error } = await supabaseAdmin
       .from('user_workspaces')
       .delete()
       .eq('id', workspaceId)
-      .eq('user_id', profileId);
+      .in('user_id', allProfileIds);
 
     if (error) {
       if (isMissingTableError(error)) {
-        const snapshotExisting = await readSnapshotFallback(profileId);
-        const filtered = snapshotExisting.filter((w) => w.id !== workspaceId);
-        await writeSnapshotFallback(profileId, filtered);
+        for (const pid of allProfileIds) {
+          const snapshotExisting = await readSnapshotFallback(pid);
+          if (snapshotExisting.some((w) => w.id === workspaceId)) {
+            await writeSnapshotFallback(
+              pid,
+              snapshotExisting.filter((w) => w.id !== workspaceId)
+            );
+          }
+        }
         return res.json({ ok: true, storage: 'supabase_snapshot' });
       }
       throw new Error(error.message);
     }
 
-    // Also remove from snapshot if an earlier fallback existed so deleted items don't resurrect
-    const snapshotExisting = await readSnapshotFallback(profileId);
-    if (snapshotExisting.some((w) => w.id === workspaceId)) {
-      await writeSnapshotFallback(
-        profileId,
-        snapshotExisting.filter((w) => w.id !== workspaceId)
-      );
+    // Also remove from snapshots across primary & sibling profiles so deleted spaces don't resurrect
+    for (const pid of allProfileIds) {
+      const snapshotExisting = await readSnapshotFallback(pid);
+      if (snapshotExisting.some((w) => w.id === workspaceId)) {
+        await writeSnapshotFallback(
+          pid,
+          snapshotExisting.filter((w) => w.id !== workspaceId)
+        );
+      }
     }
 
     return res.json({ ok: true, storage: 'supabase_table' });
