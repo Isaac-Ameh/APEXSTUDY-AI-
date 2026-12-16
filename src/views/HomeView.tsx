@@ -1,7 +1,9 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
 import { AppView, PreparedCourse, UserAccount, Workspace } from '../types';
 import { PREPARED_COURSES } from '../data/preparedCourses';
 import { CourseImage } from '../components/CourseImage';
+import { SwipeableStudySpaceCard } from '../components/SwipeableStudySpaceCard';
 
 interface HomeViewProps {
   user: UserAccount;
@@ -13,6 +15,11 @@ interface HomeViewProps {
   onDeleteWorkspace?: (workspaceId: string) => void;
 }
 
+interface PendingDeleteItem {
+  workspace: Workspace;
+  timerId: number;
+}
+
 export function HomeView({
   user,
   workspaces,
@@ -22,121 +29,117 @@ export function HomeView({
   onOpenPreparedCourse,
   onDeleteWorkspace,
 }: HomeViewProps) {
-  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [pendingDeletes, setPendingDeletes] = useState<Record<string, PendingDeleteItem>>({});
+  const [latestDeletedId, setLatestDeletedId] = useState<string | null>(null);
+  const pendingDeletesRef = useRef<Record<string, PendingDeleteItem>>({});
+  const onDeleteRef = useRef(onDeleteWorkspace);
+  onDeleteRef.current = onDeleteWorkspace;
+
+  useEffect(() => {
+    pendingDeletesRef.current = pendingDeletes;
+  }, [pendingDeletes]);
+
+  // Commit any pending deletions if the user leaves HomeView before the undo window expires
+  useEffect(() => {
+    return () => {
+      const entries = Object.values(pendingDeletesRef.current);
+      for (const entry of entries) {
+        window.clearTimeout(entry.timerId);
+        onDeleteRef.current?.(entry.workspace.id);
+      }
+    };
+  }, []);
+
+  const queueSwipeDelete = (workspaceId: string) => {
+    if (!onDeleteWorkspace) return;
+    const target = workspaces.find((w) => w.id === workspaceId);
+    if (!target) {
+      onDeleteWorkspace(workspaceId);
+      return;
+    }
+
+    const existing = pendingDeletesRef.current[workspaceId];
+    if (existing) {
+      window.clearTimeout(existing.timerId);
+    }
+
+    const timerId = window.setTimeout(() => {
+      setPendingDeletes((prev) => {
+        const next = { ...prev };
+        delete next[workspaceId];
+        return next;
+      });
+      setLatestDeletedId((curr) => (curr === workspaceId ? null : curr));
+      onDeleteRef.current?.(workspaceId);
+    }, 5000);
+
+    setPendingDeletes((prev) => ({
+      ...prev,
+      [workspaceId]: { workspace: target, timerId },
+    }));
+    setLatestDeletedId(workspaceId);
+  };
+
+  const handleUndoDelete = (workspaceId: string) => {
+    const entry = pendingDeletesRef.current[workspaceId];
+    if (entry) {
+      window.clearTimeout(entry.timerId);
+    }
+    setPendingDeletes((prev) => {
+      const next = { ...prev };
+      delete next[workspaceId];
+      return next;
+    });
+    setLatestDeletedId((curr) => (curr === workspaceId ? null : curr));
+  };
+
+  const visibleWorkspaces = workspaces.filter((ws) => !pendingDeletes[ws.id]);
+  const activeUndoItem = latestDeletedId ? pendingDeletes[latestDeletedId] : null;
   const firstName = user.fullName.split(/\s+/)[0] || user.fullName;
-  const isFirstTime = workspaces.length === 0;
+  const isFirstTime = visibleWorkspaces.length === 0 && Object.keys(pendingDeletes).length === 0;
   const featuredCourses = PREPARED_COURSES.slice(0, 6);
 
-  const renderStudySpaceCard = (ws: Workspace, compactMobileSummary = false) => {
-    const currentTopic = ws.topics[ws.currentTopicIndex] || ws.topics[0];
-    const isPending = ws.statusBadge === 'Check pending';
-    const isConfirmingDelete = confirmDeleteId === ws.id;
-
-    return (
-      <article
-        key={ws.id}
-        className="h-full flex flex-col justify-between gap-3.5 md:gap-5 rounded-md bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-4 md:p-6 transition-colors duration-state-change ease-state-change hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container"
-      >
-        <div className="flex flex-col gap-2.5 md:gap-3 min-w-0">
-          <div className="flex items-center justify-between gap-2">
-            <span
-              role="status"
-              className={
-                isPending
-                  ? 'inline-flex items-center gap-1.5 rounded-full bg-light-secondary-container text-light-on-secondary-container px-2.5 md:px-3 py-0.5 md:py-1 font-label text-label-md'
-                  : 'inline-flex items-center gap-1.5 rounded-full bg-light-surface-container dark:bg-dark-surface-container-high text-light-on-surface-variant dark:text-dark-on-surface-variant px-2.5 md:px-3 py-0.5 md:py-1 font-label text-label-md'
-              }
-            >
-              {ws.statusBadge}
-            </span>
-            <div className="flex items-center gap-1.5 md:gap-2 shrink-0">
-              <span className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">
-                {ws.lastActivityLabel}
+  const renderUndoToast = () => (
+    <AnimatePresence>
+      {activeUndoItem && (
+        <motion.div
+          key={activeUndoItem.workspace.id}
+          initial={{ opacity: 0, y: 20, scale: 0.96 }}
+          animate={{ opacity: 1, y: 0, scale: 1 }}
+          exit={{ opacity: 0, y: 14, scale: 0.96 }}
+          transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
+          role="status"
+          aria-live="polite"
+          className="fixed bottom-20 md:bottom-6 left-1/2 -translate-x-1/2 z-50 w-[calc(100%-2rem)] max-w-md rounded-md bg-[#003629] dark:bg-[#112A23] text-white border border-white/10 shadow-xl overflow-hidden"
+        >
+          <div className="px-4 py-3 flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <span className="material-symbols-outlined text-[18px] text-[#F0B469] shrink-0" aria-hidden="true">
+                delete_sweep
               </span>
-              {onDeleteWorkspace && (
-                <button
-                  type="button"
-                  onClick={() => setConfirmDeleteId(isConfirmingDelete ? null : ws.id)}
-                  aria-label={`Delete study space ${ws.title}`}
-                  title="Delete study space"
-                  className="inline-flex items-center justify-center w-9 h-9 -mr-1.5 rounded-full text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-error dark:hover:text-red-400 hover:bg-light-surface-container dark:hover:bg-dark-surface-container-high transition-colors"
-                >
-                  <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
-                    delete_outline
-                  </span>
-                </button>
-              )}
+              <span className="font-body text-body-sm truncate">
+                Removed <strong className="font-medium">{activeUndoItem.workspace.title}</strong>
+              </span>
             </div>
+            <button
+              type="button"
+              onClick={() => handleUndoDelete(activeUndoItem.workspace.id)}
+              className="shrink-0 min-h-[36px] px-3.5 rounded-sm bg-white/15 hover:bg-white/25 font-label text-label-md text-white transition-colors whitespace-nowrap"
+            >
+              Undo
+            </button>
           </div>
-
-          {isConfirmingDelete && onDeleteWorkspace && (
-            <div className="rounded-DEFAULT border border-light-error/30 bg-light-error-container/50 dark:bg-red-950/30 px-3 py-2.5 flex items-center justify-between gap-2">
-              <span className="font-body text-body-sm text-light-on-error-container dark:text-red-200">
-                Delete this study space?
-              </span>
-              <div className="flex items-center gap-1.5 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => setConfirmDeleteId(null)}
-                  className="rounded-full px-3 py-1 font-label text-label-sm text-light-on-surface dark:text-dark-on-surface hover:bg-black/5 dark:hover:bg-white/10"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setConfirmDeleteId(null);
-                    onDeleteWorkspace(ws.id);
-                  }}
-                  className="rounded-full bg-light-error text-light-on-error px-3 py-1 font-label text-label-sm hover:opacity-90"
-                >
-                  Delete
-                </button>
-              </div>
-            </div>
-          )}
-
-          <button
-            type="button"
-            onClick={() => onOpenWorkspace(ws.id)}
-            className="text-left flex flex-col gap-2 min-w-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary rounded-sm"
-          >
-            <header className="flex flex-col gap-0.5 md:gap-1 min-w-0">
-              <h3 className="font-headline text-headline-sm text-light-on-surface dark:text-dark-on-surface">
-                {ws.title}
-              </h3>
-              <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">
-                Topic {Math.min(ws.currentTopicIndex + 1, ws.topics.length)} of {ws.topics.length}
-                {currentTopic ? ` · ${currentTopic.title}` : ''}
-              </p>
-            </header>
-            <p
-              className={
-                compactMobileSummary
-                  ? 'hidden md:block font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant text-pretty'
-                  : 'font-body text-body-sm md:text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant text-pretty'
-              }
-            >
-              {ws.summaryPreview}
-            </p>
-          </button>
-        </div>
-
-        <div className="flex items-center justify-between pt-2.5 md:pt-3 border-t border-light-surface-container dark:border-dark-surface-container">
-          <button
-            type="button"
-            onClick={() => onOpenWorkspace(ws.id)}
-            className="w-full min-h-[44px] flex items-center justify-between font-label text-label-lg text-light-primary dark:text-dark-primary hover:underline"
-          >
-            <span>Continue Learning</span>
-            <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
-              arrow_forward
-            </span>
-          </button>
-        </div>
-      </article>
-    );
-  };
+          <motion.div
+            initial={{ scaleX: 1 }}
+            animate={{ scaleX: 0 }}
+            transition={{ duration: 5, ease: 'linear' }}
+            style={{ transformOrigin: 'left center' }}
+            className="h-0.5 w-full bg-[#C87D32]"
+          />
+        </motion.div>
+      )}
+    </AnimatePresence>
+  );
 
   if (mode === 'workspaces') {
     return (
@@ -148,6 +151,7 @@ export function HomeView({
             </h1>
             <p className="font-body text-body-sm md:text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
               All of your prepared courses and personal study spaces, synced with your conversation and progress.
+              {onDeleteWorkspace && visibleWorkspaces.length > 0 && ' Swipe left on any card to remove it.'}
             </p>
           </div>
           <div className="flex items-center gap-3 w-full md:w-auto">
@@ -164,7 +168,7 @@ export function HomeView({
           </div>
         </header>
 
-        {workspaces.length === 0 ? (
+        {visibleWorkspaces.length === 0 ? (
           <div className="rounded-md bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-dashed border-light-outline-variant dark:border-dark-outline-variant p-6 md:p-10 text-center flex flex-col items-center gap-4">
             <h2 className="font-headline text-headline-sm text-light-on-surface dark:text-dark-on-surface">
               You have no study spaces yet
@@ -197,9 +201,20 @@ export function HomeView({
           </div>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 md:gap-6 items-stretch">
-            {workspaces.map((ws) => renderStudySpaceCard(ws, false))}
+            <AnimatePresence mode="popLayout">
+              {visibleWorkspaces.map((ws) => (
+                <SwipeableStudySpaceCard
+                  key={ws.id}
+                  workspace={ws}
+                  compactMobileSummary={false}
+                  onOpen={onOpenWorkspace}
+                  onDelete={onDeleteWorkspace ? queueSwipeDelete : undefined}
+                />
+              ))}
+            </AnimatePresence>
           </div>
         )}
+        {renderUndoToast()}
       </main>
     );
   }
@@ -351,9 +366,16 @@ export function HomeView({
       ) : (
         <section className="flex flex-col gap-4 md:gap-5">
           <div className="flex items-baseline justify-between gap-2 md:gap-4">
-            <h2 className="font-headline text-headline-sm md:text-headline-md text-light-on-surface dark:text-dark-on-surface">
-              Continue Learning
-            </h2>
+            <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 min-w-0">
+              <h2 className="font-headline text-headline-sm md:text-headline-md text-light-on-surface dark:text-dark-on-surface">
+                Continue Learning
+              </h2>
+              {onDeleteWorkspace && visibleWorkspaces.length > 0 && (
+                <span className="font-body text-body-sm text-light-on-surface-variant/80 dark:text-dark-on-surface-variant/80">
+                  Swipe left on a card to remove
+                </span>
+              )}
+            </div>
             <button
               type="button"
               onClick={() => onNavigate('workspaces')}
@@ -364,7 +386,17 @@ export function HomeView({
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4 md:gap-6 items-stretch">
-            {workspaces.slice(0, 3).map((ws) => renderStudySpaceCard(ws, true))}
+            <AnimatePresence mode="popLayout">
+              {visibleWorkspaces.slice(0, 3).map((ws) => (
+                <SwipeableStudySpaceCard
+                  key={ws.id}
+                  workspace={ws}
+                  compactMobileSummary={true}
+                  onOpen={onOpenWorkspace}
+                  onDelete={onDeleteWorkspace ? queueSwipeDelete : undefined}
+                />
+              ))}
+            </AnimatePresence>
           </div>
         </section>
       )}
@@ -432,6 +464,7 @@ export function HomeView({
           ))}
         </div>
       </section>
+      {renderUndoToast()}
     </main>
   );
 }

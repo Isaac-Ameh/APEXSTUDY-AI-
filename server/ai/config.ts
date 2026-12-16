@@ -64,17 +64,38 @@ export const AI_CONFIG = {
 
 const PLACEHOLDER_RE = /^MY_[A-Z0-9_]+$/i;
 
+function sanitizeGroqSecret(raw: string | undefined): string {
+  if (!raw) return '';
+  let value = raw.trim().replace(/^["']+|["']+$/g, '').trim();
+  const eqIndex = value.indexOf('=');
+  if (eqIndex > 0) {
+    const prefix = value.slice(0, eqIndex).trim();
+    if (/^GROQ_API_KEY(_\d+)?$/i.test(prefix)) {
+      value = value.slice(eqIndex + 1).trim().replace(/^["']+|["']+$/g, '').trim();
+    }
+  }
+  if (!value || PLACEHOLDER_RE.test(value)) return '';
+  return value;
+}
+
 export function loadGroqCredentialsFromEnv(): CredentialRecord[] {
   const loaded: CredentialRecord[] = [];
-  for (let slot = 1; slot <= 5; slot++) {
-    const raw = (process.env[`GROQ_API_KEY_${slot}`] || '').trim();
-    if (!raw || PLACEHOLDER_RE.test(raw)) continue;
-    // Unless distinct org groups are explicitly configured, assume keys share the same Groq org quota
-    const orgGroup = (process.env[`GROQ_ORG_GROUP_${slot}`] || 'groq-org-primary').trim();
+  const seenSecrets = new Set<string>();
+  const usedSlots = new Set<number>();
+
+  const pushCredential = (slot: number, id: string, rawSecret: string, explicitOrgGroup?: string) => {
+    const secret = sanitizeGroqSecret(rawSecret);
+    if (!secret || seenSecrets.has(secret)) return;
+    seenSecrets.add(secret);
+    usedSlots.add(slot);
+    // Isolate each key into its own org bucket by default so rate-limiting one key
+    // immediately rotates to the remaining keys instead of blocking the entire pool.
+    // Explicit GROQ_ORG_GROUP_<slot> still groups keys that intentionally share an org.
+    const orgGroup = (explicitOrgGroup || '').trim() || `groq-org-${slot}`;
     loaded.push({
-      id: `groq_key_${slot}`,
+      id,
       slot,
-      secret: raw,
+      secret,
       orgGroup,
       health: 'AVAILABLE',
       cooldownUntil: null,
@@ -84,26 +105,45 @@ export function loadGroqCredentialsFromEnv(): CredentialRecord[] {
       totalRequests: 0,
       lastUsedAt: null,
     });
+  };
+
+  // 1. Dynamically load ALL numbered env vars: GROQ_API_KEY_1 .. GROQ_API_KEY_N (no 5-key cap)
+  const numberedEntries: Array<{ slot: number; envKey: string }> = [];
+  for (const envKey of Object.keys(process.env)) {
+    const match = envKey.match(/^GROQ_API_KEY_(\d+)$/);
+    if (!match) continue;
+    const slot = Number(match[1]);
+    if (Number.isInteger(slot) && slot > 0) {
+      numberedEntries.push({ slot, envKey });
+    }
+  }
+  numberedEntries.sort((a, b) => a.slot - b.slot);
+
+  for (const { slot, envKey } of numberedEntries) {
+    pushCredential(slot, `groq_key_${slot}`, process.env[envKey] || '', process.env[`GROQ_ORG_GROUP_${slot}`]);
   }
 
-  // Optional single-key fallback env var if numbered slots are unused
-  if (loaded.length === 0) {
-    const single = (process.env.GROQ_API_KEY || '').trim();
-    if (single && !PLACEHOLDER_RE.test(single)) {
-      loaded.push({
-        id: 'groq_key_default',
-        slot: 1,
-        secret: single,
-        orgGroup: 'groq-org-primary',
-        health: 'AVAILABLE',
-        cooldownUntil: null,
-        consecutiveFailures: 0,
-        authFailures: 0,
-        rateLimitHits: 0,
-        totalRequests: 0,
-        lastUsedAt: null,
-      });
+  // 2. Also load bulk list env var GROQ_API_KEYS (comma, semicolon, or newline separated)
+  const bulkRaw = process.env.GROQ_API_KEYS || '';
+  if (bulkRaw.trim()) {
+    const bulkTokens = bulkRaw
+      .split(/[\s,;]+/)
+      .map((token) => token.trim())
+      .filter(Boolean);
+    let nextSlot = numberedEntries.length > 0 ? Math.max(...numberedEntries.map((e) => e.slot)) + 1 : 1;
+    for (const token of bulkTokens) {
+      while (usedSlots.has(nextSlot)) nextSlot += 1;
+      pushCredential(nextSlot, `groq_key_pool_${nextSlot}`, token);
+      nextSlot += 1;
     }
+  }
+
+  // 3. Optional single-key fallback env var (GROQ_API_KEY)
+  const single = process.env.GROQ_API_KEY || '';
+  if (single.trim()) {
+    let fallbackSlot = 1;
+    while (usedSlots.has(fallbackSlot)) fallbackSlot += 1;
+    pushCredential(fallbackSlot, loaded.length === 0 ? 'groq_key_default' : `groq_key_${fallbackSlot}`, single);
   }
 
   return loaded;

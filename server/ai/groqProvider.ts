@@ -562,12 +562,16 @@ export class GroqProvider implements AIProvider {
     }
 
     const triedCredentialIds = new Set<string>();
-    const maxAttempts = Math.max(
-      1 + GROQ_CONFIG.maxRetriesBeforeFirstToken,
-      this.credentialManager.getCount() + 1
+    const totalCreds = this.credentialManager.getCount();
+    // Cap per-request failover hops so a 30+ key pool rotates rapidly across keys
+    // without risking Vercel function timeout before Gemini failover triggers.
+    const maxAttempts = Math.min(
+      Math.max(1 + GROQ_CONFIG.maxRetriesBeforeFirstToken, Math.min(totalCreds, 8)),
+      8
     );
     let lastError: NormalizedProviderError | null = null;
     let retryCount = 0;
+    let outageFailures = 0;
 
     for (let attempt = 0; attempt < maxAttempts; attempt++) {
       const startedAt = Date.now();
@@ -656,18 +660,27 @@ export class GroqProvider implements AIProvider {
           lastError = parsedErr;
 
           const hasUnusedCred = triedCredentialIds.size < this.credentialManager.getCount();
-          const shouldRotateOnQuota = parsedErr.category === 'QUOTA_EXHAUSTED' && hasUnusedCred;
-          if ((!parsedErr.retryable && !shouldRotateOnQuota) || attempt === maxAttempts - 1) {
+          const isKeySpecificFailure =
+            parsedErr.category === 'RATE_LIMIT' ||
+            parsedErr.category === 'QUOTA_EXHAUSTED' ||
+            parsedErr.category === 'AUTH_ERROR' ||
+            parsedErr.category === 'PERMISSION_ERROR';
+
+          if (parsedErr.category === 'PROVIDER_OUTAGE' || parsedErr.category === 'NETWORK_TIMEOUT') {
+            outageFailures += 1;
+            if (outageFailures >= 2) {
+              break;
+            }
+          }
+
+          const shouldRotate = (parsedErr.retryable || isKeySpecificFailure) && (hasUnusedCred || parsedErr.retryable);
+          if (!shouldRotate || attempt === maxAttempts - 1) {
             break;
           }
 
           retryCount += 1;
-          if (
-            parsedErr.category === 'AUTH_ERROR' ||
-            parsedErr.category === 'RATE_LIMIT' ||
-            parsedErr.category === 'QUOTA_EXHAUSTED'
-          ) {
-            // Immediate rotation to next configured API key
+          if (isKeySpecificFailure && hasUnusedCred) {
+            // Immediate zero-delay rotation to next healthy API key in pool
             continue;
           }
           const delayMs = computeJitterBackoffMs(attempt, parsedErr.retryAfterMs);
@@ -792,11 +805,13 @@ export class GroqProvider implements AIProvider {
     }
 
     const triedCredentialIds = new Set<string>();
-    const maxAttempts = Math.max(
-      1 + GROQ_CONFIG.maxRetriesBeforeFirstToken,
-      this.credentialManager.getCount() + 1
+    const totalCreds = this.credentialManager.getCount();
+    const maxAttempts = Math.min(
+      Math.max(1 + GROQ_CONFIG.maxRetriesBeforeFirstToken, Math.min(totalCreds, 8)),
+      8
     );
     let retryCount = 0;
+    let outageFailures = 0;
     let lastError: NormalizedProviderError | null = null;
 
     for (let attempt = 0; attempt < maxAttempts; attempt++) {
@@ -880,17 +895,27 @@ export class GroqProvider implements AIProvider {
           lastError = parsedErr;
 
           const hasUnusedCred = triedCredentialIds.size < this.credentialManager.getCount();
-          const shouldRotateOnQuota = parsedErr.category === 'QUOTA_EXHAUSTED' && hasUnusedCred;
-          if ((!parsedErr.retryable && !shouldRotateOnQuota) || attempt === maxAttempts - 1) {
+          const isKeySpecificFailure =
+            parsedErr.category === 'RATE_LIMIT' ||
+            parsedErr.category === 'QUOTA_EXHAUSTED' ||
+            parsedErr.category === 'AUTH_ERROR' ||
+            parsedErr.category === 'PERMISSION_ERROR';
+
+          if (parsedErr.category === 'PROVIDER_OUTAGE' || parsedErr.category === 'NETWORK_TIMEOUT') {
+            outageFailures += 1;
+            if (outageFailures >= 2) {
+              break;
+            }
+          }
+
+          const shouldRotate = (parsedErr.retryable || isKeySpecificFailure) && (hasUnusedCred || parsedErr.retryable);
+          if (!shouldRotate || attempt === maxAttempts - 1) {
             break;
           }
 
           retryCount += 1;
-          if (
-            parsedErr.category === 'AUTH_ERROR' ||
-            parsedErr.category === 'RATE_LIMIT' ||
-            parsedErr.category === 'QUOTA_EXHAUSTED'
-          ) {
+          if (isKeySpecificFailure && hasUnusedCred) {
+            // Immediate zero-delay rotation to next healthy API key in pool
             continue;
           }
           await sleep(computeJitterBackoffMs(attempt, parsedErr.retryAfterMs), request.signal);

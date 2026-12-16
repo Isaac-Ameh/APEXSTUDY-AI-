@@ -20,6 +20,10 @@ export class CredentialManager {
 
   constructor(initialCredentials?: CredentialRecord[]) {
     this.credentials = initialCredentials ? [...initialCredentials] : loadGroqCredentialsFromEnv();
+    // Randomize initial cursor so cold-started Vercel serverless containers distribute
+    // load evenly across all configured keys instead of hotspotting key #1.
+    this.lastUsedIndex =
+      this.credentials.length > 1 ? Math.floor(Math.random() * this.credentials.length) - 1 : -1;
   }
 
   reloadFromEnv(): void {
@@ -32,7 +36,8 @@ export class CredentialManager {
       }
       return item;
     });
-    this.lastUsedIndex = -1;
+    this.lastUsedIndex =
+      this.credentials.length > 1 ? Math.floor(Math.random() * this.credentials.length) - 1 : -1;
   }
 
   getCount(): number {
@@ -92,7 +97,7 @@ export class CredentialManager {
       return {
         credential: null,
         reasonIfUnavailable:
-          'No Groq API credentials are configured. Add GROQ_API_KEY_1 (up to GROQ_API_KEY_5) in Settings > Secrets.',
+          'No Groq API credentials are configured. Add GROQ_API_KEYS or GROQ_API_KEY_1..N in environment variables.',
         unavailableCategory: 'MISSING_CONFIG',
       };
     }
@@ -162,7 +167,7 @@ export class CredentialManager {
       return {
         credential: null,
         reasonIfUnavailable:
-          'All configured Groq API credentials failed authentication or access checks. Please verify GROQ_API_KEY_1..5 in Settings > Secrets.',
+          'All configured Groq API credentials failed authentication or access checks. Please verify your GROQ_API_KEYS / GROQ_API_KEY_* secrets.',
         unavailableCategory: 'AUTH_ERROR',
       };
     }

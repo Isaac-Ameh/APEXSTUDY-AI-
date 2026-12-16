@@ -164,12 +164,17 @@ app.get('/api/health', async (_req, res) => {
       ? 'test'
       : 'missing';
 
+  const groqKeyCount = report.primary.credentials.length;
+  const groqKeysAvailable = report.primary.credentials.filter((c) => c.health === 'AVAILABLE').length;
+
   res.json({
     ok: true,
     provider: orchestrator.name,
     model: getConfiguredModel(),
     models: getConfiguredModels(),
     health: report.primary.health,
+    groqKeyCount,
+    groqKeysAvailable,
     geminiConfigured: report.geminiConfigured,
     independentFallbackConfigured: report.independentFallbackConfigured,
     clerkConfigured: isClerkBackendConfigured,
