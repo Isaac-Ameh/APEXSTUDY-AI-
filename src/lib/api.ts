@@ -6,9 +6,12 @@ import {
   ExamQuestionObjective,
   ExamQuestionTheory,
   LearningState,
+  LearningStyle,
+  LessonActionMode,
   LessonPayload,
   PaymentInvoiceRecord,
   PlanId,
+  StudyGoal,
   SubscriptionPlanPublic,
   SubscriptionUsageStatus,
   TutorLoadingStage,
@@ -55,6 +58,10 @@ export interface StreamTutorRequest {
   continuationMode?: 'fresh' | 'continue';
   partialAssistantText?: string;
   requestType: 'lesson' | 'chat' | 'hint' | 'revision';
+  lessonMode?: LessonActionMode;
+  topicStatus?: 'not_started' | 'in_progress' | 'completed';
+  learningStyle?: LearningStyle;
+  studyGoal?: StudyGoal;
   courseTitle: string;
   courseCode?: string;
   institutionContext?: string;

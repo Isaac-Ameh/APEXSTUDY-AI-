@@ -353,6 +353,8 @@ export function InteractiveVisualCard({ payload }: { payload: VisualPayload }) {
   const [selectedVennOp, setSelectedVennOp] = useState<VennRegionKey>(initialVennOp);
   const [vennMode, setVennMode] = useState<'2d' | '3d'>('2d');
   const [inspectMode, setInspectMode] = useState(true);
+  const [recallMode, setRecallMode] = useState(false);
+  const [revealedPartIds, setRevealedPartIds] = useState<Record<string, boolean>>({});
   const [expanded, setExpanded] = useState(false);
 
   const payloadKey = `${payload.kind}|${payload.title}|${payload.parts?.length || 0}|${steps.length}`;
@@ -360,6 +362,8 @@ export function InteractiveVisualCard({ payload }: { payload: VisualPayload }) {
     setSliderValues(buildInitialSliders(payload));
     setActiveStepIdx(0);
     setIsPlaying(false);
+    setRecallMode(false);
+    setRevealedPartIds({});
     setSelectedPartId(payload.parts?.[0]?.id || payload.chemistryConfig?.atoms?.[0]?.id || null);
     setSelectedVennOp(
       resolveVennOperation(
@@ -1150,9 +1154,16 @@ export function InteractiveVisualCard({ payload }: { payload: VisualPayload }) {
           const isSelected = selectedPartId === part.id;
           const isHighlighted = highlightSet.has(part.id);
           const isActive = isSelected || isHighlighted;
+          const isHiddenLabel = recallMode && !revealedPartIds[part.id];
           const strokeWidth = isActive ? 3 : 1.75;
           const stroke = isActive ? '#8E4E00' : pal.stroke;
-          const fillColor = isHighlighted ? '#FFE2C2' : isSelected ? '#FFEEE2' : pal.fill;
+          const fillColor = isHiddenLabel
+            ? '#F5F3EF'
+            : isHighlighted
+              ? '#FFE2C2'
+              : isSelected
+                ? '#FFEEE2'
+                : pal.fill;
           const opacity = hasActiveStepHighlights && !isActive ? 0.58 : 1;
 
           return (
@@ -1162,12 +1173,15 @@ export function InteractiveVisualCard({ payload }: { payload: VisualPayload }) {
               onClick={() => {
                 if (inspectMode || true) {
                   setSelectedPartId(part.id);
+                  if (recallMode) {
+                    setRevealedPartIds((prev) => ({ ...prev, [part.id]: true }));
+                  }
                 }
               }}
               className="cursor-pointer transition-opacity"
               role="button"
               tabIndex={0}
-              aria-label={`Inspect ${part.label}`}
+              aria-label={isHiddenLabel ? `Reveal part ${idx + 1}` : `Inspect ${part.label}`}
             >
               {part.shape === 'diamond' ? (
                 <polygon
@@ -1175,6 +1189,7 @@ export function InteractiveVisualCard({ payload }: { payload: VisualPayload }) {
                   fill={fillColor}
                   stroke={stroke}
                   strokeWidth={strokeWidth}
+                  strokeDasharray={isHiddenLabel ? '5 4' : undefined}
                 />
               ) : part.shape === 'circle' || part.shape === 'pin' ? (
                 <circle
@@ -1184,6 +1199,7 @@ export function InteractiveVisualCard({ payload }: { payload: VisualPayload }) {
                   fill={fillColor}
                   stroke={stroke}
                   strokeWidth={strokeWidth}
+                  strokeDasharray={isHiddenLabel ? '5 4' : undefined}
                 />
               ) : part.shape === 'ellipse' ? (
                 <ellipse
@@ -1194,6 +1210,7 @@ export function InteractiveVisualCard({ payload }: { payload: VisualPayload }) {
                   fill={fillColor}
                   stroke={stroke}
                   strokeWidth={strokeWidth}
+                  strokeDasharray={isHiddenLabel ? '5 4' : undefined}
                 />
               ) : (
                 <rect
@@ -1205,13 +1222,23 @@ export function InteractiveVisualCard({ payload }: { payload: VisualPayload }) {
                   fill={fillColor}
                   stroke={stroke}
                   strokeWidth={strokeWidth}
+                  strokeDasharray={isHiddenLabel ? '5 4' : undefined}
                 />
               )}
 
               {part.shape === 'pin' ? (
                 <text x={part.cx} y={part.cy + 4} textAnchor="middle" fontSize={13} fontWeight="bold" fill="#1B1C1A" fontFamily="Space Mono, monospace">
-                  {idx + 1}
+                  {isHiddenLabel ? `?${idx + 1}` : idx + 1}
                 </text>
+              ) : isHiddenLabel ? (
+                <>
+                  <text x={part.cx} y={part.cy - 2} textAnchor="middle" fontSize={13} fontWeight="700" fill="#8E4E00" fontFamily="Space Mono, monospace">
+                    ? Part {idx + 1}
+                  </text>
+                  <text x={part.cx} y={part.cy + 13} textAnchor="middle" fontSize={10} fill="#404945" fontFamily="Instrument Sans, sans-serif">
+                    Tap to reveal
+                  </text>
+                </>
               ) : (
                 <>
                   <text x={part.cx} y={part.sublabel ? part.cy - 3 : part.cy + 4} textAnchor="middle" fontSize={12.5} fontWeight="600" fill="#1B1C1A" fontFamily="Instrument Sans, sans-serif">
@@ -1363,23 +1390,34 @@ export function InteractiveVisualCard({ payload }: { payload: VisualPayload }) {
       )}
 
       {/* Click-to-inspect part explanation */}
-      {selectedPart && (
+      {recallMode && positionedParts.length > 0 && (!selectedPart || !revealedPartIds[selectedPart.id]) ? (
+        <div className="rounded-DEFAULT bg-light-surface-container-low dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant px-3.5 sm:px-4 py-3 flex flex-wrap items-center justify-between gap-2">
+          <span className="font-body text-body-sm text-light-on-surface dark:text-dark-on-surface">
+            Label Recall Quiz active — try naming each hidden part in your head, then tap it to reveal.
+          </span>
+          <span className="font-mono text-mono-sm text-light-primary dark:text-dark-primary tabular-nums shrink-0">
+            {Object.values(revealedPartIds).filter(Boolean).length}/{positionedParts.length} revealed
+          </span>
+        </div>
+      ) : selectedPart ? (
         <div className="rounded-DEFAULT bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant px-3.5 sm:px-4 py-3 flex flex-col sm:flex-row sm:items-start justify-between gap-2 sm:gap-3">
           <div className="flex flex-col gap-0.5 min-w-0">
             <span className="font-label text-label-md text-light-secondary dark:text-dark-secondary">
-              Inspecting · {selectedPart.label}
+              {recallMode ? 'Revealed' : 'Inspecting'} · {selectedPart.label}
             </span>
             <p className="font-body text-body-sm text-light-on-surface dark:text-dark-on-surface">
               {selectedPart.description}
             </p>
           </div>
           {positionedParts.length > 1 && (
-            <span className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant shrink-0">
-              Tap any part to inspect
+            <span className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant shrink-0 tabular-nums">
+              {recallMode
+                ? `${Object.values(revealedPartIds).filter(Boolean).length}/${positionedParts.length} revealed`
+                : 'Tap any part to inspect'}
             </span>
           )}
         </div>
-      )}
+      ) : null}
     </div>
   );
 
@@ -1396,8 +1434,31 @@ export function InteractiveVisualCard({ payload }: { payload: VisualPayload }) {
               {payload.title}
             </h4>
           </div>
-          <div className="flex items-center gap-2 shrink-0">
-            {positionedParts.length > 0 && (
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            {positionedParts.length > 1 && (
+              <button
+                type="button"
+                onClick={() => {
+                  setRecallMode((v) => {
+                    const next = !v;
+                    setRevealedPartIds({});
+                    if (next) setSelectedPartId(null);
+                    return next;
+                  });
+                }}
+                className={`min-h-[38px] inline-flex items-center gap-1 rounded-full border px-3 py-1.5 font-label text-label-sm transition-colors ${
+                  recallMode
+                    ? 'border-light-primary bg-light-primary text-light-on-primary dark:border-dark-primary dark:bg-dark-primary dark:text-dark-on-primary'
+                    : 'border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container'
+                }`}
+              >
+                <span className="material-symbols-outlined text-[14px]" aria-hidden="true">
+                  {recallMode ? 'visibility' : 'visibility_off'}
+                </span>
+                <span>{recallMode ? 'Show labels' : 'Hide labels'}</span>
+              </button>
+            )}
+            {positionedParts.length > 0 && !recallMode && (
               <button
                 type="button"
                 onClick={() => setInspectMode((v) => !v)}

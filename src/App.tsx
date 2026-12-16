@@ -901,6 +901,14 @@ function AuthenticatedApp() {
         <LandingOrLearningWorkspaceView
           workspace={activeWorkspace}
           userSettings={user.settings}
+          learningStyle={user.learningStyle || 'step_by_step'}
+          studyGoal={user.studyGoal || 'ace_exams'}
+          onChangeLearningStyle={(nextStyle) =>
+            handleUpdateUser({
+              ...user,
+              learningStyle: nextStyle,
+            })
+          }
           studentId={user.id}
           pendingRevisionPriorities={pendingRevisionPriorities}
           onConsumePendingRevision={() => setPendingRevisionPriorities(null)}

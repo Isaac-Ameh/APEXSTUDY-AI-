@@ -251,7 +251,103 @@ export type TutorLoadingStage =
   | 'retrieving'
   | 'generating_visual'
   | 'generating_3d'
+  | 'generating_interactive'
   | 'generating';
+
+export type LessonActionMode = 'start' | 'continue' | 'quiz' | 'restart';
+
+export interface QuizCheckQuestion {
+  question: string;
+  options: string[];
+  correctIndex: number;
+  explanation: string;
+  hint?: string;
+}
+
+export interface QuizCheckPayload {
+  title?: string;
+  subtitle?: string;
+  /** Single-question shorthand */
+  question?: string;
+  options?: string[];
+  correctIndex?: number;
+  explanation?: string;
+  hint?: string;
+  /** Optional multi-question quick drill */
+  questions?: QuizCheckQuestion[];
+}
+
+export interface FlashcardItem {
+  front: string;
+  back: string;
+  tag?: string;
+  hint?: string;
+}
+
+export interface FlashcardDeckPayload {
+  title: string;
+  subtitle?: string;
+  cards: FlashcardItem[];
+}
+
+export interface CaseBriefSection {
+  label: string;
+  content: string;
+}
+
+export interface CaseBriefPayload {
+  mode?: 'case_brief' | 'irac' | 'checklist';
+  title: string;
+  citation?: string;
+  courtOrContext?: string;
+  /** Standard Case Brief fields */
+  facts?: string;
+  issue?: string;
+  rule?: string;
+  ratio?: string;
+  obiter?: string;
+  application?: string;
+  held?: string;
+  conclusion?: string;
+  /** Optional custom ordered sections */
+  sections?: CaseBriefSection[];
+  /** Optional interactive statutory / diagnostic elements checklist */
+  elements?: Array<{
+    label: string;
+    detail?: string;
+    satisfied?: boolean;
+  }>;
+  takeaway?: string;
+}
+
+export interface CompareMatrixPayload {
+  title: string;
+  subtitle?: string;
+  leftTitle: string;
+  rightTitle: string;
+  rows: Array<{
+    criterion: string;
+    left: string;
+    right: string;
+  }>;
+  takeaway?: string;
+}
+
+export interface TimelineStepItem {
+  stage: string;
+  title: string;
+  summary: string;
+  keyDetail?: string;
+  outcome?: string;
+}
+
+export interface TimelinePayload {
+  title: string;
+  subtitle?: string;
+  isCycle?: boolean;
+  steps: TimelineStepItem[];
+  caption?: string;
+}
 
 export interface CalloutPayload {
   variant?: 'definition' | 'takeaways' | 'warning' | 'note' | 'formula';

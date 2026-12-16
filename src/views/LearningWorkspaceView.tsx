@@ -3,6 +3,9 @@ import {
   AssessmentPreference,
   ConversationMessage,
   LearningState,
+  LearningStyle,
+  LessonActionMode,
+  StudyGoal,
   TutorLoadingStage,
   TutorStreamStatePayload,
   UserSettings,
@@ -11,12 +14,16 @@ import {
 import { extractMaterialApi, generateOutlineApi, StreamTutorRequest, streamTutorApi } from '../lib/api';
 import { prepareImageUpload } from '../lib/imageUtils';
 import { useVoiceDictation } from '../lib/useVoiceDictation';
+import { getLearningStyleLabel, LEARNING_STYLE_OPTIONS } from '../lib/onboarding';
 import { DiagramCard } from '../components/DiagramCard';
 import { MarkdownRenderer } from '../components/MarkdownRenderer';
 
 interface LearningWorkspaceViewProps {
   workspace: Workspace;
   userSettings: UserSettings;
+  learningStyle?: LearningStyle;
+  studyGoal?: StudyGoal;
+  onChangeLearningStyle?: (style: LearningStyle) => void;
   studentId?: string;
   pendingRevisionPriorities?: string[] | null;
   onConsumePendingRevision?: () => void;
@@ -77,7 +84,7 @@ interface MessageRowProps {
   outlineRefreshError?: string;
   onConfirmOutlineAndStart: () => void;
   onRefreshOutlineWithAI?: () => void;
-  onStartTopicLesson: (idx: number) => void;
+  onStartTopicLesson: (idx: number, mode?: LessonActionMode) => void;
   onOpenOutlineDrawer: () => void;
   onRequestHint: () => void;
   onOpenExamSetup: () => void;
@@ -366,6 +373,7 @@ const ConversationMessageRow = memo(function ConversationMessageRow({
       thinking: 'ApexStudy tutor is thinking...',
       generating_visual: 'Generating interactive diagram / simulation...',
       generating_3d: 'Building interactive 3D model...',
+      generating_interactive: 'Preparing interactive study card...',
       generating: 'Writing explanation...',
     };
     const hasPendingCheck = workspace.pendingCheckQuestions.length > 0;
@@ -398,7 +406,9 @@ const ConversationMessageRow = memo(function ConversationMessageRow({
               progress_activity
             </span>
             <span className="font-body text-body-sm">
-              {loadingStage === 'generating_3d' || loadingStage === 'generating_visual'
+              {loadingStage === 'generating_3d' ||
+              loadingStage === 'generating_visual' ||
+              loadingStage === 'generating_interactive'
                 ? stageLabels[loadingStage]
                 : 'Streaming explanation...'}
             </span>
@@ -1022,6 +1032,9 @@ const ConversationMessageRow = memo(function ConversationMessageRow({
 export function LearningWorkspaceView({
   workspace,
   userSettings,
+  learningStyle = 'step_by_step',
+  studyGoal,
+  onChangeLearningStyle,
   studentId,
   pendingRevisionPriorities,
   onConsumePendingRevision,
@@ -1193,8 +1206,12 @@ export function LearningWorkspaceView({
         : undefined;
       const preservedPrefix = continuationMode === 'continue' ? existingMsg?.markdown || '' : '';
 
+      const targetTopicBefore = latestBefore.topics[targetTopicIdx];
       const enrichedRequest: StreamTutorRequest = {
         ...request,
+        learningStyle: request.learningStyle || learningStyle || 'step_by_step',
+        studyGoal: request.studyGoal || studyGoal,
+        topicStatus: request.topicStatus || targetTopicBefore?.status,
         requestId: attemptRequestId,
         idempotencyKey: attemptIdempotencyKey,
         studentId,
@@ -1202,7 +1219,7 @@ export function LearningWorkspaceView({
         continuationMode,
         partialAssistantText: continuationMode === 'continue' && preservedPrefix ? preservedPrefix : undefined,
       };
-      lastStreamArgsRef.current.set(streamMsgId, request);
+      lastStreamArgsRef.current.set(streamMsgId, enrichedRequest);
 
       applyWorkspaceUpdate((latest) => {
         const updatedTopics = latest.topics.map((t, i) =>
@@ -1274,6 +1291,15 @@ export function LearningWorkspaceView({
           const tail = text.slice(text.lastIndexOf('```') + 3).trimStart();
           if (tail.startsWith('apex-3d')) return 'generating_3d';
           if (tail.startsWith('apex-visual') || tail.startsWith('apex-diagram')) return 'generating_visual';
+          if (
+            tail.startsWith('apex-quiz') ||
+            tail.startsWith('apex-flashcards') ||
+            tail.startsWith('apex-case') ||
+            tail.startsWith('apex-compare') ||
+            tail.startsWith('apex-timeline')
+          ) {
+            return 'generating_interactive';
+          }
         }
         return 'generating';
       };
@@ -1494,7 +1520,7 @@ export function LearningWorkspaceView({
         }
       }
     },
-    [applyWorkspaceUpdate, studentId]
+    [applyWorkspaceUpdate, learningStyle, studentId, studyGoal]
   );
 
   // Trigger streamed targeted revision if routed here from Practice Exam AI Review
@@ -1577,11 +1603,22 @@ export function LearningWorkspaceView({
   }, [runTutorStream]);
 
   const handleStartTopicLesson = useCallback(
-    (topicIdx: number) => {
+    (topicIdx: number, explicitMode?: LessonActionMode) => {
       const latest = workspaceRef.current;
       const topic = latest.topics[topicIdx];
       if (!topic || isStreaming) return;
       setActiveDrawer('none');
+
+      const resolvedMode: LessonActionMode =
+        explicitMode ||
+        (topic.status === 'not_started' ? 'start' : 'continue');
+
+      const studentPromptByMode: Record<LessonActionMode, string> = {
+        start: `Let's start Topic ${topicIdx + 1}: ${topic.title}.`,
+        continue: `Let's continue Topic ${topicIdx + 1}: ${topic.title} from where we left off.`,
+        quiz: `Quiz me on Topic ${topicIdx + 1}: ${topic.title}.`,
+        restart: `Let's restart Topic ${topicIdx + 1}: ${topic.title} from the beginning.`,
+      };
 
       const triggerMsg: ConversationMessage = {
         id: `msg-u-${Date.now()}`,
@@ -1589,10 +1626,10 @@ export function LearningWorkspaceView({
         kind: 'user_text',
         timestamp: new Date().toISOString(),
         topicId: topic.id,
-        text: `Let's start Topic ${topicIdx + 1}: ${topic.title}.`,
+        text: studentPromptByMode[resolvedMode],
       };
       const recentHistory = latest.messages
-        .slice(-8)
+        .slice(-10)
         .map((m) => ({ role: m.role, text: getMessageSummaryText(m) }))
         .filter((h) => h.text);
 
@@ -1601,6 +1638,8 @@ export function LearningWorkspaceView({
         targetTopicIdx: topicIdx,
         request: {
           requestType: 'lesson',
+          lessonMode: resolvedMode,
+          topicStatus: topic.status,
           courseTitle: latest.title,
           courseCode: latest.courseCode,
           institutionContext: latest.institutionContext,
@@ -2367,40 +2406,84 @@ export function LearningWorkspaceView({
                   <ol className="flex flex-col gap-2.5">
                     {workspace.topics.map((topic, idx) => {
                       const isCurrent = idx === workspace.currentTopicIndex;
+                      const isStarted = topic.status === 'in_progress' || topic.status === 'completed';
                       return (
                         <li
                           key={topic.id}
-                          className={`rounded-DEFAULT border p-3.5 sm:p-4 flex items-center justify-between gap-3 ${
+                          className={`rounded-DEFAULT border p-3.5 sm:p-4 flex flex-col gap-3 ${
                             isCurrent
                               ? 'border-2 border-light-primary bg-light-surface-container-low dark:bg-dark-surface-container'
                               : 'border-light-outline-variant bg-light-surface dark:bg-dark-surface-container-low'
                           }`}
                         >
-                          <div className="flex flex-col gap-1 min-w-0">
-                            <div className="flex items-start gap-2">
-                              <span className="font-mono text-mono-sm text-light-primary tabular-nums shrink-0 mt-0.5">
-                                {String(idx + 1).padStart(2, '0')}
-                              </span>
-                              <span className="font-label text-label-lg text-light-on-surface dark:text-dark-on-surface line-clamp-2">
-                                {topic.title}
+                          <div className="flex items-start justify-between gap-3">
+                            <div className="flex flex-col gap-1 min-w-0">
+                              <div className="flex items-start gap-2">
+                                <span className="font-mono text-mono-sm text-light-primary dark:text-dark-primary tabular-nums shrink-0 mt-0.5">
+                                  {String(idx + 1).padStart(2, '0')}
+                                </span>
+                                <span className="font-label text-label-lg text-light-on-surface dark:text-dark-on-surface line-clamp-2">
+                                  {topic.title}
+                                </span>
+                              </div>
+                              <span className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                                {topic.status === 'completed'
+                                  ? `Completed${topic.masteryPercent ? ` · ${topic.masteryPercent}% mastery` : ''}`
+                                  : topic.status === 'in_progress'
+                                    ? 'In progress'
+                                    : 'Not started'}
                               </span>
                             </div>
-                            <span className="font-body text-body-sm text-light-on-surface-variant">
-                              {topic.status === 'completed'
-                                ? `Completed${topic.masteryPercent ? ` · ${topic.masteryPercent}% mastery` : ''}`
-                                : topic.status === 'in_progress'
-                                  ? 'In progress'
-                                  : 'Not started'}
-                            </span>
+
+                            {!isStarted && (
+                              <button
+                                type="button"
+                                disabled={isStreaming}
+                                onClick={() => handleStartTopicLesson(idx, 'start')}
+                                className="min-h-[40px] rounded-full border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container px-3.5 py-1.5 font-label text-label-md text-light-primary dark:text-dark-primary hover:bg-light-surface-container shrink-0 disabled:opacity-50"
+                              >
+                                Start
+                              </button>
+                            )}
                           </div>
-                          <button
-                            type="button"
-                            disabled={isStreaming}
-                            onClick={() => handleStartTopicLesson(idx)}
-                            className="min-h-[40px] rounded-full border border-light-outline-variant bg-light-surface-container-lowest px-3.5 py-1.5 font-label text-label-md text-light-primary hover:bg-light-surface-container shrink-0 disabled:opacity-50"
-                          >
-                            {topic.status === 'completed' ? 'Revisit' : isCurrent ? 'Teach' : 'Start'}
-                          </button>
+
+                          {isStarted && (
+                            <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                              <button
+                                type="button"
+                                disabled={isStreaming}
+                                onClick={() => handleStartTopicLesson(idx, 'continue')}
+                                className="min-h-[38px] inline-flex items-center gap-1 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary px-3.5 py-1 font-label text-label-sm hover:opacity-95 disabled:opacity-50"
+                              >
+                                <span className="material-symbols-outlined text-[15px]" aria-hidden="true">
+                                  play_arrow
+                                </span>
+                                <span>{topic.status === 'completed' ? 'Go deeper' : 'Continue'}</span>
+                              </button>
+                              <button
+                                type="button"
+                                disabled={isStreaming}
+                                onClick={() => handleStartTopicLesson(idx, 'quiz')}
+                                className="min-h-[38px] inline-flex items-center gap-1 rounded-full border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container px-3.5 py-1 font-label text-label-sm text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container disabled:opacity-50"
+                              >
+                                <span className="material-symbols-outlined text-[15px] text-light-secondary dark:text-dark-secondary" aria-hidden="true">
+                                  quiz
+                                </span>
+                                <span>Quiz me</span>
+                              </button>
+                              <button
+                                type="button"
+                                disabled={isStreaming}
+                                onClick={() => handleStartTopicLesson(idx, 'restart')}
+                                className="min-h-[38px] inline-flex items-center gap-1 rounded-full px-2.5 py-1 font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-primary dark:hover:text-dark-primary disabled:opacity-50"
+                              >
+                                <span className="material-symbols-outlined text-[15px]" aria-hidden="true">
+                                  restart_alt
+                                </span>
+                                <span>Restart</span>
+                              </button>
+                            </div>
+                          )}
                         </li>
                       );
                     })}
@@ -2463,6 +2546,55 @@ export function LearningWorkspaceView({
 
               {activeDrawer === 'settings' && (
                 <div className="flex flex-col gap-5">
+                  {onChangeLearningStyle && (
+                    <div className="flex flex-col gap-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-label text-label-md text-light-on-surface dark:text-dark-on-surface">
+                          Tutor learning style
+                        </span>
+                        <span className="font-body text-body-sm text-light-primary dark:text-dark-primary">
+                          Applies live
+                        </span>
+                      </div>
+                      <div className="grid grid-cols-1 gap-2">
+                        {LEARNING_STYLE_OPTIONS.map((opt) => {
+                          const selected = learningStyle === opt.id;
+                          return (
+                            <button
+                              key={opt.id}
+                              type="button"
+                              onClick={() => onChangeLearningStyle(opt.id)}
+                              className={`min-h-[44px] w-full text-left rounded-DEFAULT border px-3.5 py-2.5 flex items-start gap-3 transition-colors ${
+                                selected
+                                  ? 'border-light-primary dark:border-dark-primary bg-light-primary/[0.08] dark:bg-dark-primary/15'
+                                  : 'border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface hover:border-light-primary/50'
+                              }`}
+                            >
+                              <span
+                                className={`material-symbols-outlined text-[19px] mt-0.5 shrink-0 ${
+                                  selected
+                                    ? 'text-light-primary dark:text-dark-primary'
+                                    : 'text-light-on-surface-variant dark:text-dark-on-surface-variant'
+                                }`}
+                                aria-hidden="true"
+                              >
+                                {opt.icon}
+                              </span>
+                              <div className="flex flex-col gap-0.5 min-w-0">
+                                <span className="font-label text-label-md text-light-on-surface dark:text-dark-on-surface">
+                                  {opt.title}
+                                </span>
+                                <span className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                                  {opt.description}
+                                </span>
+                              </div>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+
                   <label className="flex flex-col gap-1.5">
                     <span className="font-label text-label-md text-light-on-surface dark:text-dark-on-surface">
                       Assessment &amp; exam style
@@ -2475,7 +2607,7 @@ export function LearningWorkspaceView({
                           examStyle: e.target.value as AssessmentPreference,
                         }))
                       }
-                      className="rounded-DEFAULT border border-light-outline-variant bg-light-surface px-3.5 py-2 font-body text-body-md text-light-on-surface"
+                      className="rounded-DEFAULT border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface px-3.5 py-2 font-body text-body-md text-light-on-surface dark:text-dark-on-surface"
                     >
                       <option value="both">Both (Theory &amp; Objective)</option>
                       <option value="theory">Theory only</option>
@@ -2622,7 +2754,7 @@ export function LearningWorkspaceView({
             </span>
           </div>
         ) : (
-          <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center justify-between gap-1 sm:gap-3 pb-3.5 md:pb-4 border-b border-light-outline-variant dark:border-dark-outline-variant">
+          <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center justify-between gap-1.5 sm:gap-3 pb-3.5 md:pb-4 border-b border-light-outline-variant dark:border-dark-outline-variant">
             <div className="flex items-center gap-2 sm:gap-2.5 min-w-0">
               <span className="inline-block md:hidden w-2 h-2 rounded-full bg-accent shrink-0" aria-hidden="true" />
               <span className="hidden md:inline-block material-symbols-outlined text-[18px] text-light-primary dark:text-dark-primary shrink-0" aria-hidden="true">
@@ -2632,11 +2764,25 @@ export function LearningWorkspaceView({
                 Topic {workspace.currentTopicIndex + 1} of {workspace.topics.length} · {currentTopic?.title}
               </span>
             </div>
-            <span className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant pl-4 md:pl-0">
-              {workspace.sourceType === 'prepared'
-                ? `Prepared course · ${workspace.courseCode}`
-                : `Grounded in ${workspace.materials[0]?.filename || 'your course materials'}`}
-            </span>
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 pl-4 md:pl-0">
+              {onChangeLearningStyle && (
+                <button
+                  type="button"
+                  onClick={() => setActiveDrawer('settings')}
+                  className="inline-flex items-center gap-1 font-label text-label-sm text-light-primary dark:text-dark-primary hover:underline"
+                >
+                  <span className="material-symbols-outlined text-[14px]" aria-hidden="true">
+                    tune
+                  </span>
+                  <span>{getLearningStyleLabel(learningStyle)}</span>
+                </button>
+              )}
+              <span className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                {workspace.sourceType === 'prepared'
+                  ? `Prepared course · ${workspace.courseCode}`
+                  : `Grounded in ${workspace.materials[0]?.filename || 'your course materials'}`}
+              </span>
+            </div>
           </div>
         )}
 
@@ -2694,11 +2840,13 @@ export function LearningWorkspaceView({
                 disabled={isStreaming}
                 onClick={() => {
                   setShowReturnBanner(false);
-                  sendStudentPrompt(
-                    workspace.pendingCheckQuestions.length > 0
-                      ? 'Can you remind me where we paused and give me a quick recap before I answer?'
-                      : `Let's continue with Topic ${workspace.currentTopicIndex + 1}: ${currentTopic?.title || ''}.`
-                  );
+                  if (workspace.pendingCheckQuestions.length > 0) {
+                    sendStudentPrompt(
+                      'Can you remind me where we paused and give me a quick 2-sentence recap before I answer?'
+                    );
+                  } else {
+                    handleStartTopicLesson(workspace.currentTopicIndex, 'continue');
+                  }
                 }}
                 className="rounded-full bg-light-primary text-light-on-primary px-4 py-1.5 font-label text-label-md hover:bg-light-primary-container disabled:opacity-50"
               >

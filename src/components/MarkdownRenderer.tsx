@@ -5,9 +5,14 @@ import remarkMath from 'remark-math';
 import rehypeKatex from 'rehype-katex';
 import {
   CalloutPayload,
+  CaseBriefPayload,
+  CompareMatrixPayload,
   DiagramPayload,
+  FlashcardDeckPayload,
   Model3DPayload,
   ProofPayload,
+  QuizCheckPayload,
+  TimelinePayload,
   TracePayload,
   VisualPayload,
 } from '../types';
@@ -21,6 +26,13 @@ import {
 } from './CodeTraceBlocks';
 import { InteractiveVisualCard } from './InteractiveVisualCard';
 import { Model3DCard } from './Model3DCard';
+import {
+  CaseBriefBlock,
+  CompareMatrixBlock,
+  FlashcardDeckBlock,
+  QuickCheckBlock,
+  TimelineProcessBlock,
+} from './InteractiveStudyBlocks';
 
 interface MarkdownRendererProps {
   content: string;
@@ -31,6 +43,11 @@ const STREAMING_HOLD_LABELS: Array<{ prefix: string; message: string }> = [
   { prefix: 'apex-3d', message: 'Building interactive 3D educational model...' },
   { prefix: 'apex-visual', message: 'Generating interactive diagram / simulation...' },
   { prefix: 'apex-diagram', message: 'Drawing concept diagram...' },
+  { prefix: 'apex-quiz', message: 'Preparing interactive quick-check quiz...' },
+  { prefix: 'apex-flashcards', message: 'Building tap-to-flip flashcard deck...' },
+  { prefix: 'apex-case', message: 'Formatting interactive case brief / IRAC guide...' },
+  { prefix: 'apex-compare', message: 'Building interactive comparison matrix...' },
+  { prefix: 'apex-timeline', message: 'Creating interactive process timeline...' },
   { prefix: 'apex-trace', message: 'Preparing pseudocode & variable trace...' },
   { prefix: 'apex-proof', message: 'Formatting step-by-step derivation...' },
   { prefix: 'apex-callout', message: 'Formatting study callout...' },
@@ -243,7 +260,32 @@ function CodeBlock({
     if (parsed) return <Model3DCard key={`${parsed.preset}:${parsed.title}`} payload={parsed} />;
   }
 
-  // Fallback auto-detection: if the model emitted ```json or an untagged code block containing an apex visual/3D payload, render it visually instead of showing raw JSON code
+  if (language === 'apex-quiz') {
+    const parsed = safeParseJsonBlock<QuizCheckPayload>(codeText);
+    if (parsed) return <QuickCheckBlock key={parsed.title || parsed.question || codeText.slice(0, 40)} payload={parsed} />;
+  }
+
+  if (language === 'apex-flashcards') {
+    const parsed = safeParseJsonBlock<FlashcardDeckPayload>(codeText);
+    if (parsed) return <FlashcardDeckBlock key={parsed.title || codeText.slice(0, 40)} payload={parsed} />;
+  }
+
+  if (language === 'apex-case') {
+    const parsed = safeParseJsonBlock<CaseBriefPayload>(codeText);
+    if (parsed) return <CaseBriefBlock key={parsed.title || codeText.slice(0, 40)} payload={parsed} />;
+  }
+
+  if (language === 'apex-compare') {
+    const parsed = safeParseJsonBlock<CompareMatrixPayload>(codeText);
+    if (parsed) return <CompareMatrixBlock key={parsed.title || codeText.slice(0, 40)} payload={parsed} />;
+  }
+
+  if (language === 'apex-timeline') {
+    const parsed = safeParseJsonBlock<TimelinePayload>(codeText);
+    if (parsed) return <TimelineProcessBlock key={parsed.title || codeText.slice(0, 40)} payload={parsed} />;
+  }
+
+  // Fallback auto-detection: if the model emitted ```json or an untagged code block containing an apex interactive payload, render it interactively instead of showing raw JSON code
   if (!language || language === 'json' || language === 'jsonc') {
     const trimmed = codeText.trim();
     if (trimmed.startsWith('{') && trimmed.endsWith('}')) {
@@ -260,6 +302,44 @@ function CodeBlock({
         if (Array.isArray(parsed.topBlocks) && Array.isArray(parsed.nodes) && typeof parsed.title === 'string') {
           const dp = parsed as unknown as DiagramPayload;
           return <DiagramCard key={dp.title} diagram={dp} />;
+        }
+        if (
+          (Array.isArray(parsed.options) && typeof parsed.question === 'string') ||
+          Array.isArray(parsed.questions)
+        ) {
+          const qp = parsed as unknown as QuizCheckPayload;
+          return <QuickCheckBlock key={qp.title || qp.question || 'quiz'} payload={qp} />;
+        }
+        if (Array.isArray(parsed.cards) && typeof parsed.title === 'string') {
+          const fp = parsed as unknown as FlashcardDeckPayload;
+          return <FlashcardDeckBlock key={fp.title} payload={fp} />;
+        }
+        if (
+          typeof parsed.title === 'string' &&
+          (typeof parsed.ratio === 'string' ||
+            typeof parsed.held === 'string' ||
+            (typeof parsed.facts === 'string' && typeof parsed.issue === 'string'))
+        ) {
+          const cp = parsed as unknown as CaseBriefPayload;
+          return <CaseBriefBlock key={cp.title} payload={cp} />;
+        }
+        if (
+          typeof parsed.title === 'string' &&
+          typeof parsed.leftTitle === 'string' &&
+          typeof parsed.rightTitle === 'string' &&
+          Array.isArray(parsed.rows)
+        ) {
+          const cmp = parsed as unknown as CompareMatrixPayload;
+          return <CompareMatrixBlock key={cmp.title} payload={cmp} />;
+        }
+        if (
+          typeof parsed.title === 'string' &&
+          Array.isArray(parsed.steps) &&
+          parsed.steps.length > 0 &&
+          typeof (parsed.steps[0] as Record<string, unknown>)?.summary === 'string'
+        ) {
+          const tp = parsed as unknown as TimelinePayload;
+          return <TimelineProcessBlock key={tp.title} payload={tp} />;
         }
       }
     }
