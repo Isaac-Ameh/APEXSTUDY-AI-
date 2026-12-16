@@ -3,7 +3,8 @@ import { clerkClient, getAuth, verifyToken } from '@clerk/express';
 import { supabaseAdmin, isSupabaseConfigured } from './supabaseClient';
 
 export function isClerkBackendEnabled(): boolean {
-  return Boolean(process.env.CLERK_PUBLISHABLE_KEY && process.env.CLERK_SECRET_KEY);
+  const pubKey = process.env.CLERK_PUBLISHABLE_KEY || process.env.VITE_CLERK_PUBLISHABLE_KEY;
+  return Boolean(pubKey && process.env.CLERK_SECRET_KEY);
 }
 
 export async function resolveVerifiedClerkEmail(clerkUserId: string): Promise<string | null> {

@@ -120,9 +120,19 @@ async function saveOnboardingToSupabase(userId: string, details: StoredOnboardin
 }
 
 function sanitizeCallbackUrl(rawUrl: string | undefined, req: Request): string {
-  const host = req.get('x-forwarded-host') || req.get('host') || 'localhost:3000';
-  const proto = (req.get('x-forwarded-proto') || req.protocol || 'http').split(',')[0].trim();
-  const fallbackOrigin = `${proto}://${host}`;
+  const configuredOrigin = (() => {
+    const rawAppUrl = (process.env.APP_URL || '').trim();
+    if (!rawAppUrl || rawAppUrl.startsWith('MY_')) return null;
+    try {
+      return new URL(rawAppUrl).origin;
+    } catch {
+      return null;
+    }
+  })();
+
+  const reqHost = req.get('x-forwarded-host') || req.get('host');
+  const proto = (req.get('x-forwarded-proto') || req.protocol || 'https').split(',')[0].trim();
+  const fallbackOrigin = reqHost ? `${proto}://${reqHost}` : configuredOrigin || '';
   if (!rawUrl || typeof rawUrl !== 'string') return fallbackOrigin;
   try {
     const parsed = new URL(rawUrl);
@@ -130,15 +140,12 @@ function sanitizeCallbackUrl(rawUrl: string | undefined, req: Request): string {
       return fallbackOrigin;
     }
     // Only permit callback redirects back to this app's own host or configured APP_URL
-    const allowedHosts = new Set<string>([host.toLowerCase()]);
-    if (process.env.APP_URL) {
-      try {
-        allowedHosts.add(new URL(process.env.APP_URL).host.toLowerCase());
-      } catch {
-        // Ignore invalid APP_URL
-      }
+    const allowedHosts = new Set<string>();
+    if (reqHost) allowedHosts.add(reqHost.toLowerCase());
+    if (configuredOrigin) {
+      allowedHosts.add(new URL(configuredOrigin).host.toLowerCase());
     }
-    if (!allowedHosts.has(parsed.host.toLowerCase())) {
+    if (allowedHosts.size > 0 && !allowedHosts.has(parsed.host.toLowerCase())) {
       return fallbackOrigin;
     }
     return parsed.origin + parsed.pathname;

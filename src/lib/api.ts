@@ -113,7 +113,7 @@ export async function streamTutorApi(
   }
 ): Promise<void> {
   const authHeaders = await getAuthHeaders();
-  const res = await fetch('/api/tutor/stream', {
+  const res = await fetch('/api/chat', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...authHeaders },
     body: JSON.stringify(payload),

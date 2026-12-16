@@ -482,15 +482,16 @@ export class GroqProvider implements AIProvider {
     }
 
     if (
-      explicitStatus === 500 ||
-      explicitStatus === 502 ||
-      explicitStatus === 503 ||
-      explicitStatus === 504 ||
+      (explicitStatus !== undefined && explicitStatus >= 500 && explicitStatus < 600) ||
+      rawCode.toLowerCase().includes('provider_outage') ||
+      lower.includes('provider_outage') ||
       lower.includes('overloaded') ||
-      lower.includes('unavailable')
+      lower.includes('unavailable') ||
+      lower.includes('bad gateway') ||
+      lower.includes('service unavailable')
     ) {
       return {
-        status: 503,
+        status: explicitStatus && explicitStatus >= 500 && explicitStatus < 600 ? explicitStatus : 503,
         code: `provider_outage_${status}`,
         category: 'PROVIDER_OUTAGE',
         message: 'Groq is experiencing a temporary service interruption. Please try again shortly.',

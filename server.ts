@@ -1179,8 +1179,8 @@ Where "action" is one of: EXPLAIN, SIMPLIFY, GIVE_EXAMPLE, ASK_DIAGNOSTIC, GIVE_
 Set "understandingCheckPending":true, populate "checkQuestions", AND populate concise "checkModelAnswers" (matching each check question so the student can optionally reveal a model answer after attempting) ONLY when you actually asked the student check/practice question(s) to answer next.
 Set "evaluationPassed":true and "topicCompleted":true ONLY when the student demonstrated solid understanding of an active check or asked to advance after mastery.`;
 
-// 4B. Progressive SSE Streaming Tutor Endpoint (powered by AIOrchestrator -> Groq GPT-OSS models)
-app.post('/api/tutor/stream', async (req, res) => {
+// 4B. Progressive SSE Streaming AI Chat / Tutor Endpoints (powered by AIOrchestrator with automatic Groq -> Gemini fallback)
+const handleTutorStream = async (req: any, res: any) => {
   const orchestrator = getAiOrchestrator();
 
   // Enforce plan quotas BEFORE opening SSE headers so clients receive a clean 429 JSON error
@@ -1253,15 +1253,15 @@ app.post('/api/tutor/stream', async (req, res) => {
       workspaceId?: string;
       continuationMode?: 'fresh' | 'continue';
       partialAssistantText?: string;
-      requestType: 'lesson' | 'chat' | 'hint' | 'revision';
-      courseTitle: string;
+      requestType?: 'lesson' | 'chat' | 'hint' | 'revision';
+      courseTitle?: string;
       courseCode?: string;
       institutionContext?: string;
       customInstructions?: string;
       examStyle?: string;
-      topicIndex: number;
-      totalTopics: number;
-      topicTitle: string;
+      topicIndex?: number;
+      totalTopics?: number;
+      topicTitle?: string;
       topicSummary?: string;
       outlineTitles?: string[];
       checkQuestions?: string[];
@@ -1274,7 +1274,7 @@ app.post('/api/tutor/stream', async (req, res) => {
       };
       materials?: Array<{ filename: string; role: string; extractedText?: string; status: string }>;
       recentHistory?: Array<{ role: string; text: string }>;
-      studentMessage: string;
+      studentMessage?: string;
       imageBase64?: string;
       imageMimeType?: string;
       revisionPriorities?: string[];
@@ -1291,7 +1291,7 @@ app.post('/api/tutor/stream', async (req, res) => {
 
     const evidence = buildRelevantEvidence(
       materials || [],
-      `${topicTitle} ${topicSummary || ''} ${studentMessage} ${(revisionPriorities || []).join(' ')}`
+      `${topicTitle || ''} ${topicSummary || ''} ${studentMessage || ''} ${(revisionPriorities || []).join(' ')}`
     );
 
     if (usableMaterials.length > 0) {
@@ -1320,8 +1320,13 @@ app.post('/api/tutor/stream', async (req, res) => {
       : 'First active interaction on this topic.';
 
     let taskDirective = '';
-    if (requestType === 'lesson') {
-      taskDirective = `TASK: Teach Topic ${topicIndex} of ${totalTopics}: "${topicTitle}"${
+    const reqType = requestType || 'chat';
+    const topIdx = topicIndex || 1;
+    const totTop = totalTopics || 1;
+    const topTitle = topicTitle || courseTitle || 'General Study';
+
+    if (reqType === 'lesson') {
+      taskDirective = `TASK: Teach Topic ${topIdx} of ${totTop}: "${topTitle}"${
         topicSummary ? ` (${topicSummary})` : ''
       }.
 Deliver a rich, structured, step-by-step university lesson grounded in the course materials and past questions:
@@ -1329,23 +1334,23 @@ Deliver a rich, structured, step-by-step university lesson grounded in the cours
 2. Clear progressive teaching steps (e.g. Step 1, Step 2, Step 3...) breaking down mechanisms, definitions, derivations, or problem-solving methods.
 3. Concrete worked example(s) and interactive visuals, formulas, proofs, traces, or 3D models wherever they deepen understanding.
 4. Concise Topic Summary / Key Takeaways plus 1–2 focused Understanding Check questions matching the target exam style.`;
-    } else if (requestType === 'hint') {
+    } else if (reqType === 'hint') {
       taskDirective = `TASK: The student asked for a hint on the pending understanding check question(s). Give a warm, helpful nudge that guides their thinking without giving away the answer.`;
-    } else if (requestType === 'revision') {
+    } else if (reqType === 'revision') {
       taskDirective = `TASK: Launch a targeted revision conversation based on Practice Exam results.
-Priority revision topics: ${(revisionPriorities || []).join('; ') || topicTitle}.
+Priority revision topics: ${(revisionPriorities || []).join('; ') || topTitle}.
 Address the underlying pitfall clearly and conversationally, walk through a quick contrasting example, and offer 1-2 fresh practice prompts (do NOT repeat verbatim exam items).`;
     } else {
       taskDirective = `TASK: Respond naturally to the student's message in the context of the ongoing lesson.
-Student message: "${studentMessage}"
+Student message: "${studentMessage || 'Hello'}"
 ${imageBase64 ? '(The student attached an image of their handwritten work—inspect it carefully and reference specific steps you observe.)' : ''}`;
     }
 
     const contextHeader = `STUDY SPACE CONTEXT:
-Course: ${courseTitle} (${courseCode || 'no code'}) · ${institutionContext || 'University level'}
+Course: ${courseTitle || 'General Course'} (${courseCode || 'no code'}) · ${institutionContext || 'University level'}
 Target assessment style: ${examStyle || 'Both (Theory & Objective)'}
 ${customInstructions ? `Student preferences: ${customInstructions}` : ''}
-Current topic (${topicIndex} of ${totalTopics}): ${topicTitle}
+Current topic (${topIdx} of ${totTop}): ${topTitle}
 Course outline: ${(outlineTitles || []).map((t, i) => `${i + 1}. ${t}`).join(' | ')}
 
 PERSISTED LEARNING STATE:
@@ -1410,7 +1415,7 @@ ${evidence}`;
         allowPaidFallback: streamQuota.aiOptions.allowPaidFallback,
         fallbackPreferCheap: streamQuota.aiOptions.fallbackPreferCheap,
         workspaceId,
-        endpointTag: imageBase64 ? `tutor.stream.${requestType}.media` : `tutor.stream.${requestType}`,
+        endpointTag: imageBase64 ? `tutor.stream.${reqType}.media` : `tutor.stream.${reqType}`,
         instructions: TUTOR_SYSTEM_INSTRUCTION,
         input: inputMessages,
         reasoningEffort: imageBase64 ? 'medium' : 'low',
@@ -1433,70 +1438,39 @@ ${evidence}`;
             if (tagStart > sentVisibleLength) {
               const safeDelta = fullText.slice(sentVisibleLength, tagStart);
               sentVisibleLength = tagStart;
-              sendSse('token', { delta: safeDelta });
+              if (safeDelta) {
+                sendSse('token', { delta: safeDelta });
+              }
             }
           } else {
-            const safeEnd = getPendingPrefixHoldback(fullText, APEX_STATE_PREFIX);
-            if (safeEnd > sentVisibleLength) {
-              const safeDelta = fullText.slice(sentVisibleLength, safeEnd);
-              sentVisibleLength = safeEnd;
+            const safeDelta = fullText.slice(sentVisibleLength);
+            sentVisibleLength = fullText.length;
+            if (safeDelta) {
               sendSse('token', { delta: safeDelta });
             }
           }
         },
-        onUsage: (u) => {
-          streamUsage = u;
-        },
       }
     );
 
-    if (clientClosed) {
-      res.end();
-      return;
-    }
-
-    const tagStart = fullText.indexOf(APEX_STATE_PREFIX);
-    let parsedState: Record<string, unknown> = {};
-
-    if (tagStart !== -1) {
-      if (tagStart > sentVisibleLength) {
-        sendSse('token', { delta: fullText.slice(sentVisibleLength, tagStart) });
-      }
-      const afterPrefix = fullText.slice(tagStart + APEX_STATE_PREFIX.length);
-      const closeIdx = afterPrefix.indexOf('-->');
-      const jsonStr = (closeIdx !== -1 ? afterPrefix.slice(0, closeIdx) : afterPrefix).trim();
-      try {
-        parsedState = JSON.parse(jsonStr);
-      } catch {
-        parsedState = {};
-      }
-    } else if (fullText.length > sentVisibleLength) {
-      sendSse('token', { delta: fullText.slice(sentVisibleLength) });
-    }
-
-    sendSse('state', parsedState);
-    if (streamUsage) {
-      sendSse('usage', streamUsage);
-    }
-    sendSse('done', { ok: true, requestId: reqId });
-    res.end();
-  } catch (err) {
-    if (clientClosed) {
-      res.end();
-      return;
-    }
-    const anyErr = err as { afterFirstToken?: boolean };
-    const formatted = orchestrator.handleProviderError(err);
-    sendSse('error', {
-      message: formatted.message,
-      code: formatted.code,
-      requestId: reqId,
-      afterFirstToken: Boolean(anyErr?.afterFirstToken),
-      partialPreserved: Boolean(anyErr?.afterFirstToken),
+    sendSse('done', {
+      fullText,
+      usage: streamUsage,
+      completed: true,
     });
-    res.end();
+    return res.end();
+  } catch (err: any) {
+    if (clientClosed || res.writableEnded) return;
+    const normalized = orchestrator.handleProviderError(err);
+    console.error('Streaming tutor chat error:', normalized);
+    sendSse('error', {
+      error: normalized.message || 'Streaming failed.',
+      code: normalized.code,
+      requestId: reqId,
+    });
+    return res.end();
   }
-});
+};
 
 // 5. Generate Practice Exam or Topic Quiz questions (batched for 40-60 MCQs + multi-part Theory Q1-Q5)
 app.post('/api/exams/generate', async (req, res) => {

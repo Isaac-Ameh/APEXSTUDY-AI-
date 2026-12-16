@@ -66,23 +66,57 @@ export class AIOrchestrator implements AIProvider {
     return Boolean(this.geminiFallbackProvider || this.fallbackProvider);
   }
 
+  private isOutageOr5xxError(err: NormalizedProviderError): boolean {
+    return (
+      err.category === 'PROVIDER_OUTAGE' ||
+      err.category === 'NETWORK_TIMEOUT' ||
+      err.category === 'INCOMPLETE_STREAM' ||
+      err.status >= 500 ||
+      (err.code || '').toLowerCase().includes('provider_outage')
+    );
+  }
+
+  private canFallbackToGemini(
+    err: NormalizedProviderError,
+    request?: { allowPaidFallback?: boolean }
+  ): boolean {
+    if (!this.geminiFallbackProvider) return false;
+    // Never cross providers on user abort or exceeded token budget
+    if (err.category === 'ABORTED' || err.category === 'TOKEN_LIMIT') return false;
+
+    // ALWAYS automatically retry with Gemini Flash on Groq outage / 5xx / timeout / modality / missing config
+    if (
+      this.isOutageOr5xxError(err) ||
+      err.category === 'UNSUPPORTED_MODALITY' ||
+      err.category === 'INVALID_MODEL' ||
+      err.category === 'AUTH_ERROR' ||
+      err.category === 'MISSING_CONFIG'
+    ) {
+      return true;
+    }
+
+    // For rate limits / quota exhaustion, allow Gemini Flash failover unless explicitly blocked
+    if (err.category === 'RATE_LIMIT' || err.category === 'QUOTA_EXHAUSTED') {
+      return request?.allowPaidFallback !== false;
+    }
+
+    return false;
+  }
+
   private canFallbackToIndependentProvider(
     err: NormalizedProviderError,
     request?: { allowPaidFallback?: boolean }
   ): boolean {
     if (!this.hasAnyFallbackProvider()) return false;
-    // Never downgrade or cross providers on user abort or exceeded token budget
     if (err.category === 'ABORTED' || err.category === 'TOKEN_LIMIT') return false;
-    // Always allow multimodal fallback for unsupported image/PDF modality on Groq,
-    // otherwise enforce the user's controlled monthly fallback spending budget.
+    if (this.canFallbackToGemini(err, request)) return true;
     if (err.category !== 'UNSUPPORTED_MODALITY' && request?.allowPaidFallback === false) {
       return false;
     }
     return (
-      err.category === 'PROVIDER_OUTAGE' ||
+      this.isOutageOr5xxError(err) ||
       err.category === 'RATE_LIMIT' ||
       err.category === 'QUOTA_EXHAUSTED' ||
-      err.category === 'NETWORK_TIMEOUT' ||
       err.category === 'UNSUPPORTED_MODALITY' ||
       err.category === 'INVALID_MODEL' ||
       err.category === 'AUTH_ERROR' ||
@@ -90,7 +124,14 @@ export class AIOrchestrator implements AIProvider {
     );
   }
 
-  private resolveGeminiFallbackModel(request: { fallbackPreferCheap?: boolean }): string {
+  private resolveGeminiFallbackModel(
+    request: { fallbackPreferCheap?: boolean },
+    err?: NormalizedProviderError
+  ): string {
+    // Always use Gemini Flash (gemini-4-hydrogen) on Groq outage / 5xx failover for reliable student experience
+    if (err && this.isOutageOr5xxError(err)) {
+      return GEMINI_CONFIG.primaryModel;
+    }
     return request.fallbackPreferCheap ? GEMINI_CONFIG.fallbackModel : GEMINI_CONFIG.primaryModel;
   }
 
