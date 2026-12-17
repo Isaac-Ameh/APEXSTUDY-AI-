@@ -10,6 +10,7 @@ export type AppView =
   | 'exam-setup'
   | 'exam-active'
   | 'exam-results'
+  | 'targeted-revision'
   | 'settings';
 
 export type StudyGoal =
@@ -619,13 +620,18 @@ export interface Workspace {
   topics: OutlineTopic[];
   messages: ConversationMessage[];
   examAttempts: ExamAttempt[];
-  activeRevisionSession?: {
-    id: string;
-    sourceAttemptId: string;
-    targetedTopics: string[];
-    startedAt: string;
-    status: 'active' | 'completed';
-  };
+  activeRevisionSession?: RevisionSession;
+}
+
+export interface RevisionSession {
+  id: string;
+  sourceAttemptId: string;
+  targetedTopics: string[];
+  startedAt: string;
+  status: 'active' | 'completed';
+  activePriorityIndex?: number;
+  completedPriorityIndices?: number[];
+  messages?: ConversationMessage[];
 }
 
 export type QuestionProvenance =

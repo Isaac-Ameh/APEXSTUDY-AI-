@@ -51,6 +51,7 @@ import { LearningWorkspaceView } from './views/LearningWorkspaceView';
 import { ExamSetupView } from './views/ExamSetupView';
 import { ExamActiveView } from './views/ExamActiveView';
 import { ExamResultsView } from './views/ExamResultsView';
+import { TargetedRevisionView } from './views/TargetedRevisionView';
 import { SettingsView } from './views/SettingsView';
 
 function buildPreparedCourseWorkspace(
@@ -263,6 +264,14 @@ function AuthenticatedApp() {
     const fullName = clerkUser.fullName || clerkUser.username || 'Student';
     const clerkId = clerkUser.id;
 
+    const clerkUnsafeOnboardingDone = Boolean(
+      (clerkUser.unsafeMetadata as { onboardingCompleted?: boolean } | undefined)?.onboardingCompleted
+    );
+    const clerkAccountAgeMs = clerkUser.createdAt
+      ? Date.now() - new Date(clerkUser.createdAt).getTime()
+      : 0;
+    const isOlderClerkAccount = clerkAccountAgeMs > 5 * 60 * 1000;
+
     const createAccount = (
       resolvedId: string,
       profile?: {
@@ -277,10 +286,17 @@ function AuthenticatedApp() {
         learningStyle?: LearningStyle;
         joinedWhatsApp?: boolean;
         onboardingCompleted?: boolean;
-      }
+      },
+      isExistingAccount = false
     ): UserAccount => {
       const localStored = loadAllUsers()[resolvedId] || loadAllUsers()[clerkId];
-      const mergedCompleted = Boolean(profile?.onboardingCompleted || localStored?.onboardingCompleted);
+      const mergedCompleted = Boolean(
+        profile?.onboardingCompleted ||
+          localStored?.onboardingCompleted ||
+          isExistingAccount ||
+          clerkUnsafeOnboardingDone ||
+          isOlderClerkAccount
+      );
       return {
         id: resolvedId,
         fullName: profile?.fullName || localStored?.fullName || fullName,
@@ -329,6 +345,7 @@ function AuthenticatedApp() {
 
         let data: {
           userId?: string;
+          isExistingAccount?: boolean;
           syncedToSupabase?: boolean;
           profile?: {
             email?: string;
@@ -373,7 +390,7 @@ function AuthenticatedApp() {
         }
 
         if (cancelled) return;
-        const acc = createAccount(data.userId || clerkId, data.profile);
+        const acc = createAccount(data.userId || clerkId, data.profile, Boolean(data.isExistingAccount));
         setUser(acc);
 
         const localWorkspaces = mergeLocalBuckets(acc.id, clerkId);
@@ -396,12 +413,16 @@ function AuthenticatedApp() {
         saveUserWorkspaces(acc.id, finalWorkspaces);
         setWorkspaces(finalWorkspaces);
 
-        // Existing users who already have saved Study Spaces in Supabase are returning users
-        const effectiveOnboardingCompleted = Boolean(acc.onboardingCompleted || finalWorkspaces.length > 0);
+        // Returning users (existing profile, prior Clerk account, saved spaces, or completed onboarding) skip onboarding
+        const effectiveOnboardingCompleted = Boolean(
+          acc.onboardingCompleted || data.isExistingAccount || finalWorkspaces.length > 0
+        );
         if (effectiveOnboardingCompleted && !acc.onboardingCompleted) {
           const updatedAcc: UserAccount = { ...acc, onboardingCompleted: true };
           setUser(updatedAcc);
           updateStoredUser(updatedAcc);
+        } else if (effectiveOnboardingCompleted) {
+          updateStoredUser(acc);
         }
 
         // Handle Paystack redirect verification (?reference=... or ?trxref=...) if returning from checkout
@@ -444,8 +465,9 @@ function AuthenticatedApp() {
           }
           await refreshSubscriptionStatus(token);
         } else {
-          await refreshSubscriptionStatus(token);
+          // Enter the dashboard or onboarding immediately without blocking on subscription telemetry
           if (!cancelled) setView(effectiveOnboardingCompleted ? 'home' : 'onboarding');
+          void refreshSubscriptionStatus(token);
         }
       } catch (err) {
         console.warn('[Auth Sync] Unexpected error during login sync:', err);
@@ -657,6 +679,16 @@ function AuthenticatedApp() {
     const token = await acquireClerkToken();
     if (clerkUser) {
       try {
+        await clerkUser.update({
+          unsafeMetadata: {
+            ...(clerkUser.unsafeMetadata || {}),
+            onboardingCompleted: true,
+          },
+        });
+      } catch {
+        // Non-fatal if Clerk metadata update is restricted
+      }
+      try {
         await fetch('/api/auth/profile', {
           method: 'PUT',
           headers: {
@@ -681,28 +713,6 @@ function AuthenticatedApp() {
         });
       } catch (err) {
         console.warn('[Onboarding] Profile sync warning:', err);
-      }
-    }
-
-    // Auto-create selected starter course workspaces respecting plan workspace cap
-    const tutorPrefPrompt = buildTutorPreferencePrompt(updatedUser);
-    const availableSlots = Math.max(0, maxWorkspacesAllowed - workspaces.length);
-    const starterCourses = result.starterCourseIds
-      .filter((cid) => !workspaces.some((w) => w.preparedCourseId === cid))
-      .slice(0, availableSlots)
-      .map((cid) => PREPARED_COURSES.find((c) => c.id === cid))
-      .filter((c): c is PreparedCourse => Boolean(c));
-
-    if (starterCourses.length > 0) {
-      const createdWorkspaces = starterCourses.map((course) =>
-        buildPreparedCourseWorkspace(course, updatedUser.id, tutorPrefPrompt)
-      );
-      const merged = [...createdWorkspaces, ...workspaces];
-      persistWorkspaces(updatedUser.id, merged);
-      try {
-        await syncAllWorkspacesApi(merged, token);
-      } catch (err) {
-        console.warn('[Onboarding] Starter workspaces sync warning:', err);
       }
     }
 
@@ -798,23 +808,43 @@ function AuthenticatedApp() {
 
   const handleStartTargetedRevision = async (attempt: ExamAttempt, priorities: string[]) => {
     if (!activeWorkspace) return;
+    const existingForAttempt =
+      activeWorkspace.activeRevisionSession &&
+      activeWorkspace.activeRevisionSession.sourceAttemptId === attempt.id
+        ? activeWorkspace.activeRevisionSession
+        : null;
+
+    const nextAttempts = activeWorkspace.examAttempts.map((a) =>
+      a.id === attempt.id ? attempt : a
+    );
+
     const updatedWs: Workspace = {
       ...activeWorkspace,
       lastActivityLabel: 'Just now',
       updatedAt: new Date().toISOString(),
       summaryPreview: `Targeted revision active: ${priorities[0] || 'priority topics'}.`,
-      activeRevisionSession: {
-        id: `rev-${Date.now()}`,
-        sourceAttemptId: attempt.id,
-        targetedTopics: priorities,
-        startedAt: new Date().toISOString(),
-        status: 'active',
-      },
+      examAttempts: nextAttempts,
+      activeRevisionSession: existingForAttempt
+        ? {
+            ...existingForAttempt,
+            targetedTopics: priorities.length > 0 ? priorities : existingForAttempt.targetedTopics,
+          }
+        : {
+            id: `rev-${Date.now()}`,
+            sourceAttemptId: attempt.id,
+            targetedTopics: priorities,
+            startedAt: new Date().toISOString(),
+            status: 'active',
+            activePriorityIndex: 0,
+            completedPriorityIndices: [],
+            messages: [],
+          },
     };
 
     handleUpdateWorkspace(updatedWs);
-    setPendingRevisionPriorities(priorities);
-    setView('learning');
+    setActiveAttemptId(attempt.id);
+    setPendingRevisionPriorities(null);
+    setView('targeted-revision');
   };
 
   if (view === 'loading' || !user) {
@@ -825,10 +855,6 @@ function AuthenticatedApp() {
     return (
       <OnboardingView
         user={user}
-        maxStarterCourses={Math.max(0, maxWorkspacesAllowed - workspaces.length)}
-        existingPreparedCourseIds={workspaces
-          .map((w) => w.preparedCourseId)
-          .filter((id): id is string => Boolean(id))}
         onComplete={handleCompleteOnboarding}
       />
     );
@@ -951,6 +977,21 @@ function AuthenticatedApp() {
           onUpdateAttempt={handleSaveAttempt}
           onStartTargetedRevision={handleStartTargetedRevision}
           onRetakeExam={() => setView('exam-setup')}
+        />
+      )}
+
+      {view === 'targeted-revision' && activeWorkspace && activeAttempt && (
+        <TargetedRevisionView
+          workspace={activeWorkspace}
+          attempt={activeAttempt}
+          userSettings={user.settings}
+          learningStyle={user.learningStyle || 'step_by_step'}
+          studyGoal={user.studyGoal || 'ace_exams'}
+          studentId={user.id}
+          onBackToResults={() => setView('exam-results')}
+          onBackToStudySpace={() => setView('learning')}
+          onRetakeExam={() => setView('exam-setup')}
+          onUpdateWorkspace={handleUpdateWorkspace}
         />
       )}
 

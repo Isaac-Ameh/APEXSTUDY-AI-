@@ -20,6 +20,32 @@ interface PendingDeleteItem {
   timerId: number;
 }
 
+function scoreCourseForFaculty(course: PreparedCourse, faculty?: string): number {
+  const f = (faculty || '').toLowerCase();
+  if (!f) return 1;
+  if (f.includes('life') || f.includes('medicine') || f.includes('pharmacy')) {
+    if (course.discipline === 'Biological Sciences') return 3;
+    if (course.code.startsWith('CHM')) return 2.5;
+    if (course.code.startsWith('PHY') || course.code.startsWith('GST')) return 1.5;
+    return 1;
+  }
+  if (f.includes('engineering')) {
+    if (course.code === 'GET 101' || course.code.startsWith('MTH') || course.code.startsWith('PHY')) return 3;
+    if (course.code.startsWith('CHM')) return 2;
+    return 1;
+  }
+  if (f.includes('physical')) {
+    if (course.code.startsWith('MTH') || course.code.startsWith('PHY') || course.code.startsWith('CHM')) return 3;
+    if (course.code.startsWith('GST')) return 1.5;
+    return 1;
+  }
+  if (f.includes('arts') || f.includes('social') || f.includes('management') || f.includes('law')) {
+    if (course.discipline === 'General Studies (GST)') return 3;
+    return 1;
+  }
+  return 1;
+}
+
 export function HomeView({
   user,
   workspaces,
@@ -97,7 +123,13 @@ export function HomeView({
   const activeUndoItem = latestDeletedId ? pendingDeletes[latestDeletedId] : null;
   const firstName = user.fullName.split(/\s+/)[0] || user.fullName;
   const isFirstTime = visibleWorkspaces.length === 0 && Object.keys(pendingDeletes).length === 0;
-  const featuredCourses = PREPARED_COURSES.slice(0, 6);
+  const isUpperLevel = /200|300|400|500|postgraduate/i.test(user.studyLevel || '');
+  const sortedPreparedCourses = [...PREPARED_COURSES].sort((a, b) => {
+    const diff = scoreCourseForFaculty(b, user.faculty) - scoreCourseForFaculty(a, user.faculty);
+    if (diff !== 0) return diff;
+    return a.code.localeCompare(b.code);
+  });
+  const featuredCourses = sortedPreparedCourses.slice(0, isUpperLevel ? 3 : 6);
 
   const renderUndoToast = () => (
     <AnimatePresence>
@@ -228,8 +260,8 @@ export function HomeView({
           </h1>
           <p className="font-body text-body-md md:text-body-lg text-light-on-surface-variant dark:text-dark-on-surface-variant text-pretty">
             {isFirstTime
-              ? 'Turn your lecture notes into a guided study space, or start right away with a 100-level university course below.'
-              : 'Resume your course conversation, or turn new lecture notes and past questions into a guided study space.'}
+              ? 'Upload lecture notes, slides, or past questions for any course—and get a structured tutor, visuals, and timed Practice Exams.'
+              : 'Resume your course conversation, or turn new lecture notes and past questions into a guided Study Space.'}
           </p>
         </div>
 
@@ -242,7 +274,7 @@ export function HomeView({
             <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
               add
             </span>
-            <span>{isFirstTime ? 'Create your first study space' : 'Create Study Space'}</span>
+            <span>{isFirstTime ? 'Create your first Study Space' : 'Create Study Space'}</span>
           </button>
 
           <button
@@ -266,30 +298,30 @@ export function HomeView({
               Your Study Spaces
             </h2>
             <span className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-              0 study spaces yet
+              Ready for your first course
             </span>
           </div>
 
           <div className="rounded-md bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-dashed border-light-outline-variant dark:border-dark-outline-variant p-4 md:p-8 flex flex-col gap-4 md:gap-6">
             <div className="flex flex-wrap items-start justify-between gap-4 md:gap-6">
-              <div className="flex flex-col gap-1 md:gap-1.5 max-w-lg">
+              <div className="flex flex-col gap-1 md:gap-1.5 max-w-xl">
                 <h3 className="font-label text-label-lg md:font-headline md:text-headline-sm text-light-on-surface dark:text-dark-on-surface">
-                  Start your first study space in three steps
+                  Build a Study Space for any course in 60 seconds
                 </h3>
                 <p className="font-body text-body-sm md:text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant text-pretty">
-                  Upload your course syllabus, lecture slides, or past questions and ApexStudy builds a structured tutor around your exact exam format.
+                  Works for any level or discipline—Sciences, Engineering, Law, Medicine, or Humanities. Drop in your notes and start learning topic by topic.
                 </p>
               </div>
 
               <button
                 type="button"
                 onClick={() => onNavigate('create-workspace')}
-                className="hidden md:inline-flex items-center justify-center gap-2 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary px-5 py-2.5 font-label text-label-lg hover:bg-light-primary-container shrink-0"
+                className="hidden md:inline-flex items-center justify-center gap-2 rounded-full border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container text-light-primary dark:text-dark-primary px-5 py-2.5 font-label text-label-lg hover:bg-light-surface-container dark:hover:bg-dark-surface-container-high shrink-0 whitespace-nowrap"
               >
                 <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
                   upload_file
                 </span>
-                <span>Upload course materials</span>
+                <span>Upload notes &amp; get started</span>
               </button>
             </div>
 
@@ -303,15 +335,15 @@ export function HomeView({
                     description
                   </span>
                   <span className="font-label text-label-lg text-light-on-surface dark:text-dark-on-surface">
-                    1. Add your materials
+                    1. Upload your notes
                   </span>
                 </div>
                 <div className="flex flex-col md:contents">
                   <span className="md:hidden font-label text-label-md text-light-on-surface dark:text-dark-on-surface">
-                    1. Add your materials
+                    1. Upload your notes
                   </span>
                   <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant text-pretty">
-                    PDFs, Word docs, slides, or photos of handwritten notes.
+                    PDFs, Word docs, slides, course outlines, or photos of handwritten pages.
                   </p>
                 </div>
               </div>
@@ -325,15 +357,15 @@ export function HomeView({
                     list_alt
                   </span>
                   <span className="font-label text-label-lg text-light-on-surface dark:text-dark-on-surface">
-                    2. Confirm your outline
+                    2. Review your topic roadmap
                   </span>
                 </div>
                 <div className="flex flex-col md:contents">
                   <span className="md:hidden font-label text-label-md text-light-on-surface dark:text-dark-on-surface">
-                    2. Confirm your outline
+                    2. Review your topic roadmap
                   </span>
                   <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant text-pretty">
-                    Review and adjust the topic order before your first lesson.
+                    Reorder or refine the exact syllabus before your first lesson.
                   </p>
                 </div>
               </div>
@@ -347,15 +379,15 @@ export function HomeView({
                     quiz
                   </span>
                   <span className="font-label text-label-lg text-light-on-surface dark:text-dark-on-surface">
-                    3. Learn &amp; practice
+                    3. Master &amp; test yourself
                   </span>
                 </div>
                 <div className="flex flex-col md:contents">
                   <span className="md:hidden font-label text-label-md text-light-on-surface dark:text-dark-on-surface">
-                    3. Learn &amp; practice
+                    3. Master &amp; test yourself
                   </span>
                   <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant text-pretty">
-                    Interactive lessons, understanding checks, and timed Practice Exams.
+                    Deep topic lessons, interactive checks, timed Practice Exams, and Targeted Revision.
                   </p>
                 </div>
               </div>
@@ -393,24 +425,26 @@ export function HomeView({
         </section>
       )}
 
-      {/* Prepared & Community Courses Preview */}
+      {/* Try Out Ready-Made 100-Level Courses */}
       <section className="flex flex-col gap-3 md:gap-5">
         <div className="flex items-baseline justify-between gap-2 md:gap-4">
           <div className="flex flex-col gap-0.5 min-w-0">
             <h2 className="font-headline text-headline-sm md:text-headline-md text-light-on-surface dark:text-dark-on-surface">
-              100-Level Course Library
+              Try Out Ready-Made 100-Level Courses
             </h2>
             <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-              Pre-loaded university lecture notes, summaries, and past questions for 100-level courses.
+              {isUpperLevel
+                ? 'Want to see how ApexStudy teaches before uploading your own notes? Try a ready-made 100-level sample course below, or upload materials for any level.'
+                : 'No notes handy yet—or taking 100-level courses? Jump into a ready-made course with pre-loaded notes and past questions.'}
             </p>
           </div>
           <button
             type="button"
             onClick={() => onNavigate('explore')}
-            className="inline-flex items-center min-h-[44px] px-1 font-label text-label-md md:text-label-lg text-light-primary dark:text-dark-primary hover:underline shrink-0"
+            className="inline-flex items-center min-h-[44px] px-1 font-label text-label-md md:text-label-lg text-light-primary dark:text-dark-primary hover:underline shrink-0 whitespace-nowrap"
           >
             <span className="md:hidden">Browse all</span>
-            <span className="hidden md:inline">Browse catalogue</span>
+            <span className="hidden md:inline">Browse all {PREPARED_COURSES.length} courses</span>
           </button>
         </div>
 
@@ -449,7 +483,7 @@ export function HomeView({
               </span>
               <div className="hidden md:block px-5 pb-4 pt-2">
                 <span className="font-label text-label-md text-light-primary dark:text-dark-primary">
-                  Open study space →
+                  Try this course →
                 </span>
               </div>
             </button>

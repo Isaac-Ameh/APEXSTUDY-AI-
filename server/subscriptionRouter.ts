@@ -92,30 +92,45 @@ async function readOnboardingFromSupabase(userId: string): Promise<StoredOnboard
   }
 }
 
-async function saveOnboardingToSupabase(userId: string, details: StoredOnboardingDetails): Promise<void> {
-  if (!isSupabaseConfigured() || !UUID_RE.test(userId)) return;
+async function saveOnboardingToSupabase(userId: string, details: StoredOnboardingDetails): Promise<boolean> {
+  if (!isSupabaseConfigured() || !UUID_RE.test(userId)) return false;
   try {
-    const { data: existingRows } = await supabaseAdmin
+    const { data: existingRows, error: fetchErr } = await supabaseAdmin
       .from('subscription_history')
       .select('id')
       .eq('user_id', userId)
       .eq('event_type', ONBOARDING_EVENT_TYPE)
       .order('created_at', { ascending: false });
 
+    if (fetchErr) {
+      console.warn('[Supabase] Onboarding profile lookup warning:', fetchErr.message);
+    }
+
     if (existingRows && existingRows.length > 0) {
-      await supabaseAdmin
+      const { error: updateErr } = await supabaseAdmin
         .from('subscription_history')
         .update({ details })
         .eq('id', existingRows[0].id);
+      if (updateErr) {
+        console.warn('[Supabase] Onboarding profile update warning:', updateErr.message);
+        return false;
+      }
+      return true;
     } else {
-      await supabaseAdmin.from('subscription_history').insert({
+      const { error: insertErr } = await supabaseAdmin.from('subscription_history').insert({
         user_id: userId,
         event_type: ONBOARDING_EVENT_TYPE,
         details,
       });
+      if (insertErr) {
+        console.warn('[Supabase] Onboarding profile insert warning:', insertErr.message);
+        return false;
+      }
+      return true;
     }
   } catch (err) {
     console.warn('[Supabase] Non-fatal onboarding profile save warning:', err);
+    return false;
   }
 }
 
@@ -352,6 +367,7 @@ export async function handleAuthSync(req: Request, res: Response) {
     };
     let syncedToSupabase = false;
     let schemaMissing = false;
+    let isExistingAccount = false;
 
     if (isSupabaseConfigured()) {
       let { data: existingProfile, error: lookupError } = await supabaseAdmin
@@ -387,6 +403,8 @@ export async function handleAuthSync(req: Request, res: Response) {
           relinkedExistingId = emailMatch.id;
         }
       }
+
+      isExistingAccount = Boolean(existingProfile);
 
       if (!schemaMissing) {
         const resolvedInstitution = existingProfile?.institution || institution || 'University';
@@ -530,7 +548,9 @@ export async function handleAuthSync(req: Request, res: Response) {
     }
 
     if (!syncedToSupabase) {
-      if (!fallbackProfiles.has(effectiveClerkUserId)) {
+      if (fallbackProfiles.has(effectiveClerkUserId)) {
+        isExistingAccount = true;
+      } else {
         fallbackProfiles.set(effectiveClerkUserId, {
           id: effectiveClerkUserId,
           clerk_user_id: effectiveClerkUserId,
@@ -560,9 +580,13 @@ export async function handleAuthSync(req: Request, res: Response) {
       onboardingDetails = fallbackOnboardingByUser.get(effectiveClerkUserId) || null;
     }
 
+    // Any returning account that already existed in user_profiles should go straight to their dashboard
+    const resolvedOnboardingCompleted = Boolean(onboardingDetails?.completed || isExistingAccount);
+
     return res.json({
       ok: true,
       userId,
+      isExistingAccount,
       syncedToSupabase,
       schemaMissing,
       profile: {
@@ -572,7 +596,7 @@ export async function handleAuthSync(req: Request, res: Response) {
         studyGoal: onboardingDetails?.studyGoal || undefined,
         learningStyle: onboardingDetails?.learningStyle || undefined,
         joinedWhatsApp: Boolean(onboardingDetails?.joinedWhatsApp),
-        onboardingCompleted: Boolean(onboardingDetails?.completed),
+        onboardingCompleted: resolvedOnboardingCompleted,
       },
     });
   } catch (err: unknown) {
@@ -647,12 +671,37 @@ export async function handleUpdateProfile(req: Request, res: Response) {
       if (typeof studyLevel === 'string') updatePayload.study_level = studyLevel.trim();
       if (typeof initials === 'string' && initials.trim()) updatePayload.initials = initials.trim();
 
-      const { data, error } = await supabaseAdmin
+      let { data, error } = await supabaseAdmin
         .from('user_profiles')
         .update(updatePayload)
         .eq('clerk_user_id', effectiveClerkUserId)
         .select('id, email, full_name, institution, study_level, initials')
         .maybeSingle();
+
+      // If no row matched clerk_user_id (e.g. race with initial sync), look up by Clerk-verified email
+      if (!error && !data) {
+        const verifiedEmail = await resolveVerifiedClerkEmail(effectiveClerkUserId);
+        const fallbackEmail = (verifiedEmail || email || '').trim().toLowerCase();
+        if (fallbackEmail) {
+          const { data: emailRow } = await supabaseAdmin
+            .from('user_profiles')
+            .select('id')
+            .ilike('email', fallbackEmail)
+            .order('updated_at', { ascending: false })
+            .limit(1)
+            .maybeSingle();
+          if (emailRow?.id) {
+            const retryRes = await supabaseAdmin
+              .from('user_profiles')
+              .update({ ...updatePayload, clerk_user_id: effectiveClerkUserId })
+              .eq('id', emailRow.id)
+              .select('id, email, full_name, institution, study_level, initials')
+              .maybeSingle();
+            data = retryRes.data;
+            error = retryRes.error;
+          }
+        }
+      }
 
       if (error) {
         if (isMissingTableError(error)) {

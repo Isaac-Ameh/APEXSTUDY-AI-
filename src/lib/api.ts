@@ -50,6 +50,34 @@ async function postJson<T>(url: string, body: unknown): Promise<T> {
   return data as T;
 }
 
+export interface RevisionContextPayload {
+  attemptId?: string;
+  scoreSummary?: string;
+  timeUsedLabel?: string;
+  observedPerformance?: Array<{ label: string; detail: string }>;
+  hypothesisSummary?: string;
+  activePriority?: {
+    index: number;
+    title: string;
+    priorityLevel: string;
+    topicTitle: string;
+  };
+  allPriorities?: Array<{
+    title: string;
+    priorityLevel: string;
+    topicTitle: string;
+    mastered?: boolean;
+  }>;
+  missedQuestions?: Array<{
+    kind: 'objective' | 'theory';
+    topicTitle: string;
+    prompt: string;
+    studentChoice?: string;
+    correctChoice?: string;
+    feedback?: string;
+  }>;
+}
+
 export interface StreamTutorRequest {
   requestId?: string;
   idempotencyKey?: string;
@@ -80,6 +108,7 @@ export interface StreamTutorRequest {
   imageBase64?: string;
   imageMimeType?: string;
   revisionPriorities?: string[];
+  revisionContext?: RevisionContextPayload;
 }
 
 export class StreamApiError extends Error {

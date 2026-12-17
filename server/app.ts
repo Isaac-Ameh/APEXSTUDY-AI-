@@ -1266,6 +1266,7 @@ const handleTutorStream = async (req: any, res: any) => {
       imageBase64,
       imageMimeType,
       revisionPriorities,
+      revisionContext,
     } = req.body as {
       requestId?: string;
       idempotencyKey?: string;
@@ -1302,6 +1303,33 @@ const handleTutorStream = async (req: any, res: any) => {
       imageBase64?: string;
       imageMimeType?: string;
       revisionPriorities?: string[];
+      revisionContext?: {
+        attemptId?: string;
+        scoreSummary?: string;
+        timeUsedLabel?: string;
+        observedPerformance?: Array<{ label: string; detail: string }>;
+        hypothesisSummary?: string;
+        activePriority?: {
+          index: number;
+          title: string;
+          priorityLevel: string;
+          topicTitle: string;
+        };
+        allPriorities?: Array<{
+          title: string;
+          priorityLevel: string;
+          topicTitle: string;
+          mastered?: boolean;
+        }>;
+        missedQuestions?: Array<{
+          kind: 'objective' | 'theory';
+          topicTitle: string;
+          prompt: string;
+          studentChoice?: string;
+          correctChoice?: string;
+          feedback?: string;
+        }>;
+      };
     };
 
     if (requestId) {
@@ -1313,9 +1341,12 @@ const handleTutorStream = async (req: any, res: any) => {
       sendSse('status', { stage: 'searching', label: 'Searching your uploaded materials...' });
     }
 
+    const revisionEvidenceHint = revisionContext
+      ? `${revisionContext.activePriority?.topicTitle || ''} ${revisionContext.activePriority?.title || ''}`
+      : '';
     const evidence = buildRelevantEvidence(
       materials || [],
-      `${topicTitle || ''} ${topicSummary || ''} ${studentMessage || ''} ${(revisionPriorities || []).join(' ')}`
+      `${topicTitle || ''} ${topicSummary || ''} ${studentMessage || ''} ${(revisionPriorities || []).join(' ')} ${revisionEvidenceHint}`
     );
 
     if (usableMaterials.length > 0) {
@@ -1384,6 +1415,53 @@ const handleTutorStream = async (req: any, res: any) => {
     const effectiveLessonMode =
       lessonMode || (topicStatus === 'in_progress' ? 'continue' : 'start');
 
+    const buildRevisionDiagnosticBlock = (): string => {
+      if (!revisionContext) return '';
+      const lines: string[] = ['EXAM DIAGNOSTIC & AI REVIEW REPORT (GROUNDING FOR TARGETED REVISION):'];
+      if (revisionContext.scoreSummary) lines.push(`Attempt score: ${revisionContext.scoreSummary}`);
+      if (revisionContext.timeUsedLabel) lines.push(`Time used: ${revisionContext.timeUsedLabel}`);
+      if (revisionContext.observedPerformance?.length) {
+        lines.push('Observed performance:');
+        for (const obs of revisionContext.observedPerformance.slice(0, 4)) {
+          lines.push(`- ${obs.label}: ${obs.detail}`);
+        }
+      }
+      if (revisionContext.hypothesisSummary) {
+        lines.push(`AI Review diagnosis: ${revisionContext.hypothesisSummary}`);
+      }
+      if (revisionContext.allPriorities?.length) {
+        lines.push('Priority revision checklist:');
+        revisionContext.allPriorities.slice(0, 5).forEach((p, idx) => {
+          lines.push(
+            `  ${idx + 1}. [${p.mastered ? 'MASTERED' : p.priorityLevel}] ${p.title} (Topic: ${p.topicTitle})`
+          );
+        });
+      }
+      if (revisionContext.activePriority) {
+        lines.push(
+          `ACTIVE FOCUS PRIORITY (#${revisionContext.activePriority.index + 1}): ${revisionContext.activePriority.title} — Topic: ${revisionContext.activePriority.topicTitle} (${revisionContext.activePriority.priorityLevel})`
+        );
+      }
+      if (revisionContext.missedQuestions?.length) {
+        lines.push('ACTUAL MISSED / UNANSWERED EXAM ITEMS TO DIAGNOSE:');
+        revisionContext.missedQuestions.slice(0, 5).forEach((q, idx) => {
+          const promptSnippet = String(q.prompt || '').replace(/\s+/g, ' ').slice(0, 180);
+          if (q.kind === 'objective') {
+            lines.push(
+              `  ${idx + 1}. [${q.topicTitle}] "${promptSnippet}" | Student chose: ${q.studentChoice || 'Unanswered'} | Correct: ${q.correctChoice || 'See explanation'}`
+            );
+          } else {
+            lines.push(
+              `  ${idx + 1}. [${q.topicTitle} · Theory] "${promptSnippet}" | Feedback: ${String(q.feedback || '').slice(0, 140)}`
+            );
+          }
+        });
+      }
+      return lines.join('\n');
+    };
+
+    const revisionDiagnosticBlock = buildRevisionDiagnosticBlock();
+
     if (reqType === 'lesson') {
       if (effectiveLessonMode === 'continue') {
         taskDirective = `TASK: CONTINUE Topic ${topIdx} of ${totTop}: "${topTitle}"${
@@ -1423,9 +1501,29 @@ ${activeStyleDirective}`;
     } else if (reqType === 'hint') {
       taskDirective = `TASK: The student asked for a hint on the pending understanding check question(s). Give a warm, helpful nudge that guides their thinking without giving away the answer.`;
     } else if (reqType === 'revision') {
-      taskDirective = `TASK: Launch a targeted revision conversation based on Practice Exam results.
-Priority revision topics: ${(revisionPriorities || []).join('; ') || topTitle}.
-Address the underlying pitfall deeply and conversationally, walk through a concrete contrasting example (using \`apex-compare\`, \`apex-case\`, or \`apex-visual\` if helpful), and include a fresh university-grade interactive \`apex-quiz\` check (do NOT repeat verbatim exam items).`;
+      const focusLabel =
+        revisionContext?.activePriority?.title ||
+        (revisionPriorities || [])[0] ||
+        topTitle;
+      const focusTopic = revisionContext?.activePriority?.topicTitle || topTitle;
+      taskDirective = `TASK: TARGETED REVISION CLINIC — Diagnose & repair weak performance from the student's Practice Exam AI Review.
+Active Focus Priority: "${focusLabel}" (Topic: "${focusTopic}").
+Student request: "${studentMessage || `Start targeted revision for ${focusLabel}`}".
+CRITICAL TARGETED REVISION PROTOCOL:
+1. Open concisely (1–2 encouraging sentences) connecting directly to the student's observed exam performance and AI Review diagnosis (never scolding—tactical and supportive).
+2. Break down the EXACT conceptual gap or exam trap revealed by their actual missed/unanswered question(s) listed above (reference what went wrong or why an item was skipped, and show the crisp step-by-step reasoning/formula/mechanism that wins full marks).
+3. Teach "${focusTopic}" deeply enough to permanently close the gap (NEVER a superficial bullet skim), including ONE rich discipline-native interactive learning block (\`apex-visual\`, \`apex-compare\`, \`apex-case\`, \`apex-proof\`, or \`apex-flashcards\`).
+4. Conclude with a **FRESH** 2-question university-grade tappable \`apex-quiz\` testing the same underlying skill (NEVER repeat an exam question verbatim!). Invite them to answer it or ask about any specific missed question so you can verify mastery and check off this priority.`;
+    } else if (revisionContext) {
+      const focusLabel = revisionContext.activePriority?.title || topTitle;
+      taskDirective = `TASK: Continue this TARGETED REVISION CLINIC session focused on "${focusLabel}".
+Student message: "${studentMessage || 'Continue'}"
+${imageBase64 ? '(The student attached an image of their handwritten attempt—inspect every step carefully and reference exact lines you see.)' : ''}
+CRITICAL REVISION CONTINUATION RULES:
+- Stay tightly anchored to the student's AI Review priorities and missed exam questions above (do NOT drift back into a generic syllabus overview).
+- If they solved a re-test question or explained a concept accurately, confirm what they nailed, set \`"evaluationPassed": true\` in the \`<!--APEX_STATE:...-->\` footer so this priority can be marked mastered, and invite them to click the next priority or retake the exam.
+- If they still have a misconception or ask about a specific missed question, unpack that exact step clearly with a worked contrast or interactive visual before giving one focused follow-up check.
+${activeStyleDirective}`;
     } else {
       taskDirective = `TASK: Respond thoroughly and naturally to the student's message in the context of the ongoing detailed teaching process WITHOUT repeating previously covered concepts.
 Student message: "${studentMessage || 'Hello'}"
@@ -1448,7 +1546,7 @@ ${cleanedCustomInstructions ? `Additional study space notes: ${cleanedCustomInst
 Current topic (${topIdx} of ${totTop}): ${topTitle} [Status: ${topicStatus || 'in_progress'}]
 Course outline: ${(outlineTitles || []).map((t, i) => `${i + 1}. ${t}`).join(' | ')}
 
-PERSISTED LEARNING STATE:
+${revisionDiagnosticBlock ? `${revisionDiagnosticBlock}\n\n` : ''}PERSISTED LEARNING STATE:
 ${stateSummaryBlock}
 
 PENDING UNDERSTANDING CHECK QUESTIONS:
@@ -1714,8 +1812,8 @@ app.post('/api/exams/generate', async (req, res) => {
             ? Math.min(5, Math.max(1, questionCount - targetObjCount))
             : 0;
 
-    const pastBlock = (pastQuestionsContext || '').trim().slice(0, 2600);
-    const notesBlock = (groundingContext || '').trim().slice(0, 2600);
+    const pastBlock = (pastQuestionsContext || '').trim().slice(0, 1800);
+    const notesBlock = (groundingContext || '').trim().slice(0, 1800);
     const assessmentLabel = mode === 'quiz' ? 'Topic Quiz' : 'University Practice Examination';
 
     const objectiveSchema = {
@@ -1826,9 +1924,9 @@ app.post('/api/exams/generate', async (req, res) => {
       const rotatedTopics = safeTopics.map((_, i) => safeTopics[(i + batchIndex * 2) % safeTopics.length]);
       const avoidSection =
         avoidPrompts.length > 0
-          ? `\nDo NOT repeat or closely paraphrase any of these already-generated stems:\n${avoidPrompts
-              .slice(-25)
-              .map((p, i) => `${i + 1}. ${p.slice(0, 120)}`)
+          ? `\nAvoid repeating these stems:\n${avoidPrompts
+              .slice(-18)
+              .map((p, i) => `${i + 1}. ${p.slice(0, 75)}`)
               .join('\n')}`
           : '';
 
@@ -1905,8 +2003,19 @@ Requirements:
       }
     };
 
-    const generateTheorySection = async (count: number): Promise<RawTheoryQ[]> => {
+    const generateTheorySection = async (
+      count: number,
+      avoidTheoryPrompts: string[] = [],
+      passSuffix = ''
+    ): Promise<RawTheoryQ[]> => {
       if (count <= 0) return [];
+      const avoidBlock =
+        avoidTheoryPrompts.length > 0
+          ? `\nDo NOT repeat or closely paraphrase any of these already-generated theory questions:\n${avoidTheoryPrompts
+              .slice(-10)
+              .map((p, i) => `${i + 1}. ${p.slice(0, 140)}`)
+              .join('\n')}`
+          : '';
       const prompt = `Create EXACTLY ${count} university-style Theory questions for a ${assessmentLabel} in "${courseTitle}" (${courseCode || ''}).
 
 SELECTED TOPICS (STRICT SCOPE — every question MUST belong strictly to one of these exact topicTitle strings):
@@ -1923,7 +2032,7 @@ Requirements:
 - Return a single JSON object {"theoryQuestions": [...]} containing EXACTLY ${count} theory questions (never return a top-level bare array).
 - EVERY theory question MUST have 2 to 3 structured sub-parts in \`subParts\` ("babies") labeled "(a)", "(b)", "(c)" (e.g. (a) definition/state law [2-3 marks], (b) explain mechanism / prove / classify [3-4 marks], (c) worked calculation / application / compare [3-4 marks]), whose marks sum to 10 marks per main question.
 - Set \`sourceBasis\` to \`"past_paper_style"\` when modeled on past questions for that topic, or \`"course_note_practice"\` when built from lecture notes for an uncovered topic.
-- Use clean Unicode math symbols rather than raw LaTeX backslashes, and provide a thorough \`markingGuide\` awarding explicit partial marks for each sub-part.`;
+- Use clean Unicode math symbols rather than raw LaTeX backslashes, and provide a thorough \`markingGuide\` awarding explicit partial marks for each sub-part.${avoidBlock}`;
 
       const theoryEndpointTag = mode === 'quiz' ? 'exams.generate.quiz.theory' : 'exams.generate.exam.theory';
       const extractTheoryList = (rawText: string): RawTheoryQ[] => {
@@ -1938,8 +2047,8 @@ Requirements:
       let rawList: RawTheoryQ[] = [];
       try {
         const resp = await provider.generateResponse({
-          requestId: `${examReqBaseId}-th`,
-          idempotencyKey: idempotencyKey ? `${idempotencyKey}-th` : undefined,
+          requestId: `${examReqBaseId}-th${passSuffix}`,
+          idempotencyKey: idempotencyKey ? `${idempotencyKey}-th${passSuffix}` : undefined,
           studentId: examQuota.aiOptions.studentId || studentId,
           studentPlan: examQuota.aiOptions.studentPlan,
           ecoModeActive: examQuota.aiOptions.ecoModeActive,
@@ -1966,7 +2075,7 @@ Requirements:
         if (!shouldRetryJsonMode) throw theoryErr;
 
         const retryResp = await provider.generateResponse({
-          requestId: `${examReqBaseId}-th-r`,
+          requestId: `${examReqBaseId}-th${passSuffix}-r`,
           studentId: examQuota.aiOptions.studentId || studentId,
           studentPlan: examQuota.aiOptions.studentPlan,
           ecoModeActive: examQuota.aiOptions.ecoModeActive,
@@ -2013,8 +2122,8 @@ Requirements:
       });
     };
 
-    // Build objective batches of <= 15 questions and pace cleanly to stay fast and resilient
-    const BATCH_SIZE = 15;
+    // Build objective batches of <= 10 questions (+ small deduplication buffer) so models consistently deliver 100% of requested items
+    const BATCH_SIZE = 10;
     const batchCounts: number[] = [];
     let rem = targetObjCount;
     while (rem > 0) {
@@ -2025,31 +2134,74 @@ Requirements:
 
     const seenPrompts = new Set<string>();
     const objectiveQuestions: RawObjQ[] = [];
-    let firstBatchError: unknown = null;
 
+    const appendUniqueObjective = (batch: RawObjQ[]): number => {
+      let added = 0;
+      for (const q of batch) {
+        if (!q || !q.prompt || !Array.isArray(q.options) || q.options.length < 2) continue;
+        const norm = String(q.prompt).toLowerCase().replace(/\s+/g, ' ').trim();
+        if (!norm || seenPrompts.has(norm)) continue;
+        seenPrompts.add(norm);
+        objectiveQuestions.push(q);
+        added += 1;
+        if (objectiveQuestions.length >= targetObjCount) break;
+      }
+      return added;
+    };
+
+    let consecutiveBatchErrors = 0;
     for (let idx = 0; idx < batchCounts.length; idx++) {
+      const remainingNeeded = targetObjCount - objectiveQuestions.length;
+      if (remainingNeeded <= 0) break;
+      const baseNeed = Math.min(batchCounts[idx], remainingNeeded);
+      // Request +1 buffer item on multi-item batches so deduplication never leaves a shortfall
+      const requestCount = baseNeed >= 5 ? Math.min(12, baseNeed + 1) : baseNeed;
       try {
         const batch = await generateObjectiveBatch(
-          batchCounts[idx],
+          requestCount,
           idx,
           batchCounts.length,
           objectiveQuestions.map((q) => q.prompt)
         );
-        for (const q of batch) {
-          const norm = (q.prompt || '').toLowerCase().replace(/\s+/g, ' ').trim();
-          if (!norm || seenPrompts.has(norm)) continue;
-          seenPrompts.add(norm);
-          objectiveQuestions.push(q);
-        }
+        appendUniqueObjective(batch);
+        consecutiveBatchErrors = 0;
       } catch (err) {
-        if (!firstBatchError) firstBatchError = err;
-        // If we already have a substantial set of questions, don't discard them on a transient later-batch hiccup
-        if (objectiveQuestions.length === 0) {
+        consecutiveBatchErrors += 1;
+        if (objectiveQuestions.length === 0 && consecutiveBatchErrors >= 2) {
           throw err;
         }
-        break;
+        if (consecutiveBatchErrors >= 2) break;
       }
-      if (idx + 1 < batchCounts.length) {
+      if (idx + 1 < batchCounts.length && objectiveQuestions.length < targetObjCount) {
+        await new Promise((r) => setTimeout(r, 100));
+      }
+    }
+
+    // Multi-pass top-up loop (up to 4 passes) to guarantee the exact requested objective count
+    let topUpPass = 0;
+    let consecutiveEmptyTopUps = 0;
+    while (objectiveQuestions.length < targetObjCount && topUpPass < 4 && consecutiveEmptyTopUps < 2) {
+      const deficit = targetObjCount - objectiveQuestions.length;
+      const requestCount = Math.min(12, deficit + (deficit >= 3 ? 2 : 1));
+      try {
+        const topUp = await generateObjectiveBatch(
+          requestCount,
+          batchCounts.length + topUpPass,
+          batchCounts.length + topUpPass + 1,
+          objectiveQuestions.map((q) => q.prompt)
+        );
+        const added = appendUniqueObjective(topUp);
+        if (added === 0) {
+          consecutiveEmptyTopUps += 1;
+        } else {
+          consecutiveEmptyTopUps = 0;
+        }
+      } catch {
+        consecutiveEmptyTopUps += 1;
+        await new Promise((r) => setTimeout(r, 1500));
+      }
+      topUpPass += 1;
+      if (objectiveQuestions.length < targetObjCount && topUpPass < 4) {
         await new Promise((r) => setTimeout(r, 120));
       }
     }
@@ -2063,26 +2215,22 @@ Requirements:
           throw err;
         }
       }
-    }
-
-    // One fast top-up pass if deduplication/under-generation left a shortfall and we still have time headroom
-    if (objectiveQuestions.length < targetObjCount && objectiveQuestions.length > 0 && !firstBatchError) {
-      const deficit = targetObjCount - objectiveQuestions.length;
-      try {
-        const topUp = await generateObjectiveBatch(
-          Math.min(BATCH_SIZE, deficit),
-          batchCounts.length,
-          batchCounts.length + 1,
-          objectiveQuestions.map((q) => q.prompt)
-        );
-        for (const q of topUp) {
-          const norm = (q.prompt || '').toLowerCase().replace(/\s+/g, ' ').trim();
-          if (!norm || seenPrompts.has(norm)) continue;
-          seenPrompts.add(norm);
-          objectiveQuestions.push(q);
+      // Top-up pass if theory section returned fewer questions than requested
+      if (theoryQuestions.length < targetTheoryCount) {
+        const missingTheory = targetTheoryCount - theoryQuestions.length;
+        try {
+          const extraTheory = await generateTheorySection(
+            missingTheory,
+            theoryQuestions.map((q) => q.partAPrompt || q.topicTitle),
+            '-topup'
+          );
+          for (const tq of extraTheory) {
+            if (theoryQuestions.length >= targetTheoryCount) break;
+            theoryQuestions.push(tq);
+          }
+        } catch {
+          // Keep already-generated theory questions
         }
-      } catch {
-        // Keep the already-generated questions rather than failing the whole exam
       }
     }
 
@@ -2364,7 +2512,7 @@ ${JSON.stringify(compactSummary).slice(0, 4500)}`;
               type: 'object',
               properties: {
                 title: { type: 'string' },
-                priorityLevel: { type: 'string' },
+                priorityLevel: { type: 'string', enum: ['High priority', 'Review next'] },
                 topicTitle: { type: 'string' },
               },
               required: ['title', 'priorityLevel', 'topicTitle'],
@@ -2375,6 +2523,22 @@ ${JSON.stringify(compactSummary).slice(0, 4500)}`;
         required: ['observedPerformance', 'hypothesisSummary', 'priorities'],
         additionalProperties: false,
       },
+    };
+
+    const normalizePriorityLevel = (rawLevel: unknown, idx: number): 'High priority' | 'Review next' => {
+      const s = String(rawLevel || '').trim().toLowerCase();
+      if (!s) return idx === 0 ? 'High priority' : 'Review next';
+      if (s.startsWith('high') || s.includes('urgent') || s.includes('critical')) return 'High priority';
+      if (
+        s.startsWith('med') ||
+        s.startsWith('rev') ||
+        s.startsWith('mod') ||
+        s.startsWith('low') ||
+        s.startsWith('next')
+      ) {
+        return 'Review next';
+      }
+      return idx === 0 ? 'High priority' : 'Review next';
     };
 
     const normalizeReview = (raw: unknown) => {
@@ -2388,15 +2552,15 @@ ${JSON.stringify(compactSummary).slice(0, 4500)}`;
       const obs = Array.isArray(r.observedPerformance)
         ? r.observedPerformance
             .filter((o) => o && (o.label || o.detail))
-            .map((o) => ({ label: String(o.label || 'Observation'), detail: String(o.detail || '') }))
+            .map((o) => ({ label: String(o.label || 'Observation').trim(), detail: String(o.detail || '').trim() }))
         : [];
       const prios = Array.isArray(r.priorities)
         ? r.priorities
             .filter((p) => p && (p.title || p.topicTitle))
             .map((p, idx) => ({
-              title: String(p.title || p.topicTitle || 'Targeted review'),
-              priorityLevel: String(p.priorityLevel || (idx === 0 ? 'High priority' : 'Review next')),
-              topicTitle: String(p.topicTitle || courseTitle || 'General'),
+              title: String(p.title || p.topicTitle || 'Targeted review').trim(),
+              priorityLevel: normalizePriorityLevel(p.priorityLevel, idx),
+              topicTitle: String(p.topicTitle || courseTitle || 'General').trim(),
             }))
         : [];
       return {
@@ -2422,7 +2586,7 @@ ${JSON.stringify(compactSummary).slice(0, 4500)}`;
         endpointTag: 'exams.review',
         input: prompt,
         reasoningEffort: 'low',
-        maxOutputTokens: 1600,
+        maxOutputTokens: 3072,
         jsonSchema: reviewSchema,
       });
 
@@ -2447,9 +2611,9 @@ ${JSON.stringify(compactSummary).slice(0, 4500)}`;
             fallbackPreferCheap: true,
             workspaceId,
             endpointTag: 'exams.review',
-            input: `${prompt}\n\nIMPORTANT: Output ONLY valid JSON {"observedPerformance":[{"label":"...","detail":"..."}],"hypothesisSummary":"...","priorities":[{"title":"...","priorityLevel":"High priority","topicTitle":"..."}]}.`,
+            input: `${prompt}\n\nIMPORTANT: Output ONLY valid JSON {"observedPerformance":[{"label":"...","detail":"..."}],"hypothesisSummary":"...","priorities":[{"title":"...","priorityLevel":"High priority","topicTitle":"..."}]}. Every priorityLevel MUST be either "High priority" or "Review next".`,
             reasoningEffort: 'low',
-            maxOutputTokens: 1600,
+            maxOutputTokens: 3072,
           });
           return res.json({ review: normalizeReview(parseJsonResponse(retryResp.text)), usage: retryResp.usage });
         } catch {

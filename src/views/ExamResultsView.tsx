@@ -17,6 +17,13 @@ function formatDuration(seconds: number): string {
   return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
 }
 
+function formatPriorityLabel(raw: string | undefined, idx: number): 'High priority' | 'Review next' {
+  const s = String(raw || '').trim().toLowerCase();
+  if (!s) return idx === 0 ? 'High priority' : 'Review next';
+  if (s.startsWith('high') || s.includes('urgent') || s.includes('critical')) return 'High priority';
+  return 'Review next';
+}
+
 export function ExamResultsView({
   workspace,
   attempt,
@@ -28,6 +35,12 @@ export function ExamResultsView({
   const [isGeneratingReview, setIsGeneratingReview] = useState(false);
   const [isStartingRevision, setIsStartingRevision] = useState(false);
   const [error, setError] = useState('');
+
+  const hasActiveRevision = Boolean(
+    workspace.activeRevisionSession &&
+      workspace.activeRevisionSession.sourceAttemptId === attempt.id &&
+      (workspace.activeRevisionSession.messages?.length || 0) > 0
+  );
 
   const obj = attempt.objectiveScore;
   const th = attempt.theoryScore;
@@ -300,7 +313,13 @@ export function ExamResultsView({
               <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
                 auto_awesome
               </span>
-              <span>{isStartingRevision ? 'Preparing revision...' : 'Start targeted revision'}</span>
+              <span>
+                {isStartingRevision
+                  ? 'Preparing revision...'
+                  : hasActiveRevision
+                    ? 'Resume targeted revision'
+                    : 'Start targeted revision'}
+              </span>
             </button>
           </div>
         </div>
@@ -494,25 +513,28 @@ export function ExamResultsView({
                   {attempt.aiReview.hypothesisSummary}
                 </p>
                 <div className="flex flex-col gap-2 pt-1">
-                  {attempt.aiReview.priorities.map((pr, idx) => (
-                    <div
-                      key={idx}
-                      className="flex items-center justify-between gap-2 rounded-DEFAULT bg-light-surface-container-low dark:bg-dark-surface-container px-3 md:px-3.5 py-2 md:py-2.5"
-                    >
-                      <span className="font-body text-body-sm md:text-body-md text-light-on-surface dark:text-dark-on-surface">
-                        {pr.title}
-                      </span>
-                      <span
-                        className={`font-label text-label-md shrink-0 ${
-                          idx === 0
-                            ? 'text-light-primary dark:text-dark-primary'
-                            : 'text-light-secondary dark:text-dark-secondary'
-                        }`}
+                  {attempt.aiReview.priorities.map((pr, idx) => {
+                    const normalizedLevel = formatPriorityLabel(pr.priorityLevel, idx);
+                    return (
+                      <div
+                        key={idx}
+                        className="flex items-center justify-between gap-3 rounded-DEFAULT bg-light-surface-container-low dark:bg-dark-surface-container px-3 md:px-3.5 py-2 md:py-2.5"
                       >
-                        {pr.priorityLevel}
-                      </span>
-                    </div>
-                  ))}
+                        <span className="font-body text-body-sm md:text-body-md text-light-on-surface dark:text-dark-on-surface">
+                          {pr.title}
+                        </span>
+                        <span
+                          className={`font-label text-label-md shrink-0 whitespace-nowrap ${
+                            normalizedLevel === 'High priority'
+                              ? 'text-light-primary dark:text-dark-primary'
+                              : 'text-light-secondary dark:text-dark-secondary'
+                          }`}
+                        >
+                          {normalizedLevel}
+                        </span>
+                      </div>
+                    );
+                  })}
                 </div>
               </div>
             </div>
@@ -656,7 +678,13 @@ export function ExamResultsView({
           <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
             auto_awesome
           </span>
-          <span className="truncate">{isStartingRevision ? 'Preparing...' : 'Start targeted revision'}</span>
+          <span className="truncate">
+            {isStartingRevision
+              ? 'Preparing...'
+              : hasActiveRevision
+                ? 'Resume revision'
+                : 'Start targeted revision'}
+          </span>
         </button>
       </div>
     </div>
