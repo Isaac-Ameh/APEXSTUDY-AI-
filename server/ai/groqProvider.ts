@@ -329,7 +329,7 @@ export class GroqProvider implements AIProvider {
         status: 400,
         code: 'missing_api_key',
         category: 'MISSING_CONFIG',
-        message: 'Groq API credentials are not configured. Please add GROQ_API_KEY_1 in Settings > Secrets.',
+        message: 'Groq API credentials are not configured. Please add GROQ_KEYS or GROQ_API_KEY_1 in environment variables.',
         retryable: false,
         shouldRotateCredential: false,
         sharedOrgExhausted: false,
@@ -1193,7 +1193,7 @@ export class GroqProvider implements AIProvider {
     }
 
     const triedCredentialIds = new Set<string>();
-    const maxAttempts = Math.max(2, this.credentialManager.getCount() + 1);
+    const maxAttempts = Math.min(Math.max(2, this.credentialManager.getCount()), 6);
     let lastError: NormalizedProviderError | null = null;
     let retryCount = 0;
 
@@ -1249,7 +1249,13 @@ export class GroqProvider implements AIProvider {
             sharedOrgExhausted: parsedErr.sharedOrgExhausted,
           });
           lastError = parsedErr;
-          if (!parsedErr.retryable || attempt === maxAttempts - 1) break;
+          const isKeySpecificFailure =
+            parsedErr.category === 'RATE_LIMIT' ||
+            parsedErr.category === 'QUOTA_EXHAUSTED' ||
+            parsedErr.category === 'AUTH_ERROR' ||
+            parsedErr.category === 'PERMISSION_ERROR';
+          const canRotate = (parsedErr.retryable || isKeySpecificFailure) && attempt < maxAttempts - 1;
+          if (!canRotate) break;
           retryCount += 1;
           continue;
         }

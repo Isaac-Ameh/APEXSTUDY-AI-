@@ -430,6 +430,8 @@ export interface VisualPayload {
     | 'cs_structure'
     | 'math_plot'
     | 'venn_diagram'
+    | 'concept_map'
+    | 'accounting_sheet'
     | 'physics_circuit'
     | 'physics_diagram'
     | 'biology_diagram'
@@ -467,6 +469,7 @@ export interface VisualPayload {
     }>;
   };
   vennConfig?: {
+    mode?: 'set_theory' | 'conceptual';
     universalLabel?: string;
     setA?: { label: string; elements?: string[] };
     setB?: { label: string; elements?: string[] };
@@ -477,6 +480,46 @@ export interface VisualPayload {
       outside?: string[];
     };
     activeOperation?: VennRegionKey;
+  };
+  conceptMapConfig?: {
+    centerLabel: string;
+    centerSummary?: string;
+    branches: Array<{
+      id: string;
+      label: string;
+      summary: string;
+      details?: string[];
+      tone?: 'primary' | 'secondary' | 'accent';
+    }>;
+  };
+  accountingConfig?: {
+    mode: 't_account' | 'equation' | 'statement';
+    accountTitle?: string;
+    currency?: string;
+    debitEntries?: Array<{ date?: string; particulars: string; amount: string }>;
+    creditEntries?: Array<{ date?: string; particulars: string; amount: string }>;
+    debitTotal?: string;
+    creditTotal?: string;
+    equation?: {
+      assetsLabel?: string;
+      assetsValue: string;
+      assetsItems?: string[];
+      liabilitiesLabel?: string;
+      liabilitiesValue: string;
+      liabilitiesItems?: string[];
+      equityLabel?: string;
+      equityValue: string;
+      equityItems?: string[];
+    };
+    columns?: string[];
+    rows?: Array<{
+      label: string;
+      values: string[];
+      isSubtotal?: boolean;
+      isTotal?: boolean;
+      isSectionHeader?: boolean;
+    }>;
+    summaryNote?: string;
   };
   physicsConfig?: {
     mode?: 'series_circuit' | 'parallel_circuit' | 'wave' | 'vectors' | 'projectile';

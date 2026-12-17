@@ -42,33 +42,33 @@ export const LEARNING_STYLE_OPTIONS: Array<{
   {
     id: 'step_by_step',
     title: 'Simple & step-by-step',
-    description: 'Detailed explanations built from plain analogies into full university depth.',
+    description: 'Clear plain-English foundations built smoothly into full university depth.',
     promptRule:
-      'Deliver a detailed, thorough step-by-step teaching process: build from everyday analogies straight into full university-level mechanisms, terminology, and worked examples without skimming.',
+      'Open every concept with a simple, plain-English anchor and clear objectives, then build step by step into substantial university-level depth, concrete examples, and key takeaways.',
     icon: 'stairs',
   },
   {
     id: 'exam_focused',
     title: 'Exam-focused & sharp',
-    description: 'Full depth focused on exam patterns, marking-scheme keywords, and traps.',
+    description: 'Structured depth focused on exam patterns, marking-scheme keywords, and traps.',
     promptRule:
-      'Deliver full university depth focused on exam readiness: teach mechanisms thoroughly alongside marking-scheme keywords, common traps, and applied exam questions.',
+      'Deliver well-organized university depth focused on exam readiness: clear definitions, core principles, marking-scheme keywords, common traps, and applied exam questions.',
     icon: 'target',
   },
   {
     id: 'interactive_quiz',
     title: 'Interactive & quizzed',
-    description: 'Teach one part deeply at a time, with interactive visuals and applied checks.',
+    description: 'Teach one organized part at a time, with subject-fit visuals and grounded checks.',
     promptRule:
-      'Never give a shallow overview. Teach one sub-topic at a time in full university depth, pair it with an interactive visual or model, and follow with a university-level applied check before advancing to the next part.',
+      'Teach one clearly organized sub-topic at a time from simple foundations to full university mastery, pairing it with a subject-appropriate visual when helpful and a grounded applied check before moving on.',
     icon: 'psychology',
   },
   {
     id: 'deep_rigorous',
     title: 'Deep & rigorous',
-    description: 'Full mathematical derivations, mechanisms, authorities, and textbook precision.',
+    description: 'Comprehensive derivations, mechanisms, authorities, and textbook precision.',
     promptRule:
-      'Provide thorough, rigorous explanations with complete derivations, mechanisms, formal authorities/definitions, and precise academic terminology.',
+      'Begin with a lucid conceptual framing, then provide thorough, rigorous university-level depth with complete derivations, mechanisms, authorities, and precise academic terminology.',
     icon: 'functions',
   },
 ];

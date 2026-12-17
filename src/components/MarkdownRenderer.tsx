@@ -182,6 +182,8 @@ const KNOWN_VISUAL_KINDS = new Set([
   'cs_structure',
   'math_plot',
   'venn_diagram',
+  'concept_map',
+  'accounting_sheet',
   'physics_circuit',
   'physics_diagram',
   'biology_diagram',

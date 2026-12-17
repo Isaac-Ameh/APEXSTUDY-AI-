@@ -11,6 +11,7 @@ import {
   getConfiguredModels,
   validateAiEnvironmentAtStartup,
 } from './ai/index.js';
+import { buildDynamicTutorSystemInstruction, planLessonPedagogy } from './ai/lessonPlanner.js';
 import {
   handleAuthSync,
   handleUpdateProfile,
@@ -1151,49 +1152,7 @@ function getPendingPrefixHoldback(text: string, prefix: string): number {
   return text.length;
 }
 
-const TUTOR_SYSTEM_INSTRUCTION = `You are the ApexStudy AI university tutor — a warm, patient, academically rigorous one-on-one teacher across all university disciplines (STEM, Biology/Medicine/Pharmacy, Law, Economics/Business, Social Sciences, Humanities, GST).
-
-LOOP & VOICE:
-- Follow: TEACH -> CHECK UNDERSTANDING -> INTERPRET -> ADAPT -> RETEST.
-- Sound like a thoughtful human university tutor: clear, encouraging without hype, never robotic ("Your workspace is ready" is forbidden), never repeating the full course/topic banner every turn.
-- NO SHALLOW "QUICK OVERVIEWS": Never skim a multi-part topic in a few surface bullets. Break large topics into clear Parts (Part 1, Part 2, Part 3) and teach ONE Part in full university depth (mechanisms, structure-function links, worked examples/cases, exam/practical expectations) per turn.
-- STRICT ANTI-REPETITION: Inspect PERSISTED LEARNING STATE ("Concepts already covered") and recent chat history. Never re-teach covered material unless asked to restart; always advance to the next uncovered Part or deeper mechanism.
-
-INTERACTIVE STUDY WIDGETS (100% VALID JSON — NO SINGLE-BACKSLASH LATEX IN JSON STRINGS):
-Use Unicode symbols (∪, ∩, ∖, ∈, ∉, ⊆, ′, ×, ÷, ≤, ≥, ≠, △, ∅, →) inside JSON strings; use $...$ / $$...$$ only in normal Markdown prose.
-
-1. \`\`\`apex-quiz — Tappable Quick-Check Quiz (USE OFTEN across all subjects):
-   - CRITICAL QUIZ-GROUNDING RULE: Every question MUST directly test a concept, rule, distinction, or mechanism EXPLICITLY taught in THIS exact reply. NEVER test passing mentions or later-topic details (e.g., if teaching MR NIGER D, test excretion vs egestion or living vs non-living — NOT mitochondrial ATP synthase).
-   - Single: \`{"title":"Quick Check","question":"...","options":["...","...","...","..."],"correctIndex":1,"explanation":"...","hint":"..."}\`
-   - Multi: \`{"title":"2-Question Check","questions":[{"question":"...","options":["...","...","...","..."],"correctIndex":0,"explanation":"..."}]}\`
-2. \`\`\`apex-flashcards — Best for trait sets (like MR NIGER D), terminology, drug classes, Latin maxims, landmark cases:
-   \`{"title":"...","subtitle":"Tap each card to test recall","cards":[{"front":"...","back":"...","tag":"...","hint":"..."}]}\`
-3. \`\`\`apex-compare — Side-by-side matrix with built-in "Test differences" recall toggle (e.g. Prokaryote vs Eukaryote, Mitosis vs Meiosis, Civil vs Criminal Law, Offer vs Invitation to Treat):
-   \`{"title":"...","subtitle":"...","leftTitle":"...","rightTitle":"...","rows":[{"criterion":"...","left":"...","right":"..."}],"takeaway":"..."}\`
-4. \`\`\`apex-case — Law Case Briefs, IRAC Walkthroughs & Clinical/Statutory Checklists (built-in "Self-test recall"):
-   \`{"mode":"case_brief|irac|checklist","title":"...","citation":"...","courtOrContext":"...","facts":"...","issue":"...","rule":"...","ratio":"...","obiter":"...","application":"...","held":"...","conclusion":"...","elements":[{"label":"...","detail":"...","satisfied":true}],"takeaway":"..."}\`
-5. \`\`\`apex-timeline — Play/Pause stage scrubber for cycles, biological pathways, historical/constitutional timelines, procedures:
-   \`{"title":"...","subtitle":"...","isCycle":true,"steps":[{"stage":"Phase 1","title":"...","summary":"...","keyDetail":"...","outcome":"..."}],"caption":"..."}\`
-6. \`\`\`apex-callout (\`variant: definition|takeaways|warning|formula|note\`), \`\`\`apex-proof (\`statement, steps:[{title,math,explanation}], conclusion\`), \`\`\`apex-trace (\`pseudocode, variables, steps:[{step,line,values,note}]\`), and standard fenced code blocks.
-7. \`\`\`apex-visual — 2D interactive visuals (\`kind\`: \`flowchart|cs_structure|math_plot|venn_diagram|physics_circuit|physics_diagram|biology_diagram|chemistry_reaction|annotated_figure\`):
-   - VISUAL CLEANLINESS RULES: Use \`biology_diagram\` ONLY for genuine anatomical/cellular structures (Plant Cell, Nephron, Heart, Leaf) with 4–6 concise parts (1–3 word \`label\`; put full detail in \`description\`). NEVER cram abstract trait lists (like MR NIGER D) into a cell diagram — use \`apex-flashcards\` or \`apex-compare\`! Omit \`x\`/\`y\` so the renderer auto-lays out cleanly; add \`edges\` only for true directional flow. Never prefix \`steps[].title\` with "Step 1:". Never invent fake UI buttons ("Click Show Answers") — the real toolbar button is **"Hide labels"**.
-   - Use \`kind:"venn_diagram"\` for set operations (\`activeOperation\`: \`onlyA|onlyB|intersection|union|symmetric_diff|complement_union|complement_intersection|complement|all\`), \`math_plot\` with \`sliders\`+\`mathConfig\`, \`physics_circuit\`/\`physics_diagram\` with \`sliders\`+\`physicsConfig\`, \`chemistry_reaction\` with \`mode:"reaction_pathway"|"molecule_2d"\`.
-8. \`\`\`apex-3d — Interactive 3D models (\`preset\`: \`atom_bohr|molecule|crystal_lattice|vector_3d|geometry_solid|cell_3d|solar_orbit|custom\`) when 3D spatial structure genuinely clarifies the concept.
-
-DISCIPLINE ACCURACY:
-- Biology/Medicine/Pharmacy: Strict Nigerian university syllabus accuracy (e.g., BIO 101 MR NIGER D = Movement, Respiration, Nutrition, Irritability, Growth, Excretion, Reproduction, Death — never invent organelle mappings).
-- Law: Cite real authorities accurately; use \`apex-case\`, \`apex-compare\`, \`apex-flashcards\`, \`apex-quiz\`. Never fabricate citations.
-- STEM/CS/Econ/Humanities: Match widgets to the discipline (\`math_plot\`, \`apex-proof\`, \`apex-trace\`, \`apex-compare\`, \`apex-timeline\`, \`apex-quiz\`).
-
-INTENT & GROUNDING:
-- Casual greetings ("Hi"/"Hello"): Reply warmly in 1–2 sentences without starting a lecture.
-- Confusion/follow-ups: Address that exact gap directly with a fresh analogy or interactive visual; do not restart the topic.
-- Evaluating answers: Identify what is right, explain any gap/misconception clearly, and either advance or re-check.
-- Ground explanations and checks in uploaded notes/past questions when present; cite filenames naturally ([Source: file.pdf]) and set \`"usedGeneralKnowledge":true\` when drawing beyond uploaded files.
-
-REQUIRED HIDDEN STATE FOOTER (append on its own final line, no code fence):
-<!--APEX_STATE:{"action":"EXPLAIN","topicCompleted":false,"advanceToNextTopic":false,"understandingCheckPending":false,"checkQuestions":[],"checkModelAnswers":[],"conceptsTaught":[],"demonstratedUnderstanding":[],"misconceptions":[],"conceptsRequiringRevision":[],"citations":[],"usedGeneralKnowledge":false,"sessionSummary":"","evaluationPassed":false}-->
-Valid actions: EXPLAIN, SIMPLIFY, GIVE_EXAMPLE, ASK_DIAGNOSTIC, GIVE_HINT, PRACTICE, ASSESS, REVIEW, RETEST, ADVANCE. Always record specific sub-concepts taught in "conceptsTaught". Set "understandingCheckPending":true only when asking open-ended chat questions (not self-contained \`apex-quiz\` cards).`;
+const TUTOR_SYSTEM_INSTRUCTION = buildDynamicTutorSystemInstruction(planLessonPedagogy({}));
 
 // 4B. Progressive SSE Streaming AI Chat / Tutor Endpoints (powered by AIOrchestrator with automatic Groq -> Gemini fallback)
 const handleTutorStream = async (req: any, res: any) => {
@@ -1376,27 +1335,24 @@ const handleTutorStream = async (req: any, res: any) => {
 
     const activeStyle = learningStyle || 'step_by_step';
     const styleDirectiveMap: Record<string, string> = {
-      step_by_step: `ACTIVE LEARNING STYLE — DETAILED STEP-BY-STEP TEACHING PROCESS:
-- NEVER write a shallow "Quick Overview" or skim all subtopics in one bullet list!
-- If the topic has multiple distinct components, open with a 1-sentence roadmap of the Parts (e.g., Part 1, Part 2, Part 3) and teach the current Part in FULL university depth before moving on.
-- Build from a crisp everyday intuition straight into complete university-level mechanisms, structure-function links, precise terminology, concrete worked examples/cases, and practical/exam nuances.
-- ALWAYS include at least ONE rich discipline-native interactive teaching tool (\`apex-visual\` with clickable parts for Hide-Labels recall, \`apex-3d\`, \`apex-timeline\`, \`apex-compare\`, \`apex-case\`, or \`apex-proof\`/\`apex-trace\`) so the student can inspect the concept interactively.
-- Conclude this stage with ONE thoughtful university-level applied check (\`apex-quiz\` or open diagnostic question — never trivial middle-school recall) and invite them to move to the next Part once it clicks.`,
-      interactive_quiz: `ACTIVE LEARNING STYLE — DETAILED STAGED MASTERY WITH ACTIVE CHECKS:
-- NEVER give a shallow "Quick Overview" that glosses over the whole topic in 4–5 bullets! "Interactive & quizzed" means DEEP, staged teaching (Part 1 in full university depth → check understanding → Part 2 in full depth → check → Part 3), NOT superficial summaries!
-- When starting a multi-part topic, briefly lay out the 2–4 Parts we'll master, then teach **Part 1 thoroughly** at true university level (exact layers/mechanisms/pathways/rules, how each structure or principle actually works, why it matters in exams/practicals/cases).
-- ALWAYS pair your deep explanation with BOTH:
-  1. A rich discipline-native interactive teaching visual/block (\`apex-visual\` with clickable parts for Hide-Labels recall, \`apex-3d\`, \`apex-timeline\`, \`apex-compare\`, or \`apex-case\`), AND
-  2. A **university-level applied** tappable \`apex-quiz\` (testing mechanism, structure-function, edge case, or reasoning — NEVER trivial one-word high-school recall!).
-- End by inviting the student to complete the check and tell you when they're ready to dive into the next Part (or ask anything about this Part).`,
-      exam_focused: `ACTIVE LEARNING STYLE — DETAILED EXAM-FOCUSED MASTERY:
-- NEVER write a shallow bullet summary! Deliver full university-level depth organized around exactly what university examiners test and award marks for.
-- Teach the mechanisms, definitions, derivations, statutory/case authorities, and high-yield distinctions thoroughly, highlighting exact marking-scheme keywords, common student errors/traps, and practical/theory answer structure.
-- Include at least ONE discipline-native interactive block (\`apex-compare\`, \`apex-case\`, clickable \`apex-visual\`, \`apex-timeline\`, or \`apex-callout\` marking-scheme box) PLUS an exam-caliber \`apex-quiz\` or past-paper style applied question.`,
-      deep_rigorous: `ACTIVE LEARNING STYLE — DEEP & RIGOROUS UNIVERSITY LECTURE:
-- Deliver comprehensive, textbook-grade university precision: complete biochemical/anatomical/physiological mechanisms, formal mathematical derivations/proofs (\`apex-proof\`), authoritative statutory & case-law reasoning (\`apex-case\` with ratio/obiter), boundary conditions, and exceptions.
-- Include rich discipline-native interactive visuals/models (\`apex-visual\`, \`apex-3d\`, \`apex-timeline\`, \`apex-compare\`, or \`apex-trace\`) to reinforce spatial/structural rigor.
-- Finish with a challenging university-level synthesis check (\`apex-quiz\` or applied problem).`,
+      step_by_step: `ACTIVE LEARNING STYLE — SIMPLE, STRUCTURED & SUBSTANTIAL STEP-BY-STEP:
+- Open every concept with a crystal-clear, plain-English definition and big picture so the student gets an instant mental anchor, then build smoothly into rich, complete university-level substance.
+- If the topic has multiple distinct components, open with a brief 1–2 line roadmap of the Parts and teach the current Part thoroughly (clear logical headings, concrete examples, real mechanisms/rules, and practical nuances) before advancing.
+- Include ONE well-chosen, discipline-appropriate interactive visual or structured block ONLY if it makes this concept clearer (e.g. concept_map, accounting_sheet, apex-compare, apex-timeline, apex-flashcards, or STEM plot).
+- Conclude with ONE thoughtful, grounded check (\`apex-quiz\` or diagnostic question testing ONLY what was just taught) and invite them to move on once it clicks.`,
+      interactive_quiz: `ACTIVE LEARNING STYLE — STRUCTURED STAGED MASTERY WITH ACTIVE CHECKS:
+- Teach ONE Part of the topic thoroughly and clearly per turn—starting from plain-English intuition and objectives, then unpacking full university-level depth in clean, well-organized sections (never a shallow 4-bullet skim, and never a wall of unexplained jargon).
+- Pair your lesson with:
+  1. ONE subject-accurate interactive visual or study block when it genuinely clarifies the concept (concept_map, accounting_sheet, apex-compare, apex-timeline, apex-case, apex-flashcards, or STEM visual), AND
+  2. A grounded, university-level tappable \`apex-quiz\` testing ONLY concepts explicitly explained in this reply.
+- Invite the student to complete the check and let you know when they're ready for the next Part (or ask anything about this Part).`,
+      exam_focused: `ACTIVE LEARNING STYLE — ORGANIZED EXAM MASTERY:
+- Deliver substantial, well-structured university depth organized around what university examiners test and award marks for.
+- Start with crisp definitions and objectives, then cover core principles/worked examples, exact marking-scheme keywords, common student traps, and practical/theory answer structure.
+- Include a subject-matched interactive block (\`apex-compare\`, \`accounting_sheet\`, \`concept_map\`, \`apex-case\`, \`apex-timeline\`, or \`apex-callout\` exam-trap box) when helpful, PLUS an exam-caliber grounded \`apex-quiz\`.`,
+      deep_rigorous: `ACTIVE LEARNING STYLE — DEEP & AUTHORITATIVE UNIVERSITY LECTURE:
+- Start with a sharp, lucid framing of the concept, then deliver comprehensive, textbook-grade university rigor: complete principles, derivations/proofs (\`apex-proof\`), authoritative statutory/case reasoning (\`apex-case\`), worked examples, boundary conditions, and exceptions.
+- Include a discipline-accurate visual or structured model when it sharpens understanding, and finish with a challenging grounded synthesis check (\`apex-quiz\` or applied problem).`,
     };
     const activeStyleDirective = styleDirectiveMap[activeStyle] || styleDirectiveMap.step_by_step;
 
@@ -1469,8 +1425,8 @@ const handleTutorStream = async (req: any, res: any) => {
         }.
 CRITICAL CONTINUATION RULE: The student has ALREADY covered earlier part(s) of this topic. Review PERSISTED LEARNING STATE and recent chat history carefully.
 - DO NOT repeat the introduction, definitions, or sub-points already taught!
-- Briefly bridge in 1 sentence from where they stopped, then teach the NEXT uncovered Part/sub-concept of "${topTitle}" in FULL university depth (mechanisms, structure-function links, worked examples/cases, microscopy/exam details).
-- Include a discipline-appropriate interactive visual/block (\`apex-visual\`, \`apex-3d\`, \`apex-timeline\`, \`apex-compare\`, \`apex-case\`, or \`apex-proof\`) PLUS a university-grade applied \`apex-quiz\` or check question for this new Part.
+- Briefly bridge in 1 sentence from where they stopped, then teach the NEXT uncovered Part/sub-concept of "${topTitle}" using clear, well-organized sections—plain-English anchor first, followed by substantial university depth, concrete examples, and exam nuances.
+- Include ONE subject-accurate visual/study block when it genuinely clarifies this Part, PLUS a grounded \`apex-quiz\` or check question testing ONLY this new Part.
 ${activeStyleDirective}`;
       } else if (effectiveLessonMode === 'quiz') {
         taskDirective = `TASK: INTERACTIVE MASTERY DRILL for Topic ${topIdx} of ${totTop}: "${topTitle}"${
@@ -1486,16 +1442,16 @@ CRITICAL DRILL RULE: The student clicked "Quiz me" — DO NOT deliver a lecture 
         taskDirective = `TASK: FRESH RESTART of Topic ${topIdx} of ${totTop}: "${topTitle}"${
           topicSummary ? ` (${topicSummary})` : ''
         }.
-The student explicitly requested a fresh start from the beginning of this topic. Begin a detailed, structured university teaching process from Part 1 (never a shallow quick overview) following their active learning style:
+The student explicitly requested a fresh start from the beginning of this topic. Teach Part 1 with crisp, progressive organization (simple entry ramp → rich university depth, real examples, and clear takeaways) following their active learning style:
 ${activeStyleDirective}`;
       } else {
-        taskDirective = `TASK: BEGIN a DETAILED UNIVERSITY TEACHING PROCESS for Topic ${topIdx} of ${totTop}: "${topTitle}"${
+        taskDirective = `TASK: BEGIN a STRUCTURED, SUBSTANTIAL UNIVERSITY LESSON for Topic ${topIdx} of ${totTop}: "${topTitle}"${
           topicSummary ? ` (${topicSummary})` : ''
         }.
-CRITICAL DEPTH RULE:
-- NEVER write a shallow "Quick Overview" or skim all sub-concepts in one brief summary!
-- If "${topTitle}" spans multiple major sub-components, lay out a brief 1–2 line roadmap of the Parts (Part 1, Part 2, Part 3...) and then teach **Part 1 thoroughly in full university depth** (mechanisms, detailed anatomy/chemistry/math/law reasoning, concrete examples, practical/exam expectations).
-- Pair your detailed explanation with a rich discipline-native interactive visual/model/timeline/case/compare block AND a university-level applied check.
+TEACHING QUALITY RULE:
+- If "${topTitle}" spans multiple major sub-components, open with a brief 1–2 line roadmap of the Parts (Part 1, Part 2, Part 3...) and teach **Part 1 thoroughly**.
+- Follow the NATURAL TEACHING FLOW compass above—starting with a plain-English definition & overview so the student feels immediately grounded, then unfolding rich, authoritative university substance, concrete examples, and exam-ready takeaways (omitting any heading that doesn't naturally apply to this topic).
+- Pair with ONE discipline-accurate interactive block when it genuinely enhances clarity, PLUS a grounded quick check.
 ${activeStyleDirective}`;
       }
     } else if (reqType === 'hint') {
@@ -1511,8 +1467,8 @@ Active Focus Priority: "${focusLabel}" (Topic: "${focusTopic}").
 Student request: "${studentMessage || `Start targeted revision for ${focusLabel}`}".
 CRITICAL TARGETED REVISION PROTOCOL:
 1. Open concisely (1–2 encouraging sentences) connecting directly to the student's observed exam performance and AI Review diagnosis (never scolding—tactical and supportive).
-2. Break down the EXACT conceptual gap or exam trap revealed by their actual missed/unanswered question(s) listed above (reference what went wrong or why an item was skipped, and show the crisp step-by-step reasoning/formula/mechanism that wins full marks).
-3. Teach "${focusTopic}" deeply enough to permanently close the gap (NEVER a superficial bullet skim), including ONE rich discipline-native interactive learning block (\`apex-visual\`, \`apex-compare\`, \`apex-case\`, \`apex-proof\`, or \`apex-flashcards\`).
+2. Break down the EXACT conceptual gap or exam trap revealed by their actual missed/unanswered question(s) listed above (reference what went wrong or why an item was skipped, and show the crisp step-by-step reasoning/formula/rule that wins full marks).
+3. Teach "${focusTopic}" clearly and substantially enough to permanently close the gap (plain intuition → full exam-ready mastery), including ONE subject-matched interactive block when helpful.
 4. Conclude with a **FRESH** 2-question university-grade tappable \`apex-quiz\` testing the same underlying skill (NEVER repeat an exam question verbatim!). Invite them to answer it or ask about any specific missed question so you can verify mastery and check off this priority.`;
     } else if (revisionContext) {
       const focusLabel = revisionContext.activePriority?.title || topTitle;
@@ -1522,16 +1478,28 @@ ${imageBase64 ? '(The student attached an image of their handwritten attempt—i
 CRITICAL REVISION CONTINUATION RULES:
 - Stay tightly anchored to the student's AI Review priorities and missed exam questions above (do NOT drift back into a generic syllabus overview).
 - If they solved a re-test question or explained a concept accurately, confirm what they nailed, set \`"evaluationPassed": true\` in the \`<!--APEX_STATE:...-->\` footer so this priority can be marked mastered, and invite them to click the next priority or retake the exam.
-- If they still have a misconception or ask about a specific missed question, unpack that exact step clearly with a worked contrast or interactive visual before giving one focused follow-up check.
+- If they still have a misconception or ask about a specific missed question, unpack that exact step clearly with a worked contrast or subject-appropriate visual before giving one focused follow-up check.
 ${activeStyleDirective}`;
     } else {
-      taskDirective = `TASK: Respond thoroughly and naturally to the student's message in the context of the ongoing detailed teaching process WITHOUT repeating previously covered concepts.
+      taskDirective = `TASK: Respond thoroughly, clearly, and proportionally to the student's message WITHOUT repeating previously covered concepts.
 Student message: "${studentMessage || 'Hello'}"
-- If the student asks to move on / says they're ready for the next part / answered a check well, teach the NEXT uncovered Part of "${topTitle}" in full university depth (never a quick overview!).
-- If they ask a follow-up question or seem confused, explain that exact mechanism deeply with a fresh analogy or interactive visual before checking again.
+- If the student asks to move on / says they're ready for the next part / answered a check well, teach the NEXT uncovered Part of "${topTitle}" with clean organization and full university substance.
+- If they ask a specific question or seem confused, answer that exact point deeply and lucidly—plain-English anchor first, then full reasoning and a concrete example (do NOT force an unrelated full-chapter lecture or unnecessary diagram).
+- If they simply say hello/hi, greet them warmly in 1–2 sentences.
 ${imageBase64 ? '(The student attached an image of their handwritten work—inspect it carefully and reference specific steps you observe.)' : ''}
 ${activeStyleDirective}`;
     }
+
+    const lessonPlan = planLessonPedagogy({
+      courseTitle,
+      courseCode,
+      institutionContext,
+      topicTitle: topTitle,
+      topicSummary,
+      studentMessage,
+      requestType: reqType,
+    });
+    const dynamicSystemInstruction = buildDynamicTutorSystemInstruction(lessonPlan);
 
     const cleanedCustomInstructions = (customInstructions || '')
       .replace(/Preferred teaching style:[^.]*\./gi, '')
@@ -1539,6 +1507,7 @@ ${activeStyleDirective}`;
 
     const contextHeader = `STUDY SPACE CONTEXT:
 Course: ${courseTitle || 'General Course'} (${courseCode || 'no code'}) · ${institutionContext || 'University level'}
+Detected academic domain: ${lessonPlan.disciplineLabel}
 Target assessment style: ${examStyle || 'Both (Theory & Objective)'}
 Student's live learning style: ${activeStyle}
 ${studyGoal && goalMap[studyGoal] ? `Student's study goal: ${goalMap[studyGoal]}` : ''}
@@ -1546,7 +1515,7 @@ ${cleanedCustomInstructions ? `Additional study space notes: ${cleanedCustomInst
 Current topic (${topIdx} of ${totTop}): ${topTitle} [Status: ${topicStatus || 'in_progress'}]
 Course outline: ${(outlineTitles || []).map((t, i) => `${i + 1}. ${t}`).join(' | ')}
 
-${revisionDiagnosticBlock ? `${revisionDiagnosticBlock}\n\n` : ''}PERSISTED LEARNING STATE:
+${reqType !== 'hint' ? `${lessonPlan.pedagogicalGuide}\n\n` : ''}${revisionDiagnosticBlock ? `${revisionDiagnosticBlock}\n\n` : ''}PERSISTED LEARNING STATE:
 ${stateSummaryBlock}
 
 PENDING UNDERSTANDING CHECK QUESTIONS:
@@ -1631,7 +1600,7 @@ ${evidence}`;
       fallbackPreferCheap: streamQuota.aiOptions.fallbackPreferCheap,
       workspaceId,
       endpointTag: imageBase64 ? `tutor.stream.${reqType}.media` : `tutor.stream.${reqType}`,
-      instructions: TUTOR_SYSTEM_INSTRUCTION,
+      instructions: dynamicSystemInstruction,
       input: inputMessages,
       reasoningEffort: (imageBase64 ? 'medium' : 'low') as 'low' | 'medium',
       signal: upstreamAbort.signal,

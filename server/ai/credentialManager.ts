@@ -103,7 +103,7 @@ export class CredentialManager {
       return {
         credential: null,
         reasonIfUnavailable:
-          'No Groq API credentials are configured. Add GROQ_API_KEYS or GROQ_API_KEY_1..N in environment variables.',
+          'No Groq API credentials are configured. Add GROQ_KEYS, GROQ_API_KEYS, or GROQ_API_KEY_1..N in environment variables.',
         unavailableCategory: 'MISSING_CONFIG',
       };
     }
@@ -184,7 +184,7 @@ export class CredentialManager {
       return {
         credential: null,
         reasonIfUnavailable:
-          'All configured Groq API credentials failed authentication or access checks. Please verify your GROQ_API_KEYS / GROQ_API_KEY_* secrets.',
+          'All configured Groq API credentials failed authentication or access checks. Please verify your GROQ_KEYS / GROQ_API_KEYS / GROQ_API_KEY_* secrets.',
         unavailableCategory: 'AUTH_ERROR',
       };
     }

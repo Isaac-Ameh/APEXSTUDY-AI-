@@ -70,7 +70,7 @@ function sanitizeGroqSecret(raw: string | undefined): string {
   const eqIndex = value.indexOf('=');
   if (eqIndex > 0) {
     const prefix = value.slice(0, eqIndex).trim();
-    if (/^GROQ_API_KEY(_\d+)?$/i.test(prefix)) {
+    if (/^GROQ_(?:API_)?KEY(_\d+)?$/i.test(prefix)) {
       value = value.slice(eqIndex + 1).trim().replace(/^["']+|["']+$/g, '').trim();
     }
   }
@@ -107,40 +107,51 @@ export function loadGroqCredentialsFromEnv(): CredentialRecord[] {
     });
   };
 
-  // 1. Dynamically load ALL numbered env vars: GROQ_API_KEY_1 .. GROQ_API_KEY_N (no 5-key cap)
+  // 1. Dynamically load ALL numbered env vars: GROQ_API_KEY_1..N and GROQ_KEY_1..N (no cap)
   const numberedEntries: Array<{ slot: number; envKey: string }> = [];
   for (const envKey of Object.keys(process.env)) {
-    const match = envKey.match(/^GROQ_API_KEY_(\d+)$/);
+    const match = envKey.match(/^GROQ_(?:API_)?KEY_(\d+)$/);
     if (!match) continue;
     const slot = Number(match[1]);
     if (Number.isInteger(slot) && slot > 0) {
       numberedEntries.push({ slot, envKey });
     }
   }
-  numberedEntries.sort((a, b) => a.slot - b.slot);
+  numberedEntries.sort((a, b) => a.slot - b.slot || a.envKey.localeCompare(b.envKey));
 
   for (const { slot, envKey } of numberedEntries) {
-    pushCredential(slot, `groq_key_${slot}`, process.env[envKey] || '', process.env[`GROQ_ORG_GROUP_${slot}`]);
+    let assignedSlot = slot;
+    while (usedSlots.has(assignedSlot)) assignedSlot += 1;
+    pushCredential(
+      assignedSlot,
+      `groq_key_${assignedSlot}`,
+      process.env[envKey] || '',
+      process.env[`GROQ_ORG_GROUP_${slot}`]
+    );
   }
 
-  // 2. Also load bulk list env var GROQ_API_KEYS (comma, semicolon, or newline separated)
-  const bulkRaw = process.env.GROQ_API_KEYS || '';
-  if (bulkRaw.trim()) {
+  // 2. Load bulk list env vars: GROQ_KEYS and GROQ_API_KEYS (comma, semicolon, or newline separated)
+  const bulkSources = [process.env.GROQ_KEYS || '', process.env.GROQ_API_KEYS || ''];
+  let nextSlot = usedSlots.size > 0 ? Math.max(...Array.from(usedSlots)) + 1 : 1;
+  for (const bulkRaw of bulkSources) {
+    if (!bulkRaw.trim()) continue;
     const bulkTokens = bulkRaw
       .split(/[\s,;]+/)
       .map((token) => token.trim())
       .filter(Boolean);
-    let nextSlot = numberedEntries.length > 0 ? Math.max(...numberedEntries.map((e) => e.slot)) + 1 : 1;
     for (const token of bulkTokens) {
       while (usedSlots.has(nextSlot)) nextSlot += 1;
+      const prevCount = loaded.length;
       pushCredential(nextSlot, `groq_key_pool_${nextSlot}`, token);
-      nextSlot += 1;
+      if (loaded.length > prevCount) {
+        nextSlot += 1;
+      }
     }
   }
 
-  // 3. Optional single-key fallback env var (GROQ_API_KEY)
-  const single = process.env.GROQ_API_KEY || '';
-  if (single.trim()) {
+  // 3. Optional single-key fallback env vars (GROQ_API_KEY / GROQ_KEY)
+  for (const single of [process.env.GROQ_API_KEY || '', process.env.GROQ_KEY || '']) {
+    if (!single.trim()) continue;
     let fallbackSlot = 1;
     while (usedSlots.has(fallbackSlot)) fallbackSlot += 1;
     pushCredential(fallbackSlot, loaded.length === 0 ? 'groq_key_default' : `groq_key_${fallbackSlot}`, single);
@@ -195,7 +206,7 @@ export function validateAiEnvironmentAtStartup(): {
 
   if (creds.length === 0 && !summary.geminiConfigured) {
     console.warn(
-      '[AI Config] No GROQ_API_KEY_1..5 or GEMINI_API_KEY configured. Set keys in Settings > Secrets to enable live inference.'
+      '[AI Config] No GROQ_KEYS, GROQ_API_KEYS, GROQ_API_KEY_1..N, or GEMINI_API_KEY configured. Set keys in environment variables to enable live inference.'
     );
   } else {
     console.info('[AI Config] Initialized', JSON.stringify(summary));

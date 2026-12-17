@@ -142,22 +142,51 @@ function readFileAsText(file: File): Promise<string> {
 }
 
 export function CreateWorkspaceView({ ownerId, onCancel, onCreated }: CreateWorkspaceViewProps) {
-  const [workspaceName, setWorkspaceName] = useState('PHY 101 — Mechanics & Thermal Physics');
-  const [courseCode, setCourseCode] = useState('PHY 101');
-  const [institutionContext, setInstitutionContext] = useState('100-level Physical Sciences · First Semester');
+  const [workspaceName, setWorkspaceName] = useState('');
+  const [courseCode, setCourseCode] = useState('');
+  const [institutionContext, setInstitutionContext] = useState('');
   const [customInstructions, setCustomInstructions] = useState('');
   const [examStyle, setExamStyle] = useState<AssessmentPreference>('both');
 
-  const [materials, setMaterials] = useState<UploadedMaterial[]>(SAMPLE_PHY_MATERIALS);
+  const [materials, setMaterials] = useState<UploadedMaterial[]>([]);
   const [uploadRole, setUploadRole] = useState<'notes' | 'outline' | 'past_questions'>('notes');
   const [replaceTargetId, setReplaceTargetId] = useState<string | null>(null);
 
-  const [topics, setTopics] = useState<OutlineTopic[]>(SAMPLE_PHY_TOPICS);
+  const [topics, setTopics] = useState<OutlineTopic[]>([]);
   const [outlineOrigin, setOutlineOrigin] = useState<'provided' | 'inferred'>('inferred');
   const [editingTopicId, setEditingTopicId] = useState<string | null>(null);
   const [editingTopicTitle, setEditingTopicTitle] = useState('');
   const [newTopicTitle, setNewTopicTitle] = useState('');
   const [showAddTopic, setShowAddTopic] = useState(false);
+
+  const isBlankForm =
+    !workspaceName.trim() &&
+    !courseCode.trim() &&
+    !institutionContext.trim() &&
+    materials.length === 0 &&
+    topics.length === 0;
+
+  const handleLoadSample = () => {
+    setErrorMsg('');
+    setWorkspaceName('PHY 101 — Mechanics & Thermal Physics');
+    setCourseCode('PHY 101');
+    setInstitutionContext('100-level Physical Sciences · First Semester');
+    setCustomInstructions('');
+    setMaterials(SAMPLE_PHY_MATERIALS);
+    setTopics(SAMPLE_PHY_TOPICS);
+    setOutlineOrigin('inferred');
+  };
+
+  const handleClearForm = () => {
+    setErrorMsg('');
+    setWorkspaceName('');
+    setCourseCode('');
+    setInstitutionContext('');
+    setCustomInstructions('');
+    setMaterials([]);
+    setTopics([]);
+    setOutlineOrigin('inferred');
+  };
 
   const [isGeneratingOutline, setIsGeneratingOutline] = useState(false);
   const [dragIdx, setDragIdx] = useState<number | null>(null);
@@ -321,7 +350,7 @@ export function CreateWorkspaceView({ ownerId, onCancel, onCreated }: CreateWork
       return;
     }
     if (topics.length === 0) {
-      setErrorMsg('Please include at least one topic in your outline.');
+      setErrorMsg('Generate an outline with AI or add at least one topic before starting.');
       return;
     }
 
@@ -394,7 +423,9 @@ export function CreateWorkspaceView({ ownerId, onCancel, onCreated }: CreateWork
             </h1>
           </div>
           <span className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant shrink-0">
-            Step 2 of 2<span className="hidden sm:inline"> · Review materials &amp; outline</span>
+            {topics.length > 0
+              ? `${topics.length} ${topics.length === 1 ? 'topic' : 'topics'} ready`
+              : 'New Study Space'}
           </span>
         </div>
       </header>
@@ -426,17 +457,10 @@ export function CreateWorkspaceView({ ownerId, onCancel, onCreated }: CreateWork
             </div>
             <button
               type="button"
-              onClick={() => {
-                setWorkspaceName('');
-                setCourseCode('');
-                setInstitutionContext('');
-                setCustomInstructions('');
-                setMaterials([]);
-                setTopics([]);
-              }}
+              onClick={isBlankForm ? handleLoadSample : handleClearForm}
               className="inline-flex items-center min-h-[40px] font-label text-label-md text-light-primary dark:text-dark-primary hover:underline"
             >
-              Clear sample &amp; start blank
+              {isBlankForm ? 'Load PHY 101 sample' : 'Clear form'}
             </button>
           </header>
 
@@ -680,18 +704,20 @@ export function CreateWorkspaceView({ ownerId, onCancel, onCreated }: CreateWork
           <div className="flex flex-wrap items-center justify-between gap-2 md:gap-3">
             <div className="flex flex-wrap items-center gap-2 md:gap-3">
               <h2 className="font-headline text-headline-sm md:text-headline-md text-light-on-surface dark:text-dark-on-surface">
-                Proposed outline ({topics.length} topics)
+                Course outline{topics.length > 0 ? ` (${topics.length} ${topics.length === 1 ? 'topic' : 'topics'})` : ''}
               </h2>
-              <span
-                role="status"
-                className={
-                  outlineOrigin === 'provided'
-                    ? 'inline-flex items-center gap-1.5 rounded-full bg-light-surface-variant text-light-on-surface px-2.5 md:px-3 py-0.5 md:py-1 font-label text-label-md'
-                    : 'inline-flex items-center gap-1.5 rounded-full bg-light-secondary-container text-light-on-secondary-container px-2.5 md:px-3 py-0.5 md:py-1 font-label text-label-md'
-                }
-              >
-                {outlineOrigin === 'provided' ? 'From uploaded syllabus' : 'AI extracted from materials'}
-              </span>
+              {topics.length > 0 && (
+                <span
+                  role="status"
+                  className={
+                    outlineOrigin === 'provided'
+                      ? 'inline-flex items-center gap-1.5 rounded-full bg-light-surface-variant text-light-on-surface px-2.5 md:px-3 py-0.5 md:py-1 font-label text-label-md'
+                      : 'inline-flex items-center gap-1.5 rounded-full bg-light-secondary-container text-light-on-secondary-container px-2.5 md:px-3 py-0.5 md:py-1 font-label text-label-md'
+                  }
+                >
+                  {outlineOrigin === 'provided' ? 'From uploaded syllabus' : 'AI extracted from materials'}
+                </span>
+              )}
             </div>
 
             <div className="flex flex-wrap items-center gap-3 sm:gap-4">
@@ -702,9 +728,15 @@ export function CreateWorkspaceView({ ownerId, onCancel, onCreated }: CreateWork
                 className="inline-flex items-center gap-1.5 min-h-[40px] font-label text-label-md text-light-on-surface-variant hover:text-light-primary disabled:opacity-50"
               >
                 <span className="material-symbols-outlined text-[17px]" aria-hidden="true">
-                  refresh
+                  auto_awesome
                 </span>
-                <span>{isGeneratingOutline ? 'Analyzing materials...' : 'Analyze materials with AI'}</span>
+                <span>
+                  {isGeneratingOutline
+                    ? 'Building outline...'
+                    : topics.length > 0
+                      ? 'Regenerate outline with AI'
+                      : 'Generate outline with AI'}
+                </span>
               </button>
               <button
                 type="button"
@@ -758,7 +790,37 @@ export function CreateWorkspaceView({ ownerId, onCancel, onCreated }: CreateWork
             </div>
           )}
 
-          <ol className="rounded-md bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant divide-y divide-light-surface-container dark:divide-dark-surface-container">
+          {topics.length === 0 ? (
+            <div className="rounded-md bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-dashed border-light-outline-variant dark:border-dark-outline-variant p-6 text-center flex flex-col items-center gap-3">
+              <p className="font-body text-body-sm md:text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant max-w-lg text-pretty">
+                Enter your study space name above (and upload lecture notes or a syllabus if you have them), then generate a structured topic sequence with AI—or add topics manually.
+              </p>
+              <div className="flex flex-wrap items-center justify-center gap-2.5">
+                <button
+                  type="button"
+                  disabled={isGeneratingOutline}
+                  onClick={handleRegenerateOutline}
+                  className="inline-flex items-center gap-1.5 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary px-4 py-2 font-label text-label-md hover:bg-light-primary-container disabled:opacity-50"
+                >
+                  <span className="material-symbols-outlined text-[17px]" aria-hidden="true">
+                    auto_awesome
+                  </span>
+                  <span>{isGeneratingOutline ? 'Building outline...' : 'Generate outline with AI'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowAddTopic(true)}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface px-4 py-2 font-label text-label-md hover:bg-light-surface-container-low"
+                >
+                  <span className="material-symbols-outlined text-[17px]" aria-hidden="true">
+                    add
+                  </span>
+                  <span>Add topic manually</span>
+                </button>
+              </div>
+            </div>
+          ) : (
+            <ol className="rounded-md bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant divide-y divide-light-surface-container dark:divide-dark-surface-container">
             {topics.map((topic, idx) => (
               <li
                 key={topic.id}
@@ -866,6 +928,7 @@ export function CreateWorkspaceView({ ownerId, onCancel, onCreated }: CreateWork
               </li>
             ))}
           </ol>
+          )}
         </section>
 
         {/* Bottom Action Row (fixed bar on mobile, static row on md+) */}

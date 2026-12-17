@@ -316,12 +316,34 @@ const KIND_LABELS: Record<VisualPayload['kind'], string> = {
   cs_structure: 'Computer science diagram',
   math_plot: 'Math graph & function plot',
   venn_diagram: 'Interactive Set & Venn diagram',
+  concept_map: 'Interactive concept map',
+  accounting_sheet: 'Accounting & financial visual',
   physics_circuit: 'Physics circuit & schematic',
   physics_diagram: 'Physics simulation & diagram',
   biology_diagram: 'Biology illustration',
   chemistry_reaction: 'Chemistry representation',
   annotated_figure: 'Annotated educational figure',
 };
+
+function isConceptualVennPayload(payload: VisualPayload): boolean {
+  const cfg = payload.vennConfig;
+  if (!cfg) return false;
+  if (cfg.mode === 'conceptual') return true;
+  if (cfg.mode === 'set_theory') return false;
+
+  const labelA = (cfg.setA?.label || '').trim();
+  const labelB = (cfg.setB?.label || '').trim();
+  const hasDescriptiveLabels = labelA.length > 3 || labelB.length > 3;
+  const allItems = [
+    ...(cfg.setA?.elements || []),
+    ...(cfg.setB?.elements || []),
+    ...(cfg.regions?.onlyA || []),
+    ...(cfg.regions?.intersection || []),
+    ...(cfg.regions?.onlyB || []),
+  ];
+  const hasProseItems = allItems.some((item) => String(item).trim().length > 10 || String(item).includes(' '));
+  return hasDescriptiveLabels || hasProseItems;
+}
 
 function resolveVennOperation(
   explicitOp?: VennRegionKey,
@@ -462,6 +484,10 @@ export function InteractiveVisualCard({ payload }: { payload: VisualPayload }) {
     ) || 'intersection';
 
   const [selectedVennOp, setSelectedVennOp] = useState<VennRegionKey>(initialVennOp);
+  const [conceptualVennRegion, setConceptualVennRegion] = useState<'onlyA' | 'intersection' | 'onlyB'>('intersection');
+  const [selectedBranchId, setSelectedBranchId] = useState<string | null>(
+    payload.conceptMapConfig?.branches?.[0]?.id || null
+  );
   const [vennMode, setVennMode] = useState<'2d' | '3d'>('2d');
   const [inspectMode, setInspectMode] = useState(true);
   const [recallMode, setRecallMode] = useState(false);
@@ -476,6 +502,8 @@ export function InteractiveVisualCard({ payload }: { payload: VisualPayload }) {
     setRecallMode(false);
     setRevealedPartIds({});
     setSelectedPartId(payload.parts?.[0]?.id || payload.chemistryConfig?.atoms?.[0]?.id || null);
+    setSelectedBranchId(payload.conceptMapConfig?.branches?.[0]?.id || null);
+    setConceptualVennRegion('intersection');
     setSelectedVennOp(
       resolveVennOperation(
         steps[0]?.activeOperation ?? payload.vennConfig?.activeOperation,
@@ -844,7 +872,641 @@ export function InteractiveVisualCard({ payload }: { payload: VisualPayload }) {
     return null;
   };
 
+  const isConceptualVenn = isConceptualVennPayload(payload);
+
+  const renderConceptualVennDiagram = () => {
+    const cfg = payload.vennConfig;
+    const leftLabel = cfg?.setA?.label || 'Concept A';
+    const rightLabel = cfg?.setB?.label || 'Concept B';
+
+    const rawA = cfg?.setA?.elements || [];
+    const rawB = cfg?.setB?.elements || [];
+    const sharedPoints =
+      cfg?.regions?.intersection && cfg.regions.intersection.length > 0
+        ? cfg.regions.intersection
+        : rawA.filter((x) => rawB.includes(x));
+    const leftOnlyPoints =
+      cfg?.regions?.onlyA && cfg.regions.onlyA.length > 0
+        ? cfg.regions.onlyA
+        : rawA.filter((x) => !sharedPoints.includes(x));
+    const rightOnlyPoints =
+      cfg?.regions?.onlyB && cfg.regions.onlyB.length > 0
+        ? cfg.regions.onlyB
+        : rawB.filter((x) => !sharedPoints.includes(x));
+
+    const regionMeta: Record<
+      'onlyA' | 'intersection' | 'onlyB',
+      { heading: string; subtitle: string; points: string[] }
+    > = {
+      onlyA: {
+        heading: `Distinct to ${leftLabel}`,
+        subtitle: `Qualities or scope unique to ${leftLabel}.`,
+        points: leftOnlyPoints,
+      },
+      intersection: {
+        heading: `Shared between ${leftLabel} & ${rightLabel}`,
+        subtitle: `Core ideas, goals, or methods both concepts have in common.`,
+        points: sharedPoints,
+      },
+      onlyB: {
+        heading: `Distinct to ${rightLabel}`,
+        subtitle: `Qualities or scope unique to ${rightLabel}.`,
+        points: rightOnlyPoints,
+      },
+    };
+
+    const active = regionMeta[conceptualVennRegion];
+    const uid = payload.title.replace(/[^a-zA-Z0-9]/g, '').slice(0, 10) || 'cvenn';
+    const W = 640;
+    const H = 268;
+    const cxA = 235;
+    const cyA = 148;
+    const cxB = 405;
+    const cyB = 148;
+    const R = 104;
+
+    const hlLeft = conceptualVennRegion === 'onlyA';
+    const hlShared = conceptualVennRegion === 'intersection';
+    const hlRight = conceptualVennRegion === 'onlyB';
+
+    return (
+      <div className="flex flex-col gap-3 p-3.5 sm:p-4 bg-[#FBF9F5] dark:bg-dark-surface-container">
+        {/* Clean Conceptual Region Switcher (zero math set notation) */}
+        <div className="flex flex-wrap items-center gap-1.5">
+          {(
+            [
+              { key: 'onlyA' as const, label: leftLabel },
+              { key: 'intersection' as const, label: 'Shared overlap' },
+              { key: 'onlyB' as const, label: rightLabel },
+            ] as const
+          ).map((tab) => {
+            const isActive = conceptualVennRegion === tab.key;
+            return (
+              <button
+                key={tab.key}
+                type="button"
+                aria-pressed={isActive}
+                onClick={() => setConceptualVennRegion(tab.key)}
+                className={`min-h-[38px] rounded-full px-3.5 py-1.5 font-label text-label-md transition-colors ${
+                  isActive
+                    ? 'bg-light-primary text-light-on-primary dark:bg-dark-primary dark:text-dark-on-primary font-semibold'
+                    : 'border border-light-outline-variant dark:border-dark-outline-variant bg-white dark:bg-dark-surface-container-low text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container-low'
+                }`}
+              >
+                {tab.label}
+              </button>
+            );
+          })}
+        </div>
+
+        <svg
+          viewBox={`0 0 ${W} ${H}`}
+          className="w-full h-auto max-h-[280px] select-none"
+          role="img"
+          aria-label={payload.title}
+        >
+          <defs>
+            <clipPath id={`cclipA-${uid}`}>
+              <circle cx={cxA} cy={cyA} r={R} />
+            </clipPath>
+            <mask id={`cmaskOnlyA-${uid}`}>
+              <rect x={0} y={0} width={W} height={H} fill="white" />
+              <circle cx={cxB} cy={cyB} r={R} fill="black" />
+            </mask>
+            <mask id={`cmaskOnlyB-${uid}`}>
+              <rect x={0} y={0} width={W} height={H} fill="white" />
+              <circle cx={cxA} cy={cyA} r={R} fill="black" />
+            </mask>
+          </defs>
+
+          <circle
+            cx={cxA}
+            cy={cyA}
+            r={R}
+            fill={hlLeft ? '#DCE5DF' : '#FFFFFF'}
+            fillOpacity={hlLeft ? 0.92 : 0.85}
+            mask={`url(#cmaskOnlyA-${uid})`}
+            onClick={() => setConceptualVennRegion('onlyA')}
+            className="cursor-pointer transition-all"
+          />
+          <circle
+            cx={cxB}
+            cy={cyB}
+            r={R}
+            fill={hlRight ? '#F4D8B4' : '#FFFFFF'}
+            fillOpacity={hlRight ? 0.88 : 0.85}
+            mask={`url(#cmaskOnlyB-${uid})`}
+            onClick={() => setConceptualVennRegion('onlyB')}
+            className="cursor-pointer transition-all"
+          />
+          <circle
+            cx={cxB}
+            cy={cyB}
+            r={R}
+            fill={hlShared ? '#C7DED3' : '#F3EFE7'}
+            fillOpacity={hlShared ? 0.96 : 0.85}
+            clipPath={`url(#cclipA-${uid})`}
+            onClick={() => setConceptualVennRegion('intersection')}
+            className="cursor-pointer transition-all"
+          />
+
+          <circle cx={cxA} cy={cyA} r={R} fill="none" stroke="#003629" strokeWidth={2.2} pointerEvents="none" />
+          <circle cx={cxB} cy={cyB} r={R} fill="none" stroke="#8E4E00" strokeWidth={2.2} pointerEvents="none" />
+
+          {/* Clean Top Headings */}
+          <text
+            x={cxA - 28}
+            y={28}
+            textAnchor="middle"
+            fontSize={14}
+            fontWeight="700"
+            fill="#003629"
+            fontFamily="Space Grotesk, sans-serif"
+          >
+            {leftLabel.length > 26 ? `${leftLabel.slice(0, 25)}…` : leftLabel}
+          </text>
+          <text
+            x={cxB + 28}
+            y={28}
+            textAnchor="middle"
+            fontSize={14}
+            fontWeight="700"
+            fill="#8E4E00"
+            fontFamily="Space Grotesk, sans-serif"
+          >
+            {rightLabel.length > 26 ? `${rightLabel.slice(0, 25)}…` : rightLabel}
+          </text>
+
+          {/* Concise region indicators inside circles */}
+          <g onClick={() => setConceptualVennRegion('onlyA')} className="cursor-pointer">
+            <text
+              x={cxA - 42}
+              y={cyA - 4}
+              textAnchor="middle"
+              fontSize={12}
+              fontWeight="700"
+              fill="#003629"
+              fontFamily="Inter, sans-serif"
+            >
+              Unique focus
+            </text>
+            <text
+              x={cxA - 42}
+              y={cyA + 16}
+              textAnchor="middle"
+              fontSize={11}
+              fill="#404945"
+              fontFamily="Inter, sans-serif"
+            >
+              {leftOnlyPoints.length} {leftOnlyPoints.length === 1 ? 'point' : 'points'}
+            </text>
+          </g>
+
+          <g onClick={() => setConceptualVennRegion('intersection')} className="cursor-pointer">
+            <text
+              x={(cxA + cxB) / 2}
+              y={cyA - 4}
+              textAnchor="middle"
+              fontSize={12}
+              fontWeight="700"
+              fill="#003629"
+              fontFamily="Inter, sans-serif"
+            >
+              Shared
+            </text>
+            <text
+              x={(cxA + cxB) / 2}
+              y={cyA + 16}
+              textAnchor="middle"
+              fontSize={11}
+              fill="#003629"
+              fontFamily="Inter, sans-serif"
+            >
+              {sharedPoints.length} {sharedPoints.length === 1 ? 'point' : 'points'}
+            </text>
+          </g>
+
+          <g onClick={() => setConceptualVennRegion('onlyB')} className="cursor-pointer">
+            <text
+              x={cxB + 42}
+              y={cyA - 4}
+              textAnchor="middle"
+              fontSize={12}
+              fontWeight="700"
+              fill="#8E4E00"
+              fontFamily="Inter, sans-serif"
+            >
+              Unique focus
+            </text>
+            <text
+              x={cxB + 42}
+              y={cyA + 16}
+              textAnchor="middle"
+              fontSize={11}
+              fill="#404945"
+              fontFamily="Inter, sans-serif"
+            >
+              {rightOnlyPoints.length} {rightOnlyPoints.length === 1 ? 'point' : 'points'}
+            </text>
+          </g>
+        </svg>
+
+        {/* Clean Conceptual Readout Card */}
+        <div className="rounded-DEFAULT border border-light-outline-variant dark:border-dark-outline-variant bg-white dark:bg-dark-surface-container-low p-3.5 sm:p-4 flex flex-col gap-2">
+          <div>
+            <div className="font-label text-label-md text-light-primary dark:text-dark-primary font-semibold">
+              {active.heading}
+            </div>
+            <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+              {active.subtitle}
+            </p>
+          </div>
+          {active.points.length > 0 ? (
+            <ul className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
+              {active.points.map((pt, idx) => (
+                <li
+                  key={`${conceptualVennRegion}-${idx}`}
+                  className="rounded-sm bg-light-surface-container-low dark:bg-dark-surface-container px-3 py-2 font-body text-body-sm text-light-on-surface dark:text-dark-on-surface flex items-start gap-2"
+                >
+                  <span
+                    className="w-1.5 h-1.5 rounded-full bg-light-primary dark:bg-dark-primary mt-1.5 shrink-0"
+                    aria-hidden="true"
+                  />
+                  <span>{pt}</span>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="font-body text-body-sm text-light-on-surface-variant italic">
+              Tap another region above to view key points.
+            </p>
+          )}
+        </div>
+      </div>
+    );
+  };
+
+  const renderConceptMap = () => {
+    const cfg = payload.conceptMapConfig;
+    const branches =
+      cfg?.branches && cfg.branches.length > 0
+        ? cfg.branches
+        : (payload.parts || []).map((p, idx) => ({
+            id: p.id || `branch-${idx}`,
+            label: p.label,
+            summary: p.description,
+            details: [] as string[],
+            tone: (idx % 3 === 0 ? 'primary' : idx % 3 === 1 ? 'secondary' : 'accent') as
+              | 'primary'
+              | 'secondary'
+              | 'accent',
+          }));
+
+    if (branches.length === 0) return null;
+    const centerLabel = cfg?.centerLabel || payload.title;
+    const centerSummary = cfg?.centerSummary || payload.subtitle;
+    const activeBranch = branches.find((b) => b.id === selectedBranchId) || branches[0];
+
+    const toneAccent = (tone?: 'primary' | 'secondary' | 'accent', selected?: boolean) => {
+      if (tone === 'secondary') {
+        return selected
+          ? 'border-[#8E4E00] bg-[#FDF2E6] dark:bg-amber-950/40 text-light-on-surface dark:text-dark-on-surface shadow-sm'
+          : 'border-light-outline-variant dark:border-dark-outline-variant bg-white dark:bg-dark-surface-container-low text-light-on-surface dark:text-dark-on-surface hover:border-[#8E4E00]/60';
+      }
+      if (tone === 'accent') {
+        return selected
+          ? 'border-[#3D5A52] bg-[#E8F0EC] dark:bg-emerald-950/40 text-light-on-surface dark:text-dark-on-surface shadow-sm'
+          : 'border-light-outline-variant dark:border-dark-outline-variant bg-white dark:bg-dark-surface-container-low text-light-on-surface dark:text-dark-on-surface hover:border-[#3D5A52]/60';
+      }
+      return selected
+        ? 'border-light-primary bg-[#E6EFEA] dark:bg-dark-surface-variant/60 text-light-on-surface dark:text-dark-on-surface shadow-sm'
+        : 'border-light-outline-variant dark:border-dark-outline-variant bg-white dark:bg-dark-surface-container-low text-light-on-surface dark:text-dark-on-surface hover:border-light-primary/60';
+    };
+
+    return (
+      <div className="flex flex-col gap-4 p-4 sm:p-5 bg-[#FBF9F5] dark:bg-dark-surface-container">
+        {/* Central Core Concept Hub */}
+        <div className="flex flex-col items-center">
+          <div className="w-full max-w-md rounded-md border-2 border-light-primary dark:border-dark-primary bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary px-4 py-3 text-center">
+            <div className="font-headline text-title-md sm:text-headline-sm font-semibold">
+              {centerLabel}
+            </div>
+            {centerSummary && (
+              <p className="font-body text-body-sm opacity-90 mt-0.5 text-pretty">{centerSummary}</p>
+            )}
+          </div>
+          <div className="w-0.5 h-5 bg-light-primary/40 dark:bg-dark-primary/40" aria-hidden="true" />
+          <div className="w-4/5 max-w-xl h-0.5 bg-light-primary/25 dark:bg-dark-primary/25 rounded-full" aria-hidden="true" />
+        </div>
+
+        {/* Connected Branch Nodes */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+          {branches.map((branch, idx) => {
+            const isSelected = activeBranch?.id === branch.id;
+            return (
+              <button
+                key={branch.id}
+                type="button"
+                aria-pressed={isSelected}
+                onClick={() => setSelectedBranchId(branch.id)}
+                className={`text-left rounded-DEFAULT border p-3 transition-all flex flex-col gap-1 ${toneAccent(
+                  branch.tone,
+                  isSelected
+                )}`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-mono text-mono-sm text-light-primary dark:text-dark-primary">
+                    0{idx + 1}
+                  </span>
+                  {branch.details && branch.details.length > 0 && (
+                    <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                      {branch.details.length} pts
+                    </span>
+                  )}
+                </div>
+                <div className="font-headline text-title-sm font-semibold leading-snug">
+                  {branch.label}
+                </div>
+                <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant line-clamp-2">
+                  {branch.summary}
+                </p>
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Active Branch Inspector */}
+        {activeBranch && (
+          <div className="rounded-DEFAULT border border-light-outline-variant dark:border-dark-outline-variant bg-white dark:bg-dark-surface-container-low p-3.5 sm:p-4 flex flex-col gap-2">
+            <div className="flex items-center gap-2">
+              <span className="material-symbols-outlined text-[18px] text-light-primary dark:text-dark-primary" aria-hidden="true">
+                hub
+              </span>
+              <span className="font-headline text-title-sm font-semibold text-light-on-surface dark:text-dark-on-surface">
+                {activeBranch.label}
+              </span>
+            </div>
+            <p className="font-body text-body-md text-light-on-surface dark:text-dark-on-surface text-pretty">
+              {activeBranch.summary}
+            </p>
+            {activeBranch.details && activeBranch.details.length > 0 && (
+              <ul className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 pt-1">
+                {activeBranch.details.map((d, i) => (
+                  <li
+                    key={`${activeBranch.id}-d-${i}`}
+                    className="rounded-sm bg-light-surface-container-low dark:bg-dark-surface-container px-3 py-2 font-body text-body-sm text-light-on-surface dark:text-dark-on-surface flex items-start gap-2"
+                  >
+                    <span className="w-1.5 h-1.5 rounded-full bg-light-primary dark:bg-dark-primary mt-1.5 shrink-0" aria-hidden="true" />
+                    <span>{d}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        )}
+      </div>
+    );
+  };
+
+  const renderAccountingSheet = () => {
+    const cfg = payload.accountingConfig;
+    if (!cfg) return null;
+    const currency = cfg.currency || '';
+
+    if (cfg.mode === 't_account') {
+      const debits = cfg.debitEntries || [];
+      const credits = cfg.creditEntries || [];
+      return (
+        <div className="flex flex-col gap-3 p-4 sm:p-5 bg-[#FBF9F5] dark:bg-dark-surface-container">
+          <div className="flex items-center justify-between border-b-2 border-light-on-surface dark:border-dark-on-surface pb-2">
+            <span className="font-mono text-mono-sm font-bold text-light-primary dark:text-dark-primary">
+              Dr
+            </span>
+            <span className="font-headline text-title-md font-bold text-light-on-surface dark:text-dark-on-surface text-center">
+              {cfg.accountTitle || payload.title}
+            </span>
+            <span className="font-mono text-mono-sm font-bold text-[#8E4E00] dark:text-amber-400">
+              Cr
+            </span>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 md:gap-0 md:divide-x-2 divide-light-on-surface/80 dark:divide-dark-on-surface/70">
+            {/* Debit Column */}
+            <div className="md:pr-4 flex flex-col justify-between gap-2">
+              <div className="flex flex-col gap-1.5">
+                <div className="flex items-center justify-between text-xs uppercase tracking-wide text-light-on-surface-variant dark:text-dark-on-surface-variant font-label pb-1 border-b border-light-outline-variant/70">
+                  <span>Debit Particulars</span>
+                  <span>{currency ? `Amount (${currency})` : 'Amount'}</span>
+                </div>
+                {debits.length === 0 ? (
+                  <p className="font-body text-body-sm text-light-on-surface-variant italic py-2">No debit entries</p>
+                ) : (
+                  debits.map((row, i) => (
+                    <div key={`dr-${i}`} className="flex items-baseline justify-between gap-3 py-1 font-body text-body-sm">
+                      <div className="min-w-0 flex items-baseline gap-2">
+                        {row.date && (
+                          <span className="font-mono text-xs text-light-on-surface-variant shrink-0">{row.date}</span>
+                        )}
+                        <span className="text-light-on-surface dark:text-dark-on-surface">{row.particulars}</span>
+                      </div>
+                      <span className="font-mono text-mono-sm tabular-nums text-light-on-surface dark:text-dark-on-surface shrink-0">
+                        {row.amount}
+                      </span>
+                    </div>
+                  ))
+                )}
+              </div>
+              {cfg.debitTotal && (
+                <div className="flex items-center justify-between pt-2 mt-1 border-t border-light-on-surface/60 border-b-4 border-double font-mono text-mono-sm font-bold tabular-nums text-light-on-surface dark:text-dark-on-surface">
+                  <span>Total</span>
+                  <span>
+                    {currency}
+                    {cfg.debitTotal}
+                  </span>
+                </div>
+              )}
+            </div>
+
+            {/* Credit Column */}
+            <div className="md:pl-4 flex flex-col justify-between gap-2">
+              <div className="flex flex-col gap-1.5">
+                <div className="flex items-center justify-between text-xs uppercase tracking-wide text-light-on-surface-variant dark:text-dark-on-surface-variant font-label pb-1 border-b border-light-outline-variant/70">
+                  <span>Credit Particulars</span>
+                  <span>{currency ? `Amount (${currency})` : 'Amount'}</span>
+                </div>
+                {credits.length === 0 ? (
+                  <p className="font-body text-body-sm text-light-on-surface-variant italic py-2">No credit entries</p>
+                ) : (
+                  credits.map((row, i) => (
+                    <div key={`cr-${i}`} className="flex items-baseline justify-between gap-3 py-1 font-body text-body-sm">
+                      <div className="min-w-0 flex items-baseline gap-2">
+                        {row.date && (
+                          <span className="font-mono text-xs text-light-on-surface-variant shrink-0">{row.date}</span>
+                        )}
+                        <span className="text-light-on-surface dark:text-dark-on-surface">{row.particulars}</span>
+                      </div>
+                      <span className="font-mono text-mono-sm tabular-nums text-light-on-surface dark:text-dark-on-surface shrink-0">
+                        {row.amount}
+                      </span>
+                    </div>
+                  ))
+                )}
+              </div>
+              {cfg.creditTotal && (
+                <div className="flex items-center justify-between pt-2 mt-1 border-t border-light-on-surface/60 border-b-4 border-double font-mono text-mono-sm font-bold tabular-nums text-light-on-surface dark:text-dark-on-surface">
+                  <span>Total</span>
+                  <span>
+                    {currency}
+                    {cfg.creditTotal}
+                  </span>
+                </div>
+              )}
+            </div>
+          </div>
+
+          {cfg.summaryNote && (
+            <div className="rounded-sm bg-white dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant px-3.5 py-2 font-body text-body-sm text-light-primary dark:text-dark-primary font-medium">
+              {cfg.summaryNote}
+            </div>
+          )}
+        </div>
+      );
+    }
+
+    if (cfg.mode === 'equation' && cfg.equation) {
+      const eq = cfg.equation;
+      const pillars = [
+        {
+          label: eq.assetsLabel || 'Assets',
+          value: eq.assetsValue,
+          items: eq.assetsItems || [],
+          accent: 'border-light-primary bg-[#E6EFEA]/70 dark:bg-emerald-950/30',
+          symbolAfter: '=',
+        },
+        {
+          label: eq.liabilitiesLabel || 'Liabilities',
+          value: eq.liabilitiesValue,
+          items: eq.liabilitiesItems || [],
+          accent: 'border-[#8E4E00]/60 bg-[#FDF2E6]/80 dark:bg-amber-950/30',
+          symbolAfter: '+',
+        },
+        {
+          label: eq.equityLabel || "Owner's Equity",
+          value: eq.equityValue,
+          items: eq.equityItems || [],
+          accent: 'border-light-outline-variant bg-white dark:bg-dark-surface-container-low',
+          symbolAfter: null,
+        },
+      ];
+      return (
+        <div className="flex flex-col gap-3 p-4 sm:p-5 bg-[#FBF9F5] dark:bg-dark-surface-container">
+          <div className="grid grid-cols-1 md:grid-cols-[1fr_auto_1fr_auto_1fr] items-stretch gap-2.5">
+            {pillars.map((p, idx) => (
+              <div key={p.label} className="contents">
+                <div className={`rounded-DEFAULT border p-3.5 flex flex-col gap-2 ${p.accent}`}>
+                  <div className="font-label text-label-sm uppercase tracking-wide text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                    {p.label}
+                  </div>
+                  <div className="font-mono text-title-md font-bold tabular-nums text-light-on-surface dark:text-dark-on-surface">
+                    {p.value}
+                  </div>
+                  {p.items.length > 0 && (
+                    <ul className="flex flex-col gap-1 pt-1 border-t border-light-outline-variant/60">
+                      {p.items.map((item, i) => (
+                        <li key={`${idx}-${i}`} className="font-body text-body-sm text-light-on-surface dark:text-dark-on-surface">
+                          • {item}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+                {p.symbolAfter && (
+                  <div className="flex items-center justify-center font-headline text-headline-sm font-bold text-light-primary dark:text-dark-primary">
+                    {p.symbolAfter}
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+          {cfg.summaryNote && (
+            <div className="rounded-sm bg-white dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant px-3.5 py-2 font-body text-body-sm text-light-primary dark:text-dark-primary font-medium">
+              {cfg.summaryNote}
+            </div>
+          )}
+        </div>
+      );
+    }
+
+    // Financial statement / Trial balance / Structured accounting table
+    const cols = cfg.columns && cfg.columns.length > 0 ? cfg.columns : ['Particulars', currency ? `Amount (${currency})` : 'Amount'];
+    const rows = cfg.rows || [];
+    return (
+      <div className="flex flex-col gap-3 p-4 sm:p-5 bg-[#FBF9F5] dark:bg-dark-surface-container">
+        <div className="overflow-x-auto rounded-DEFAULT border border-light-outline-variant dark:border-dark-outline-variant bg-white dark:bg-dark-surface-container-low">
+          <table className="w-full text-left border-collapse">
+            <thead>
+              <tr className="border-b border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container">
+                {cols.map((col, idx) => (
+                  <th
+                    key={idx}
+                    className={`px-3.5 py-2.5 font-label text-label-sm uppercase tracking-wide text-light-on-surface-variant dark:text-dark-on-surface-variant ${
+                      idx > 0 ? 'text-right' : 'text-left'
+                    }`}
+                  >
+                    {col}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-light-outline-variant/50 dark:divide-dark-outline-variant/50">
+              {rows.map((row, idx) => (
+                <tr
+                  key={idx}
+                  className={
+                    row.isTotal
+                      ? 'bg-light-surface-variant/40 dark:bg-dark-surface-variant/30 font-semibold'
+                      : row.isSubtotal
+                        ? 'bg-light-surface-container-low/70 dark:bg-dark-surface-container/60 font-medium'
+                        : row.isSectionHeader
+                          ? 'bg-light-surface-container-low/40 dark:bg-dark-surface-container/40'
+                          : ''
+                  }
+                >
+                  <td
+                    className={`px-3.5 py-2.5 font-body text-body-sm text-light-on-surface dark:text-dark-on-surface ${
+                      row.isSectionHeader ? 'font-label uppercase tracking-wide text-xs text-light-primary dark:text-dark-primary' : ''
+                    } ${row.isTotal ? 'font-bold' : ''}`}
+                  >
+                    {row.label}
+                  </td>
+                  {row.values.map((val, vIdx) => (
+                    <td
+                      key={vIdx}
+                      className={`px-3.5 py-2.5 text-right font-mono text-mono-sm tabular-nums text-light-on-surface dark:text-dark-on-surface ${
+                        row.isTotal ? 'font-bold underline decoration-double underline-offset-4' : ''
+                      }`}
+                    >
+                      {val}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        {cfg.summaryNote && (
+          <div className="rounded-sm bg-white dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant px-3.5 py-2 font-body text-body-sm text-light-primary dark:text-dark-primary font-medium">
+            {cfg.summaryNote}
+          </div>
+        )}
+      </div>
+    );
+  };
+
   const renderVennDiagramSvg = () => {
+    if (isConceptualVenn) {
+      return renderConceptualVennDiagram();
+    }
     const cfg = payload.vennConfig;
     const setALabel = cfg?.setA?.label || 'A';
     const setBLabel = cfg?.setB?.label || 'B';
@@ -1455,6 +2117,12 @@ export function InteractiveVisualCard({ payload }: { payload: VisualPayload }) {
   };
 
   const renderVisualCanvas = (isExpandedView = false) => {
+    if (payload.kind === 'concept_map' || payload.conceptMapConfig) {
+      return renderConceptMap() || renderNodeDiagramSvg(isExpandedView);
+    }
+    if (payload.kind === 'accounting_sheet' || payload.accountingConfig) {
+      return renderAccountingSheet() || renderNodeDiagramSvg(isExpandedView);
+    }
     if (payload.kind === 'venn_diagram' || payload.vennConfig) {
       return renderVennDiagramSvg();
     }
@@ -1623,7 +2291,9 @@ export function InteractiveVisualCard({ payload }: { payload: VisualPayload }) {
         <header className="flex flex-wrap items-center justify-between gap-2.5 sm:gap-3">
           <div className="min-w-0 flex-1">
             <div className="font-label text-label-sm text-light-primary dark:text-dark-primary">
-              {KIND_LABELS[payload.kind] || 'Interactive visual'}
+              {isConceptualVenn
+                ? 'Conceptual overlap diagram'
+                : KIND_LABELS[payload.kind] || 'Interactive visual'}
               {payload.subtitle ? ` · ${payload.subtitle}` : ''}
             </div>
             <h4 className="font-headline text-headline-sm text-light-on-surface dark:text-dark-on-surface line-clamp-2 sm:truncate">
