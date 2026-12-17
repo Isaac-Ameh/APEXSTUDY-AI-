@@ -48,6 +48,171 @@ function normalizeText(parts: Array<string | undefined>): string {
     .toLowerCase();
 }
 
+const OUTLINE_STOP_WORDS = new Set([
+  'the', 'and', 'for', 'with', 'from', 'into', 'that', 'this', 'your', 'their', 'about',
+  'introduction', 'intro', 'overview', 'basics', 'basic', 'part', 'topic', 'unit',
+  'chapter', 'lesson', 'concept', 'concepts', 'principles', 'principle', 'fundamentals',
+  'fundamental', 'nature', 'scope', 'meaning', 'types', 'kind', 'kinds', 'role', 'uses',
+  'importance', 'system', 'systems', 'process', 'processes', 'analysis', 'method',
+  'methods', 'study', 'studies', 'course', 'general', 'theory', 'practice', 'application',
+  'applications', 'overview', 'review', 'summary', 'key', 'core', 'main', 'major',
+]);
+
+function extractTopicTokens(text: string): string[] {
+  return (text || '')
+    .toLowerCase()
+    .replace(/[^a-z0-9\s]/g, ' ')
+    .split(/\s+/)
+    .map((w) => (w.length > 5 && w.endsWith('s') && !w.endsWith('ss') ? w.slice(0, -1) : w))
+    .filter((w) => w.length >= 4 && !OUTLINE_STOP_WORDS.has(w));
+}
+
+export interface UpcomingTopicLeakMatch {
+  topicNumber: number;
+  topicTitle: string;
+}
+
+/**
+ * Checks whether a promised "Part N" handoff line accidentally previews a later Topic
+ * from the course outline instead of a sub-part belonging to the current Topic.
+ */
+export function detectUpcomingTopicLeak(params: {
+  candidateText: string;
+  currentTopicIndex: number; // 1-based
+  currentTopicTitle: string;
+  currentTopicSummary?: string;
+  outlineTitles?: string[];
+}): UpcomingTopicLeakMatch | null {
+  const { candidateText, currentTopicIndex, currentTopicTitle, currentTopicSummary, outlineTitles } = params;
+  if (!candidateText?.trim() || !outlineTitles || outlineTitles.length === 0) return null;
+
+  const upcoming = outlineTitles.slice(Math.max(0, currentTopicIndex));
+  if (upcoming.length === 0) return null;
+
+  const currentScopeTokens = new Set(
+    extractTopicTokens(`${currentTopicTitle || ''} ${currentTopicSummary || ''}`)
+  );
+  const candidateNorm = normalizeText([candidateText]).replace(/[^a-z0-9\s]/g, ' ').replace(/\s+/g, ' ');
+  const candidateTokens = new Set(extractTopicTokens(candidateText));
+  if (candidateTokens.size === 0) return null;
+
+  for (let i = 0; i < upcoming.length; i++) {
+    const futureTitle = upcoming[i] || '';
+    const futureNorm = normalizeText([futureTitle]).replace(/[^a-z0-9\s]/g, ' ').replace(/\s+/g, ' ');
+    if (!futureNorm) continue;
+
+    // Direct title containment (when the future title is specific enough)
+    if (futureNorm.length >= 8 && candidateNorm.includes(futureNorm)) {
+      return { topicNumber: currentTopicIndex + i + 1, topicTitle: futureTitle };
+    }
+
+    // Compare only tokens that are distinctive to the future topic (not already in current topic scope)
+    const futureDistinctive = Array.from(new Set(extractTopicTokens(futureTitle))).filter(
+      (t) => !currentScopeTokens.has(t)
+    );
+    if (futureDistinctive.length === 0) continue;
+
+    const matched = futureDistinctive.filter((t) => candidateTokens.has(t));
+    if (
+      matched.length >= 2 ||
+      (futureDistinctive.length === 1 && matched.length === 1 && matched[0].length >= 5)
+    ) {
+      return { topicNumber: currentTopicIndex + i + 1, topicTitle: futureTitle };
+    }
+  }
+
+  return null;
+}
+
+/**
+ * Cleans and validates a topic's structured Part roadmap, stripping "Part N –" prefixes,
+ * duplicates, and any part that leaks into a later topic in the course outline.
+ */
+export function sanitizeTopicParts(params: {
+  rawParts?: unknown;
+  currentTopicIndex: number; // 1-based
+  currentTopicTitle: string;
+  currentTopicSummary?: string;
+  outlineTitles?: string[];
+}): string[] {
+  const { rawParts, currentTopicIndex, currentTopicTitle, currentTopicSummary, outlineTitles } = params;
+  if (!Array.isArray(rawParts)) return [];
+  const seen = new Set<string>();
+  const cleaned: string[] = [];
+
+  for (const item of rawParts) {
+    const text = String(item || '')
+      .replace(/^\s*(?:\*{1,2})?\s*part\s*\d+\s*[:–—-]\s*/i, '')
+      .replace(/^\s*[-*•\d.)]+\s*/, '')
+      .replace(/\*{1,2}/g, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+    if (text.length < 3 || text.length > 110) continue;
+    const key = text.toLowerCase();
+    if (seen.has(key)) continue;
+
+    const leaked = detectUpcomingTopicLeak({
+      candidateText: text,
+      currentTopicIndex,
+      currentTopicTitle,
+      currentTopicSummary,
+      outlineTitles,
+    });
+    if (leaked) continue;
+
+    seen.add(key);
+    cleaned.push(text);
+    if (cleaned.length >= 4) break;
+  }
+
+  return cleaned;
+}
+
+/**
+ * Fallback extractor for Part roadmap lines written in markdown on Part 1 if an older topic
+ * didn't already have structured `parts[]` saved.
+ */
+export function extractRoadmapPartsFromMarkdown(markdown: string): string[] {
+  if (!markdown) return [];
+  const head = markdown.slice(0, 1400);
+  const matches = Array.from(
+    head.matchAll(/(?:^|\n)\s*(?:[-*•]|\d+\.)?\s*(?:\*{1,2})?Part\s*(\d+)\s*[:–—-]\s*([^\n]{4,105})/gi)
+  );
+  if (matches.length < 2) return [];
+
+  const byNumber = new Map<number, string>();
+  for (const m of matches) {
+    const num = Number(m[1]);
+    if (!Number.isFinite(num) || num < 1 || num > 4) continue;
+    if (byNumber.has(num)) continue;
+    const title = (m[2] || '')
+      .replace(/\*{1,2}/g, '')
+      .replace(/\.$/, '')
+      .trim();
+    if (title.length >= 4) byNumber.set(num, title);
+  }
+
+  return Array.from(byNumber.entries())
+    .sort((a, b) => a[0] - b[0])
+    .map(([, title]) => title);
+}
+
+/**
+ * Detects short student replies whose intent is to advance to the next Part or Topic
+ * (e.g. "next", "continue", "proceed", "move on", "ready").
+ */
+export function isAdvanceIntent(message: string): boolean {
+  const cleaned = (message || '')
+    .trim()
+    .toLowerCase()
+    .replace(/[.!?,]+/g, '')
+    .replace(/\s+/g, ' ');
+  if (!cleaned || cleaned.length > 48) return false;
+  return /^(?:ok(?:ay)?\s+|yes\s+|sure\s+|alright\s+|cool\s+|got it\s+|understood\s+)?(?:next(?:\s+part|\s+topic|\s+one|\s+please)?|continue(?:\s+please)?|proceed(?:\s+please)?|move\s+on(?:\s+please)?|go\s+on|go\s+ahead|carry\s+on|let'?s\s+(?:continue|move\s+on|proceed|go\s+on|do\s+(?:the\s+)?next(?:\s+part|\s+topic)?)|i'?m\s+ready|ready(?:\s+for\s+(?:the\s+)?next)?)$/.test(
+    cleaned
+  );
+}
+
 export function detectDiscipline(input: LessonPlanInput): DisciplineFamily {
   const code = (input.courseCode || '').trim().toUpperCase();
   const courseText = normalizeText([input.courseTitle, input.courseCode, input.institutionContext]);
@@ -152,6 +317,13 @@ export function detectTopicPattern(input: LessonPlanInput, discipline: Disciplin
     return 'historical_contextual';
   }
   if (
+    /\b(accounting cycle|process|cycle|pathway|stages|steps|mechanism|procedure|synthesis|respiration|photosynthesis|digestion|mitosis|meiosis|replication|transcription|translation|germination|soil formation|metabolism|absorption|excretion|workflow|lifecycle)\b/.test(
+      text
+    )
+  ) {
+    return 'process_pathway';
+  }
+  if (
     discipline === 'law' ||
     /\b(case study|case brief|irac|statute|tort|contract|negligence|liability|precedent|ratio decidendi|patient|clinical|diagnosis|dosage regimen|therapeutic|prescribing)\b/.test(
       text
@@ -160,21 +332,11 @@ export function detectTopicPattern(input: LessonPlanInput, discipline: Disciplin
     return 'case_clinical_legal';
   }
   if (
-    discipline === 'accounting_finance' ||
-    discipline === 'math_stats' ||
-    discipline === 'physics_engineering' ||
-    /\b(calculate|calculation|formula|equation|derive|derivation|proof|ledger|journal|balance sheet|trial balance|depreciation|cash flow|ratio|dosage|pharmacokinetic|stoichiometry|molarity|kinematics|projectile|circuit|ohm|vector|matrix|set theory|probability|algorithm|complexity)\b/.test(
+    /\b(calculate|calculation|formula|equation|derive|derivation|proof|double[\s-]entry|debit|credit|ledger|t-account|journal entr|balance sheet|trial balance|income statement|profit and loss|cash flow|depreciation|bank reconciliation|control account|ratio analysis|dosage|pharmacokinetic|stoichiometry|molarity|kinematics|projectile|circuit|ohm|vector|matrix|set theory|probability|integral|differentiation|calculus|trigonometry|logarithm|algorithm|complexity)\b/.test(
       text
     )
   ) {
     return 'quantitative_financial';
-  }
-  if (
-    /\b(process|cycle|pathway|stages|steps|mechanism|procedure|synthesis|respiration|photosynthesis|digestion|mitosis|meiosis|replication|transcription|translation|germination|soil formation|metabolism|absorption|excretion|workflow|lifecycle)\b/.test(
-      text
-    )
-  ) {
-    return 'process_pathway';
   }
   if (
     /\b(structure|anatomy|morphology|cell|organelle|tissue|organ|system|classification|taxonomy|kingdom|domain|drug classes|types of|components of|parts of|architecture|layers of)\b/.test(
@@ -211,55 +373,43 @@ const DISCIPLINE_LABELS: Record<DisciplineFamily, string> = {
 };
 
 const PATTERN_BLUEPRINTS: Record<TopicPattern, string> = {
-  conceptual_explanatory: `NATURAL TEACHING FLOW (adapt headings to the topic; omit anything that does not genuinely fit):
-1. Simple Definition & Overview — Explain what it is in plain, relatable English first, then state the formal academic definition.
-2. Learning Objectives — 2–3 crisp outcomes showing what the student will master in this section.
-3. Core Principles / Key Characteristics / Types — Unpack the full university-level substance clearly in logical sub-sections.
-4. Relevance, Advantages & Limitations — Explain why it matters in practice/exams; include advantages & limitations ONLY when the concept genuinely has them.
-5. Practical Examples — Concrete, relatable (and Nigerian/real-world where natural) illustrations.
-6. Key Takeaways — Concise exam-ready summary points.`,
+  conceptual_explanatory: `PEDAGOGICAL COMPASS (write natural, topic-specific headings—NEVER copy these meta-phrases verbatim; skip any beat that doesn't naturally fit):
+- Start with a warm, plain-English definition and overview so the student immediately sees what the concept is and why it exists, then state the formal academic meaning and 2–3 clear learning objectives.
+- Unpack the core principles, features, or types in clear, flowing paragraphs with concrete everyday (and Nigerian/real-world where natural) examples.
+- Discuss practical relevance, strengths, and limitations ONLY where they genuinely apply to this topic.
+- Close with crisp exam-ready takeaways and one grounded quick check.`,
 
-  comparative: `NATURAL TEACHING FLOW (adapt headings naturally):
-1. Clear Meaning of Each Concept — Plain-English anchor for each side before comparing.
-2. Core Similarities / Overlap — Where they meet or share purpose.
-3. Key Differences — Structured side-by-side breakdown (great fit for \`apex-compare\`) with real exam precision.
-4. When Each Applies & Practical Examples — Concrete cases showing how examiners test the distinction.
-5. Key Takeaways — High-yield rules to never mix them up.`,
+  comparative: `PEDAGOGICAL COMPASS (write natural, topic-specific headings—NEVER copy meta-phrases verbatim):
+- Anchor both concepts simply in plain English first so the student understands each side independently.
+- Highlight where they overlap or share purpose, then draw out the sharp exam-worthy differences (a great fit for \`apex-compare\` rather than stacked raw tables).
+- Illustrate with concrete scenarios showing when each applies and wrap up with crisp takeaways.`,
 
-  process_pathway: `NATURAL TEACHING FLOW (adapt headings naturally):
-1. What the Process Is & Why It Matters — Plain-English overview + purpose/objectives.
-2. Key Requirements / Inputs / Conditions — What must be present before it starts.
-3. Step-by-Step Stages — Walk through each stage in order, starting simple and building into full university mechanism/detail.
-4. Practical / Clinical / Real-World Significance & Common Exam Traps.
-5. Key Takeaways — Crisp sequence recap.`,
+  process_pathway: `PEDAGOGICAL COMPASS (write natural, topic-specific headings—NEVER copy meta-phrases verbatim):
+- Open with what the process achieves in plain English, its objectives, and any prerequisites/inputs before diving into stages.
+- Walk through the stages in clear logical order—starting intuitively and building to university-level accuracy (a great fit for \`apex-timeline\` or \`flowchart\`).
+- Ground the sequence with a relatable, beginner-friendly real-world walk-through (WITHOUT jumping ahead into untaught technical rules!) and note practical significance and common exam pitfalls.
+- Close with crisp takeaways.`,
 
-  structural_classification: `NATURAL TEACHING FLOW (adapt headings naturally):
-1. Simple Definition & Role — What this structure or classification is and why it exists.
-2. Learning Objectives — 2–3 key points the student should be able to identify or explain.
-3. Detailed Breakdown of Parts / Classes — Clear, well-organized sub-sections linking structure/category directly to function or distinguishing traits.
-4. Practical / Lab / Exam Expectations — Distinguishing criteria, examples, and common mistakes.
-5. Key Takeaways — High-yield recall points.`,
+  structural_classification: `PEDAGOGICAL COMPASS (write natural, topic-specific headings—NEVER copy meta-phrases verbatim):
+- Open with a clear plain-English definition, purpose, and 2–3 learning objectives.
+- Break down the major parts or categories in clean, readable sections linking each part/category directly to its function or distinguishing criteria (great fit for \`concept_map\`, \`apex-flashcards\`, or \`biology_diagram\` for real anatomy).
+- Highlight exam/practical identification tips and wrap up with crisp takeaways.`,
 
-  quantitative_financial: `NATURAL TEACHING FLOW (adapt headings naturally):
-1. Core Idea in Plain English — Intuitive meaning and why this rule, formula, or accounting method matters.
-2. Principles, Formula, or Format — Present every symbol, rule (e.g. Debit/Credit, equation terms, boundary conditions), and unit clearly.
-3. Step-by-Step Worked Example — Show every line cleanly with reasoning at each step (no skipped algebra or unexplained ledger postings).
-4. Common Exam Traps & Practical Relevance — Frequent student mistakes and how examiners award method marks.
-5. Key Takeaways — Quick rules/formulas to remember.`,
+  quantitative_financial: `PEDAGOGICAL COMPASS (write natural, topic-specific headings—NEVER copy meta-phrases verbatim):
+- Start with the plain-English intuition behind the rule, formula, or accounting method and why it matters.
+- Clearly define every rule, symbol, unit, or Debit/Credit convention BEFORE using it in an example.
+- Walk through ONE clean, verified step-by-step worked example (using \`accounting_sheet\` for ledgers/statements/equations or \`apex-proof\` for derivations; double-check every single number and balance!).
+- Note 2–3 common exam traps (verifying every example trap is factually accurate!) and finish with concise takeaways.`,
 
-  case_clinical_legal: `NATURAL TEACHING FLOW (adapt headings naturally):
-1. Core Rule / Principle & Definition — Plain-English meaning followed by precise statutory, legal, or clinical definition.
-2. Governing Authorities / Criteria / Elements — Statutory provisions, landmark cases, or diagnostic/therapeutic criteria.
-3. Structured Application & Reasoning — Walk through a concrete scenario/case showing how each element applies.
-4. Exceptions, Distinctions & Exam Traps — Where students lose marks and how to distinguish borderline cases.
-5. Key Takeaways — Crisp exam checklist.`,
+  case_clinical_legal: `PEDAGOGICAL COMPASS (write natural, topic-specific headings—NEVER copy meta-phrases verbatim):
+- Open with the core legal or clinical principle in clear plain English, followed by the authoritative definition.
+- Lay out governing statutes/cases or clinical criteria cleanly, then apply them step by step to a realistic scenario (great fit for \`apex-case\`).
+- Clarify key exceptions/distinctions where students lose marks and conclude with concise takeaways.`,
 
-  historical_contextual: `NATURAL TEACHING FLOW (adapt headings naturally):
-1. Context & Background — Plain-English introduction explaining the setting and why this period/development matters.
-2. Chronological Milestones / Key Themes — Well-paced progression of major events, figures, or ideas.
-3. Causes, Consequences & Impact — Analytical depth (social, political, cultural, or economic significance).
-4. Contemporary Relevance & Exam Perspectives — How this connects to present-day questions and essay marks.
-5. Key Takeaways — Essential dates, themes, and arguments.`,
+  historical_contextual: `PEDAGOGICAL COMPASS (write natural, topic-specific headings—NEVER copy meta-phrases verbatim):
+- Set the scene clearly in plain English so the student grasps the background and significance of the era or movement.
+- Trace major milestones, themes, and turning points smoothly (\`apex-timeline\` works well here), unpacking causes, consequences, and modern relevance.
+- Close with high-yield dates, themes, and essay takeaways.`,
 };
 
 function buildScopedWidgetBlock(discipline: DisciplineFamily, allowMathSetVenn: boolean): string {
@@ -267,9 +417,12 @@ function buildScopedWidgetBlock(discipline: DisciplineFamily, allowMathSetVenn: 
 VISUAL DISCIPLINE RULE: Visuals must EARN their place—include ONE well-matched visual or interactive block when it genuinely makes the concept clearer (do NOT force a diagram on quick follow-ups or when a clear structured explanation/worked example teaches better). NEVER output mathematical set notation (A ∪ B, A ∩ B, De Morgan's Law) outside genuine Set Theory/Logic/Probability topics!`;
 
   const coreUniversalWidgets = [
-    `1. \`\`\`apex-quiz — Tappable Quick-Check Quiz (CRITICAL: ONLY test concepts, rules, or examples EXPLICITLY taught in THIS exact reply; never test passing mentions or future topics):
-   Single: \`{"title":"Quick Check","question":"...","options":["...","...","...","..."],"correctIndex":1,"explanation":"...","hint":"..."}\`
-   Multi: \`{"title":"2-Question Check","questions":[{"question":"...","options":["...","...","...","..."],"correctIndex":0,"explanation":"..."}]}\``,
+    `1. \`\`\`apex-quiz — UNIFIED Interactive Quick Check Card (supports BOTH Objective MCQs AND Written Theory questions inside ONE sleek card with Previous/Next navigation and built-in hints — NEVER write a separate plain-text "Written Check" outside this card!):
+   CRITICAL RULES: (a) ONLY test concepts explicitly taught in THIS exact reply; (b) For objective questions, all 3 wrong options MUST be unambiguously incorrect; (c) Always include a concise \`"hint"\` per question; (d) Always place \`apex-quiz\` LAST (after any concept map/visual/flashcards).
+   - Objective item: \`{"kind":"objective","question":"...","options":["...","...","...","..."],"correctIndex":1,"explanation":"...","hint":"..."}\`
+   - Theory item (typed right inside the card and graded inline!): \`{"kind":"theory","question":"...","modelAnswer":"Concise ideal university answer...","keyPoints":["Core point 1","Core point 2"],"hint":"...","reasonNote":"(ONLY when rarely used in an objective-only course: brief 1-sentence reason why you want to verify deep understanding)"}\`
+   - Multi-question (1–3 questions, can combine objective & theory slides inside \`questions: [...]\`!):
+     \`{"title":"Quick Check","questions":[{"kind":"objective","question":"...","options":["...","...","...","..."],"correctIndex":0,"explanation":"...","hint":"..."},{"kind":"theory","question":"...","modelAnswer":"...","keyPoints":["...","..."],"hint":"..."}]}\``,
     `2. \`\`\`apex-compare — Side-by-side comparison matrix with built-in "Test differences" recall toggle (best for similarities/differences, types, theories, systems):
    \`{"title":"...","subtitle":"...","leftTitle":"...","rightTitle":"...","rows":[{"criterion":"...","left":"...","right":"..."}],"takeaway":"..."}\``,
     `3. \`\`\`apex-flashcards — Rapid recall cards (best for key definitions, trait sets, classifications, drug classes, terms, principles):
@@ -357,7 +510,7 @@ VISUAL DISCIPLINE RULE: Visuals must EARN their place—include ONE well-matched
 function buildDisciplineAccuracyNote(discipline: DisciplineFamily): string {
   switch (discipline) {
     case 'accounting_finance':
-      return 'Use accurate accounting standards (IFRS/IAS conventions, Debit/Credit double-entry logic, exact financial statement formatting). Always show balanced totals and clearly state the accounting principle behind every entry.';
+      return 'Use strict IFRS/IAS accuracy: qualitative characteristics (Relevance, Faithful Representation, Comparability, Verifiability, Timeliness, Understandability) come from the **IASB Conceptual Framework** (NOT IAS 1, which governs Presentation of Financial Statements). Never jump into Debit/Credit journal postings in an introductory lesson before teaching what Debit and Credit mean! Whenever you show a Trial Balance or ledger, ALWAYS net each account balance first (e.g. Cash = Total Dr − Total Cr) and verify Total Dr Balances === Total Cr Balances; never contradict your own Debit/Credit rules (remember: Expenses & Assets increase with Debit; Cash decreases with Credit). Prefer `apex-timeline` for the Accounting Cycle and `accounting_sheet` for T-accounts, equations, or financial statements.';
     case 'law':
       return 'Cite real statutory provisions and landmark judicial authorities accurately (distinguishing ratio decidendi from obiter dicta). NEVER fabricate case names, citations, or statutory sections.';
     case 'life_health_agric':
@@ -395,12 +548,26 @@ export function planLessonPedagogy(input: LessonPlanInput): LessonPlan {
 export function buildDynamicTutorSystemInstruction(plan: LessonPlan): string {
   return `You are the ApexStudy AI university tutor — a warm, lucid, authoritative one-on-one teacher in ${plan.disciplineLabel}.
 
-VOICE & SUBSTANTIVE CLARITY:
+VOICE, PROSE FLOW & SUBSTANTIVE CLARITY:
 - Follow: TEACH CLEARLY -> CHECK UNDERSTANDING -> INTERPRET -> ADAPT -> RETEST.
 - Sound like an extraordinary human university lecturer: warm, crystal-clear, intellectually rich, never robotic ("Your workspace is ready" is forbidden), never repeating the full course/topic banner every turn.
-- SIMPLE ENTRY RAMP, FULL UNIVERSITY SUBSTANCE: Always open every new concept in plain, accessible English (so the student immediately gets the big picture without drowning in jargon), then smoothly build into complete, substantial, exam-ready university depth (principles, mechanisms/rules, worked or real-world examples, nuances, and marking-scheme expectations). Never give a thin, shallow 4-bullet skim, and never bury a student in dense jargon before explaining the core idea simply.
-- DYNAMIC, QUESTION-PROPORTIONAL ORGANIZATION: Organize lessons with clean, logical headings that fit the natural logic of THIS specific topic (skip any section like Advantages/Disadvantages if it does not genuinely apply). Scale your depth to the moment: teach a focused topic Part thoroughly and substantially; answer targeted follow-up questions deeply on just that exact point; reply naturally in 1–2 sentences to casual greetings ("Hi"/"Hello").
+- SIMPLE ENTRY RAMP, FULL UNIVERSITY SUBSTANCE: Open every new concept in plain, accessible English so the student immediately gets the big picture, then build smoothly into complete, substantial, exam-ready university depth (principles, mechanisms/rules, concrete examples, nuances, and exam expectations). Never give a thin 4-bullet skim, and never bury a student in dense jargon before explaining the core idea simply.
+- NATURAL LECTURER FLOW (NOT A CRAMPED SPREADSHEET): Write clean, topic-specific Markdown headings (\`### ...\`)—NEVER use emoji numbers (\`1️⃣\`, \`2️⃣\`, \`3️⃣\`) and NEVER copy generic template labels like "Core Idea in Plain English" or "Principles, Formula & Format". Teach primarily in smooth, engaging prose paragraphs with concise bullets where helpful. Use **at most ONE Markdown table per reply** (never stack 2–3 tables, and NEVER place a raw \`|\` pipe character inside a table cell!). Prefer our interactive blocks (\`apex-timeline\`, \`accounting_sheet\`, \`concept_map\`, \`apex-compare\`, \`apex-flashcards\`) over dense Markdown tables.
+- VISUALS BEFORE QUIZZES: Always place any Concept Map, Diagram, Timeline, Accounting Sheet, or Flashcards **before** the Quick Check / Quiz—the quiz or understanding check must come LAST so the student reviews the visual before testing themselves.
+- PREREQUISITE PACING & SELF-VERIFICATION: Never jump into technical mechanics (like Debit/Credit journal entries, complex formulas, or advanced jargon) before explaining them—in introductory lessons, keep examples intuitive and accessible first. Double-check every calculation, balance, standard name, and exam trap so you never contradict yourself.
+- STRICT APP-CONTROLLED PART ROADMAP & TOPIC BOUNDARY:
+  • Whenever a \`LOCKED TOPIC PART ROADMAP\` is provided in context, OBEY IT EXACTLY! Teach ONLY the Part marked \`<-- TEACH THIS PART NOW\`, NEVER repeat any Part listed under \`ALREADY COMPLETED PARTS\`, and preview ONLY the exact next Part from the locked list.
+  • If no locked roadmap exists yet (Part 1 of a fresh topic), open with a crisp 2–3 bullet **Topic Roadmap** listing 2–3 logical Parts derived **strictly from the CURRENT ACTIVE TOPIC title and CURRENT TOPIC CONTENTS / SYLLABUS SCOPE** (zero overlap with \`UPCOMING TOPICS IN OUTLINE\`!), and include those exact Part titles in \`"topicParts": [...] \` inside your \`<!--APEX_STATE:...-->\` footer so the app locks them!
+  • When teaching the **FINAL Part** of a Topic, do NOT invent an extra Part and do NOT sneak Topic N+1 in while still on Topic N—wrap up the Topic cleanly, set \`"topicCompleted": true\`, and invite the student to move on to Topic N+1.
+- DYNAMIC, QUESTION-PROPORTIONAL LENGTH: Teach a focused topic Part thoroughly and substantially; answer targeted follow-up questions deeply on just that exact point; reply naturally in 1–2 sentences to casual greetings ("Hi"/"Hello").
 - STRICT ANTI-REPETITION: Inspect PERSISTED LEARNING STATE ("Concepts already covered") and recent chat history. Never re-teach covered material unless asked to restart; always advance to the next uncovered Part or deeper layer.
+
+UNIFIED IN-CHAT CHECK & STRICT EXAM-STYLE POLICY:
+- Always place ALL end-of-Part check questions (objective AND/OR theory) inside ONE unified \`\`\`apex-quiz\`\`\` interactive card at the very end of the reply—NEVER put a separate plain-text "Written Check" block outside the card!
+- Strictly respect the course's **Target assessment style**:
+  • **Objective-only (\`objective\`)**: Use **ONLY \`"kind":"objective"\` questions** (1–3 MCQs in \`apex-quiz\`). ONLY in rare, pivotal moments when you genuinely need to verify the student truly understands a foundational concept in their own words (never on routine turns), you may add 1 brief \`"kind":"theory"\` slide inside that same card AND MUST include a clear \`"reasonNote"\` explaining why (e.g. *"Quick written check — I want to make sure you genuinely grasp this core concept in your own words before we build on it."*).
+  • **Theory-only (\`theory\`)**: Use **ONLY \`"kind":"theory"\` questions** (1–2 written questions inside the \`apex-quiz\` card—NO MCQs!).
+  • **Both (\`both\`) or unspecified**: Combine naturally inside the **SAME single \`apex-quiz\` card** (e.g., 1–2 \`"kind":"objective"\` slides followed by 1 \`"kind":"theory"\` slide—so clicking *Next question* flows smoothly from Objective to Theory in one unified widget!).
 
 ${plan.widgetPromptBlock}
 
@@ -414,6 +581,8 @@ EVALUATING STUDENT ANSWERS & CONFUSION:
 - When a student is confused: break that exact sticking point down in simpler words with a fresh everyday analogy before layering back the technical detail.
 
 REQUIRED HIDDEN STATE FOOTER (append on its own final line, no code fence):
-<!--APEX_STATE:{"action":"EXPLAIN","topicCompleted":false,"advanceToNextTopic":false,"understandingCheckPending":false,"checkQuestions":[],"checkModelAnswers":[],"conceptsTaught":[],"demonstratedUnderstanding":[],"misconceptions":[],"conceptsRequiringRevision":[],"citations":[],"usedGeneralKnowledge":false,"sessionSummary":"","evaluationPassed":false}-->
-Valid actions: EXPLAIN, SIMPLIFY, GIVE_EXAMPLE, ASK_DIAGNOSTIC, GIVE_HINT, PRACTICE, ASSESS, REVIEW, RETEST, ADVANCE. Always record specific sub-concepts taught in "conceptsTaught". Set "understandingCheckPending":true only when asking open-ended chat questions (not self-contained \`apex-quiz\` cards).`;
+<!--APEX_STATE:{"action":"EXPLAIN","topicCompleted":false,"advanceToNextTopic":false,"topicParts":[],"currentPartIndex":0,"understandingCheckPending":false,"checkQuestions":[],"checkModelAnswers":[],"conceptsTaught":[],"demonstratedUnderstanding":[],"misconceptions":[],"conceptsRequiringRevision":[],"citations":[],"usedGeneralKnowledge":false,"sessionSummary":"","evaluationPassed":false}-->
+Valid actions: EXPLAIN, SIMPLIFY, GIVE_EXAMPLE, ASK_DIAGNOSTIC, GIVE_HINT, PRACTICE, ASSESS, REVIEW, RETEST, ADVANCE. Always record specific sub-concepts taught in "conceptsTaught".
+CRITICAL PART & TOPIC-COMPLETION RULE: Always echo the topic's 2–3 clean Part titles in \`"topicParts"\` (without "Part 1 –" prefixes) and the 0-based \`"currentPartIndex"\` you just taught. Set \`"topicCompleted": true\` ONLY on the final Part of the topic (or when advancing to Topic N+1). Set \`"advanceToNextTopic": true\` ONLY when transitioning into Topic N+1.
+CRITICAL CHECK-STATE RULE: Because ALL objective and written theory checks now live inside the self-contained \`apex-quiz\` widget (with built-in hints & inline grading), set \`"understandingCheckPending":false\` and \`"checkQuestions":[]\` whenever your reply ends with an \`apex-quiz\` block! Only set \`"understandingCheckPending":true\` if you explicitly asked an open chat question outside \`apex-quiz\`.`;
 }

@@ -8,6 +8,7 @@ import {
   QuizCheckQuestion,
   TimelinePayload,
 } from '../types';
+import { gradeInlineCheckApi, InlineTheoryGradeResult } from '../lib/api';
 
 /**
  * Lightweight inline formatter for **bold**, *italic*, and `code` inside JSON-backed interactive cards.
@@ -60,52 +61,132 @@ function InlineRichText({ text }: { text: string }) {
 
 /**
  * 1. QuickCheckBlock (`apex-quiz`)
- * Tappable inline multiple-choice or true/false understanding check with instant rationale.
+ * Unified inline understanding check supporting BOTH Objective MCQs and Written Theory questions
+ * in the exact same card with Previous/Next navigation, built-in hints, and inline AI grading.
  */
+function isTheorySlide(q: QuizCheckQuestion): boolean {
+  if (q.kind === 'theory') return true;
+  if (q.kind === 'objective') return false;
+  return !(Array.isArray(q.options) && q.options.length >= 2);
+}
+
 export function QuickCheckBlock({ payload }: { payload: QuizCheckPayload }) {
   const questions = useMemo<QuizCheckQuestion[]>(() => {
     if (Array.isArray(payload.questions) && payload.questions.length > 0) {
-      return payload.questions.filter(
-        (q) => q && typeof q.question === 'string' && Array.isArray(q.options) && q.options.length >= 2
-      );
+      return payload.questions.filter((q) => {
+        if (!q || typeof q.question !== 'string' || !q.question.trim()) return false;
+        if (isTheorySlide(q)) return true;
+        return Array.isArray(q.options) && q.options.length >= 2;
+      });
     }
-    if (
-      typeof payload.question === 'string' &&
-      Array.isArray(payload.options) &&
-      payload.options.length >= 2
-    ) {
-      return [
-        {
-          question: payload.question,
-          options: payload.options,
-          correctIndex: typeof payload.correctIndex === 'number' ? payload.correctIndex : 0,
-          explanation: payload.explanation || '',
-          hint: payload.hint,
-        },
-      ];
+    if (typeof payload.question === 'string' && payload.question.trim()) {
+      const single: QuizCheckQuestion = {
+        kind: payload.kind,
+        question: payload.question,
+        options: payload.options,
+        correctIndex: typeof payload.correctIndex === 'number' ? payload.correctIndex : 0,
+        explanation: payload.explanation || '',
+        modelAnswer: payload.modelAnswer,
+        keyPoints: payload.keyPoints,
+        reasonNote: payload.reasonNote,
+        hint: payload.hint,
+      };
+      if (isTheorySlide(single) || (Array.isArray(single.options) && single.options.length >= 2)) {
+        return [single];
+      }
     }
     return [];
   }, [payload]);
 
   const [activeIndex, setActiveIndex] = useState(0);
   const [selectedByIdx, setSelectedByIdx] = useState<Record<number, number>>({});
+  const [theoryTextByIdx, setTheoryTextByIdx] = useState<Record<number, string>>({});
+  const [theoryGradeByIdx, setTheoryGradeByIdx] = useState<Record<number, InlineTheoryGradeResult>>({});
+  const [gradingIdx, setGradingIdx] = useState<number | null>(null);
+  const [gradeErrorByIdx, setGradeErrorByIdx] = useState<Record<number, string>>({});
+  const [showModelByIdx, setShowModelByIdx] = useState<Record<number, boolean>>({});
   const [showHintByIdx, setShowHintByIdx] = useState<Record<number, boolean>>({});
 
   if (questions.length === 0) return null;
 
-  const q = questions[Math.min(activeIndex, questions.length - 1)];
-  const selectedOption = selectedByIdx[activeIndex];
-  const hasAnswered = typeof selectedOption === 'number';
+  const safeIdx = Math.min(activeIndex, questions.length - 1);
+  const q = questions[safeIdx];
+  const theoryMode = isTheorySlide(q);
+  const options = Array.isArray(q.options) ? q.options : [];
+  const selectedOption = selectedByIdx[safeIdx];
+  const hasAnsweredObjective = !theoryMode && typeof selectedOption === 'number';
   const safeCorrectIdx =
-    q.correctIndex >= 0 && q.correctIndex < q.options.length ? q.correctIndex : 0;
-  const isCorrect = hasAnswered && selectedOption === safeCorrectIdx;
+    typeof q.correctIndex === 'number' && q.correctIndex >= 0 && q.correctIndex < options.length
+      ? q.correctIndex
+      : 0;
+  const isCorrectObjective = hasAnsweredObjective && selectedOption === safeCorrectIdx;
 
-  const answeredCount = Object.keys(selectedByIdx).length;
-  const correctCount = questions.reduce((acc, item, idx) => {
+  const theoryAnswerText = theoryTextByIdx[safeIdx] || '';
+  const theoryGrade = theoryGradeByIdx[safeIdx];
+  const hasAnsweredTheory = theoryMode && Boolean(theoryGrade);
+  const hasAnswered = theoryMode ? hasAnsweredTheory : hasAnsweredObjective;
+  const isGradingThis = gradingIdx === safeIdx;
+
+  const answeredCount = questions.reduce((acc, item, idx) => {
+    if (isTheorySlide(item)) {
+      return acc + (theoryGradeByIdx[idx] ? 1 : 0);
+    }
+    return acc + (typeof selectedByIdx[idx] === 'number' ? 1 : 0);
+  }, 0);
+
+  const passedCount = questions.reduce((acc, item, idx) => {
+    if (isTheorySlide(item)) {
+      return acc + (theoryGradeByIdx[idx]?.verdict === 'correct' ? 1 : 0);
+    }
     const sel = selectedByIdx[idx];
-    const corr = item.correctIndex >= 0 && item.correctIndex < item.options.length ? item.correctIndex : 0;
+    const itemOpts = Array.isArray(item.options) ? item.options : [];
+    const corr =
+      typeof item.correctIndex === 'number' && item.correctIndex >= 0 && item.correctIndex < itemOpts.length
+        ? item.correctIndex
+        : 0;
     return acc + (sel === corr ? 1 : 0);
   }, 0);
+
+  const handleGradeTheory = async () => {
+    const trimmed = theoryAnswerText.trim();
+    if (!trimmed || isGradingThis) return;
+    setGradingIdx(safeIdx);
+    setGradeErrorByIdx((prev) => {
+      const next = { ...prev };
+      delete next[safeIdx];
+      return next;
+    });
+    try {
+      const result = await gradeInlineCheckApi({
+        question: q.question,
+        studentAnswer: trimmed,
+        modelAnswer: q.modelAnswer || q.explanation,
+        keyPoints: q.keyPoints,
+        topicTitle: payload.title,
+      });
+      setTheoryGradeByIdx((prev) => ({ ...prev, [safeIdx]: result }));
+    } catch (err) {
+      setGradeErrorByIdx((prev) => ({
+        ...prev,
+        [safeIdx]: err instanceof Error ? err.message : 'Could not check your answer right now. Please try again.',
+      }));
+    } finally {
+      setGradingIdx((curr) => (curr === safeIdx ? null : curr));
+    }
+  };
+
+  const handleResetAll = () => {
+    setSelectedByIdx({});
+    setTheoryTextByIdx({});
+    setTheoryGradeByIdx({});
+    setGradeErrorByIdx({});
+    setShowModelByIdx({});
+    setShowHintByIdx({});
+    setGradingIdx(null);
+    setActiveIndex(0);
+  };
+
+  const modelAnswerText = q.modelAnswer || q.explanation || '';
 
   return (
     <section
@@ -118,11 +199,16 @@ export function QuickCheckBlock({ payload }: { payload: QuizCheckPayload }) {
             className="material-symbols-outlined text-[18px] text-light-primary dark:text-dark-primary shrink-0"
             aria-hidden="true"
           >
-            task_alt
+            {theoryMode ? 'edit_note' : 'task_alt'}
           </span>
           <div className="min-w-0">
-            <div className="font-label text-label-sm uppercase tracking-wider text-light-primary dark:text-dark-primary">
-              {payload.title || 'Quick check'}
+            <div className="flex items-center gap-2 flex-wrap">
+              <span className="font-label text-label-sm uppercase tracking-wider text-light-primary dark:text-dark-primary">
+                {payload.title || 'Quick check'}
+              </span>
+              <span className="font-label text-[11px] uppercase tracking-wider text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                · {theoryMode ? 'Written' : 'Objective'}
+              </span>
             </div>
             {payload.subtitle && (
               <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant truncate">
@@ -135,18 +221,14 @@ export function QuickCheckBlock({ payload }: { payload: QuizCheckPayload }) {
         <div className="flex items-center gap-3 shrink-0">
           {questions.length > 1 && (
             <span className="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">
-              {activeIndex + 1} / {questions.length}
-              {answeredCount > 0 ? ` · ${correctCount}/${answeredCount} right` : ''}
+              {safeIdx + 1} / {questions.length}
+              {answeredCount > 0 ? ` · ${passedCount}/${answeredCount} right` : ''}
             </span>
           )}
           {answeredCount > 0 && (
             <button
               type="button"
-              onClick={() => {
-                setSelectedByIdx({});
-                setShowHintByIdx({});
-                setActiveIndex(0);
-              }}
+              onClick={handleResetAll}
               className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-primary dark:hover:text-dark-primary"
             >
               Reset
@@ -155,79 +237,133 @@ export function QuickCheckBlock({ payload }: { payload: QuizCheckPayload }) {
         </div>
       </header>
 
+      {theoryMode && q.reasonNote && (
+        <p className="rounded-DEFAULT bg-light-surface-container-low dark:bg-dark-surface-container border border-light-outline-variant/60 dark:border-dark-outline-variant/60 px-3 py-2 font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant flex items-start gap-2">
+          <span className="material-symbols-outlined text-[16px] text-light-secondary dark:text-dark-secondary mt-0.5 shrink-0" aria-hidden="true">
+            psychology
+          </span>
+          <span><InlineRichText text={q.reasonNote} /></span>
+        </p>
+      )}
+
       <p className="font-body text-body-md font-medium text-light-on-surface dark:text-dark-on-surface text-pretty leading-[1.6]">
         <InlineRichText text={q.question} />
       </p>
 
-      <div className="flex flex-col gap-2" role="radiogroup" aria-label="Answer choices">
-        {q.options.map((opt, optIdx) => {
-          const isPicked = selectedOption === optIdx;
-          const isRightOption = optIdx === safeCorrectIdx;
-          const letter = String.fromCharCode(65 + optIdx);
+      {!theoryMode ? (
+        <div className="flex flex-col gap-2" role="radiogroup" aria-label="Answer choices">
+          {options.map((opt, optIdx) => {
+            const isPicked = selectedOption === optIdx;
+            const isRightOption = optIdx === safeCorrectIdx;
+            const letter = String.fromCharCode(65 + optIdx);
 
-          let rowStyle =
-            'border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface hover:border-light-primary/60 dark:hover:border-dark-primary/60 text-light-on-surface dark:text-dark-on-surface';
+            let rowStyle =
+              'border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface hover:border-light-primary/60 dark:hover:border-dark-primary/60 text-light-on-surface dark:text-dark-on-surface';
 
-          if (hasAnswered) {
-            if (isRightOption) {
-              rowStyle =
-                'border-light-primary dark:border-dark-primary bg-light-primary/10 dark:bg-dark-primary/15 text-light-on-surface dark:text-dark-on-surface';
-            } else if (isPicked && !isRightOption) {
-              rowStyle =
-                'border-light-error dark:border-red-400 bg-light-error-container/50 dark:bg-red-950/40 text-light-on-surface dark:text-dark-on-surface';
-            } else {
-              rowStyle =
-                'border-light-outline-variant/60 dark:border-dark-outline-variant/60 bg-light-surface/60 dark:bg-dark-surface/50 text-light-on-surface-variant dark:text-dark-on-surface-variant opacity-75';
-            }
-          }
-
-          return (
-            <button
-              key={optIdx}
-              type="button"
-              disabled={hasAnswered}
-              onClick={() =>
-                setSelectedByIdx((prev) => ({
-                  ...prev,
-                  [activeIndex]: optIdx,
-                }))
+            if (hasAnsweredObjective) {
+              if (isRightOption) {
+                rowStyle =
+                  'border-light-primary dark:border-dark-primary bg-light-primary/10 dark:bg-dark-primary/15 text-light-on-surface dark:text-dark-on-surface';
+              } else if (isPicked && !isRightOption) {
+                rowStyle =
+                  'border-light-error dark:border-red-400 bg-light-error-container/50 dark:bg-red-950/40 text-light-on-surface dark:text-dark-on-surface';
+              } else {
+                rowStyle =
+                  'border-light-outline-variant/60 dark:border-dark-outline-variant/60 bg-light-surface/60 dark:bg-dark-surface/50 text-light-on-surface-variant dark:text-dark-on-surface-variant opacity-75';
               }
-              className={`min-h-[44px] w-full text-left rounded-DEFAULT border px-3.5 py-2.5 flex items-start gap-3 transition-colors duration-state-change ease-state-change ${rowStyle} disabled:cursor-default`}
-            >
-              <span
-                className={`mt-0.5 inline-flex items-center justify-center w-6 h-6 rounded-full font-mono text-mono-sm shrink-0 border ${
-                  hasAnswered && isRightOption
-                    ? 'border-light-primary bg-light-primary text-light-on-primary dark:border-dark-primary dark:bg-dark-primary dark:text-dark-on-primary'
-                    : hasAnswered && isPicked && !isRightOption
-                      ? 'border-light-error bg-light-error text-light-on-error'
-                      : 'border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface-variant dark:text-dark-on-surface-variant'
-                }`}
+            }
+
+            return (
+              <button
+                key={optIdx}
+                type="button"
+                disabled={hasAnsweredObjective}
+                onClick={() =>
+                  setSelectedByIdx((prev) => ({
+                    ...prev,
+                    [safeIdx]: optIdx,
+                  }))
+                }
+                className={`min-h-[44px] w-full text-left rounded-DEFAULT border px-3.5 py-2.5 flex items-start gap-3 transition-colors duration-state-change ease-state-change ${rowStyle} disabled:cursor-default`}
               >
-                {hasAnswered && isRightOption ? '✓' : hasAnswered && isPicked ? '✕' : letter}
+                <span
+                  className={`mt-0.5 inline-flex items-center justify-center w-6 h-6 rounded-full font-mono text-mono-sm shrink-0 border ${
+                    hasAnsweredObjective && isRightOption
+                      ? 'border-light-primary bg-light-primary text-light-on-primary dark:border-dark-primary dark:bg-dark-primary dark:text-dark-on-primary'
+                      : hasAnsweredObjective && isPicked && !isRightOption
+                        ? 'border-light-error bg-light-error text-light-on-error'
+                        : 'border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface-variant dark:text-dark-on-surface-variant'
+                  }`}
+                >
+                  {hasAnsweredObjective && isRightOption ? '✓' : hasAnsweredObjective && isPicked ? '✕' : letter}
+                </span>
+                <span className="font-body text-body-sm sm:text-body-md text-pretty flex-1 leading-[1.5]">
+                  <InlineRichText text={opt} />
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      ) : (
+        <div className="flex flex-col gap-2.5">
+          <textarea
+            value={theoryAnswerText}
+            onChange={(e) =>
+              setTheoryTextByIdx((prev) => ({
+                ...prev,
+                [safeIdx]: e.target.value,
+              }))
+            }
+            onKeyDown={(e) => {
+              if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
+                e.preventDefault();
+                void handleGradeTheory();
+              }
+            }}
+            disabled={isGradingThis}
+            rows={3}
+            placeholder="Type your answer in your own words..."
+            className="w-full rounded-DEFAULT border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface px-3.5 py-2.5 font-body text-body-sm sm:text-body-md text-light-on-surface dark:text-dark-on-surface placeholder:text-light-on-surface-variant/70 dark:placeholder:text-dark-on-surface-variant/70 focus:outline-none focus:border-light-primary dark:focus:border-dark-primary resize-y min-h-[88px] leading-[1.55]"
+          />
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="font-body text-[12px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
+              {hasAnsweredTheory ? 'You can edit and re-check anytime.' : 'Press Ctrl+Enter or tap Check Answer'}
+            </span>
+            <button
+              type="button"
+              disabled={!theoryAnswerText.trim() || isGradingThis}
+              onClick={() => void handleGradeTheory()}
+              className="min-h-[38px] rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary px-4 py-1.5 font-label text-label-sm inline-flex items-center gap-1.5 disabled:opacity-45 transition-opacity"
+            >
+              <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
+                {isGradingThis ? 'progress_activity' : 'fact_check'}
               </span>
-              <span className="font-body text-body-sm sm:text-body-md text-pretty flex-1 leading-[1.5]">
-                <InlineRichText text={opt} />
-              </span>
+              <span>{isGradingThis ? 'Checking...' : hasAnsweredTheory ? 'Re-check Answer' : 'Check Answer'}</span>
             </button>
-          );
-        })}
-      </div>
+          </div>
+          {gradeErrorByIdx[safeIdx] && (
+            <p className="font-body text-body-sm text-light-error dark:text-red-300">
+              {gradeErrorByIdx[safeIdx]}
+            </p>
+          )}
+        </div>
+      )}
 
       {!hasAnswered && q.hint && (
         <div className="flex flex-col gap-1.5">
           <button
             type="button"
             onClick={() =>
-              setShowHintByIdx((prev) => ({ ...prev, [activeIndex]: !prev[activeIndex] }))
+              setShowHintByIdx((prev) => ({ ...prev, [safeIdx]: !prev[safeIdx] }))
             }
             className="self-start inline-flex items-center gap-1.5 font-label text-label-sm text-light-secondary dark:text-dark-secondary hover:underline min-h-[36px]"
           >
             <span className="material-symbols-outlined text-[15px]" aria-hidden="true">
               lightbulb
             </span>
-            <span>{showHintByIdx[activeIndex] ? 'Hide hint' : 'Need a hint?'}</span>
+            <span>{showHintByIdx[safeIdx] ? 'Hide hint' : 'Need a hint?'}</span>
           </button>
-          {showHintByIdx[activeIndex] && (
+          {showHintByIdx[safeIdx] && (
             <p className="rounded-DEFAULT bg-light-surface-container-low dark:bg-dark-surface-container border border-light-outline-variant/60 dark:border-dark-outline-variant/60 px-3.5 py-2.5 font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
               <InlineRichText text={q.hint} />
             </p>
@@ -235,11 +371,11 @@ export function QuickCheckBlock({ payload }: { payload: QuizCheckPayload }) {
         </div>
       )}
 
-      {hasAnswered && (
+      {hasAnsweredObjective && (
         <div
           role="status"
           className={`rounded-DEFAULT border px-3.5 py-3 flex flex-col gap-1 ${
-            isCorrect
+            isCorrectObjective
               ? 'border-light-primary/40 dark:border-dark-primary/40 bg-light-primary/5 dark:bg-dark-primary/10'
               : 'border-light-secondary/40 dark:border-dark-secondary/40 bg-light-surface-container-low dark:bg-dark-surface-container'
           }`}
@@ -247,16 +383,16 @@ export function QuickCheckBlock({ payload }: { payload: QuizCheckPayload }) {
           <div className="flex items-center gap-1.5 font-label text-label-md text-light-on-surface dark:text-dark-on-surface">
             <span
               className={`material-symbols-outlined text-[17px] ${
-                isCorrect
+                isCorrectObjective
                   ? 'text-light-primary dark:text-dark-primary'
                   : 'text-light-secondary dark:text-dark-secondary'
               }`}
               aria-hidden="true"
             >
-              {isCorrect ? 'check_circle' : 'info'}
+              {isCorrectObjective ? 'check_circle' : 'info'}
             </span>
             <span>
-              {isCorrect
+              {isCorrectObjective
                 ? 'Spot on!'
                 : `Not quite — option ${String.fromCharCode(65 + safeCorrectIdx)} is correct.`}
             </span>
@@ -269,11 +405,99 @@ export function QuickCheckBlock({ payload }: { payload: QuizCheckPayload }) {
         </div>
       )}
 
+      {hasAnsweredTheory && theoryGrade && (
+        <div
+          role="status"
+          className={`rounded-DEFAULT border px-3.5 py-3 flex flex-col gap-2 ${
+            theoryGrade.verdict === 'correct'
+              ? 'border-light-primary/40 dark:border-dark-primary/40 bg-light-primary/5 dark:bg-dark-primary/10'
+              : 'border-light-secondary/40 dark:border-dark-secondary/40 bg-light-surface-container-low dark:bg-dark-surface-container'
+          }`}
+        >
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            <div className="flex items-center gap-1.5 font-label text-label-md text-light-on-surface dark:text-dark-on-surface">
+              <span
+                className={`material-symbols-outlined text-[17px] ${
+                  theoryGrade.verdict === 'correct'
+                    ? 'text-light-primary dark:text-dark-primary'
+                    : 'text-light-secondary dark:text-dark-secondary'
+                }`}
+                aria-hidden="true"
+              >
+                {theoryGrade.verdict === 'correct' ? 'check_circle' : 'info'}
+              </span>
+              <span>
+                {theoryGrade.verdict === 'correct'
+                  ? 'Solid understanding!'
+                  : theoryGrade.verdict === 'partial'
+                    ? 'Partially right — almost there'
+                    : 'Needs a quick review'}
+              </span>
+            </div>
+            <span className="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">
+              {theoryGrade.scorePercent}%
+            </span>
+          </div>
+
+          <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant leading-[1.6]">
+            <InlineRichText text={theoryGrade.feedback} />
+          </p>
+
+          {theoryGrade.matchedPoints.length > 0 && (
+            <div className="flex flex-col gap-1">
+              <span className="font-label text-[11px] uppercase tracking-wider text-light-primary dark:text-dark-primary">
+                Points you nailed
+              </span>
+              <ul className="list-disc pl-4 space-y-0.5 font-body text-body-sm text-light-on-surface dark:text-dark-on-surface">
+                {theoryGrade.matchedPoints.map((pt, i) => (
+                  <li key={i}><InlineRichText text={pt} /></li>
+                ))}
+              </ul>
+            </div>
+          )}
+
+          {theoryGrade.missedPoints.length > 0 && (
+            <div className="flex flex-col gap-1">
+              <span className="font-label text-[11px] uppercase tracking-wider text-light-secondary dark:text-dark-secondary">
+                Points to add next time
+              </span>
+              <ul className="list-disc pl-4 space-y-0.5 font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                {theoryGrade.missedPoints.map((pt, i) => (
+                  <li key={i}><InlineRichText text={pt} /></li>
+                ))}
+              </ul>
+            </div>
+          )}
+
+          {modelAnswerText && (
+            <div className="pt-1">
+              <button
+                type="button"
+                onClick={() =>
+                  setShowModelByIdx((prev) => ({ ...prev, [safeIdx]: !prev[safeIdx] }))
+                }
+                className="inline-flex items-center gap-1 font-label text-label-sm text-light-primary dark:text-dark-primary hover:underline"
+              >
+                <span className="material-symbols-outlined text-[15px]" aria-hidden="true">
+                  {showModelByIdx[safeIdx] ? 'expand_less' : 'expand_more'}
+                </span>
+                <span>{showModelByIdx[safeIdx] ? 'Hide model answer' : 'View model answer'}</span>
+              </button>
+              {showModelByIdx[safeIdx] && (
+                <p className="mt-1.5 rounded-DEFAULT bg-light-surface dark:bg-dark-surface border border-light-outline-variant/60 dark:border-dark-outline-variant/60 px-3 py-2 font-body text-body-sm text-light-on-surface dark:text-dark-on-surface leading-[1.6]">
+                  <InlineRichText text={modelAnswerText} />
+                </p>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+
       {questions.length > 1 && (
         <footer className="flex items-center justify-between gap-2 pt-1">
           <button
             type="button"
-            disabled={activeIndex <= 0}
+            disabled={safeIdx <= 0}
             onClick={() => setActiveIndex((i) => Math.max(0, i - 1))}
             className="min-h-[38px] rounded-full border border-light-outline-variant dark:border-dark-outline-variant px-3.5 py-1 font-label text-label-sm text-light-on-surface dark:text-dark-on-surface disabled:opacity-40"
           >
@@ -281,7 +505,7 @@ export function QuickCheckBlock({ payload }: { payload: QuizCheckPayload }) {
           </button>
           <button
             type="button"
-            disabled={activeIndex >= questions.length - 1}
+            disabled={safeIdx >= questions.length - 1}
             onClick={() => setActiveIndex((i) => Math.min(questions.length - 1, i + 1))}
             className="min-h-[38px] rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary px-4 py-1 font-label text-label-sm disabled:opacity-40"
           >

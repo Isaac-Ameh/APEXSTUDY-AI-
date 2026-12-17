@@ -324,6 +324,7 @@ export function CreateWorkspaceView({ ownerId, onCancel, onCreated }: CreateWork
           order: i + 1,
           title: t.title,
           summary: t.summary,
+          parts: Array.isArray(t.parts) && t.parts.length > 0 ? t.parts : undefined,
           sourceRef: t.sourceRef,
           status: 'not_started',
         }))

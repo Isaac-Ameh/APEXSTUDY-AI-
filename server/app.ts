@@ -11,7 +11,14 @@ import {
   getConfiguredModels,
   validateAiEnvironmentAtStartup,
 } from './ai/index.js';
-import { buildDynamicTutorSystemInstruction, planLessonPedagogy } from './ai/lessonPlanner.js';
+import {
+  buildDynamicTutorSystemInstruction,
+  detectUpcomingTopicLeak,
+  extractRoadmapPartsFromMarkdown,
+  isAdvanceIntent,
+  planLessonPedagogy,
+  sanitizeTopicParts,
+} from './ai/lessonPlanner.js';
 import {
   handleAuthSync,
   handleUpdateProfile,
@@ -630,15 +637,19 @@ ${
     : ''
 }
 
-Important sizing rules:
+Important sizing & scope rules:
 - Do NOT artificially compress a full course into 4–6 generic topics.
 - Extract the genuine number of distinct teachable topics supported by the materials and university curriculum (often 8 to 20+ topics for a full semester course, or fewer only if the uploaded material truly covers just a small unit).
-- Keep each topic focused enough for one clear step-by-step study lesson, ordered logically from foundations to advanced applications.
+- Keep each topic focused enough for one clear step-by-step study lesson, ordered logically from foundations to advanced applications, with **clear non-overlapping boundaries** between adjacent topics.
 
 Materials:
 ${materialBlock || 'No uploaded materials yet; propose a complete, realistic semester topic sequence for this exact course title and level.'}
 
-Return all ordered topics with a concise 1-sentence learning objective/summary and exact source reference.`;
+Return all ordered topics with:
+- \`title\`: clear university topic title
+- \`summary\`: crisp 1–2 sentence scope statement naming the specific sub-concepts belonging ONLY to this topic
+- \`parts\`: an ordered array of **2 to 3 concise, sequential Part titles** (e.g. \`["Purpose & Users of Accounting", "Components & Flow of an AIS", "Manual vs. Computerised AIS & Controls"]\`) derived strictly from this topic's own scope with ZERO overlap with later topics
+- \`sourceRef\`: exact source reference.`;
 
     const outlineQuota = await checkQuotaAllowance(req, { kind: 'ai_utility' });
     if (!outlineQuota.allowed) {
@@ -676,9 +687,13 @@ Return all ordered topics with a concise 1-sentence learning objective/summary a
                 properties: {
                   title: { type: 'string' },
                   summary: { type: 'string' },
+                  parts: {
+                    type: 'array',
+                    items: { type: 'string' },
+                  },
                   sourceRef: { type: 'string' },
                 },
-                required: ['title', 'summary', 'sourceRef'],
+                required: ['title', 'summary', 'parts', 'sourceRef'],
                 additionalProperties: false,
               },
             },
@@ -690,12 +705,27 @@ Return all ordered topics with a concise 1-sentence learning objective/summary a
     });
 
     const parsed = parseJsonResponse<{
-      topics?: Array<{ title: string; summary: string; sourceRef: string }>;
+      topics?: Array<{ title: string; summary: string; parts?: string[]; sourceRef: string }>;
     }>(response.text);
+
+    const rawTopics = (parsed.topics || []).slice(0, 32);
+    const allTitles = rawTopics.map((t) => t.title || '');
+    const sanitizedTopics = rawTopics.map((t, idx) => ({
+      title: t.title,
+      summary: t.summary,
+      parts: sanitizeTopicParts({
+        rawParts: t.parts,
+        currentTopicIndex: idx + 1,
+        currentTopicTitle: t.title,
+        currentTopicSummary: t.summary,
+        outlineTitles: allTitles,
+      }),
+      sourceRef: t.sourceRef,
+    }));
 
     return res.json({
       origin: hasOfficialOutline ? 'provided' : 'inferred',
-      topics: (parsed.topics || []).slice(0, 32),
+      topics: sanitizedTopics,
       usage: response.usage,
     });
   } catch (err) {
@@ -1216,6 +1246,8 @@ const handleTutorStream = async (req: any, res: any) => {
       totalTopics,
       topicTitle,
       topicSummary,
+      topicParts,
+      currentPartIndex,
       outlineTitles,
       checkQuestions,
       learningState,
@@ -1247,6 +1279,8 @@ const handleTutorStream = async (req: any, res: any) => {
       totalTopics?: number;
       topicTitle?: string;
       topicSummary?: string;
+      topicParts?: string[];
+      currentPartIndex?: number;
       outlineTitles?: string[];
       checkQuestions?: string[];
       learningState?: {
@@ -1337,22 +1371,22 @@ const handleTutorStream = async (req: any, res: any) => {
     const styleDirectiveMap: Record<string, string> = {
       step_by_step: `ACTIVE LEARNING STYLE — SIMPLE, STRUCTURED & SUBSTANTIAL STEP-BY-STEP:
 - Open every concept with a crystal-clear, plain-English definition and big picture so the student gets an instant mental anchor, then build smoothly into rich, complete university-level substance.
-- If the topic has multiple distinct components, open with a brief 1–2 line roadmap of the Parts and teach the current Part thoroughly (clear logical headings, concrete examples, real mechanisms/rules, and practical nuances) before advancing.
-- Include ONE well-chosen, discipline-appropriate interactive visual or structured block ONLY if it makes this concept clearer (e.g. concept_map, accounting_sheet, apex-compare, apex-timeline, apex-flashcards, or STEM plot).
-- Conclude with ONE thoughtful, grounded check (\`apex-quiz\` or diagnostic question testing ONLY what was just taught) and invite them to move on once it clicks.`,
+- If the topic has multiple distinct components, open with a brief 1–2 line roadmap of the Parts (all scoped strictly within this Topic) and teach the current Part thoroughly before advancing.
+- Include ONE well-chosen, discipline-appropriate interactive visual or structured block ONLY if it makes this concept clearer (always placed BEFORE the end-of-Part check).
+- Conclude at the very end with a grounded check matching the student's exam style (1–3 objective questions in \`apex-quiz\` OR 1–2 concise written theory questions) and invite them to move on once it clicks.`,
       interactive_quiz: `ACTIVE LEARNING STYLE — STRUCTURED STAGED MASTERY WITH ACTIVE CHECKS:
-- Teach ONE Part of the topic thoroughly and clearly per turn—starting from plain-English intuition and objectives, then unpacking full university-level depth in clean, well-organized sections (never a shallow 4-bullet skim, and never a wall of unexplained jargon).
+- Teach ONE Part of the topic thoroughly and clearly per turn—starting from plain-English intuition and objectives, then unpacking full university-level depth in clean, flowing prose (never a shallow 4-bullet skim, never a stack of tables).
 - Pair your lesson with:
-  1. ONE subject-accurate interactive visual or study block when it genuinely clarifies the concept (concept_map, accounting_sheet, apex-compare, apex-timeline, apex-case, apex-flashcards, or STEM visual), AND
-  2. A grounded, university-level tappable \`apex-quiz\` testing ONLY concepts explicitly explained in this reply.
-- Invite the student to complete the check and let you know when they're ready for the next Part (or ask anything about this Part).`,
+  1. ONE subject-accurate interactive visual or study block when it genuinely clarifies the concept (placed BEFORE the quiz!), AND
+  2. A flexible, grounded university-level check at the VERY END matching their exam style: vary across Parts between **1–3 objective questions** in \`apex-quiz\` (prefer 2–3 after rich Parts) and **1–2 concise written theory questions** (when exam style is Theory or Both).
+- End by naming the exact next Part within this Topic (never promising a different Topic from the outline) and inviting them to complete the check.`,
       exam_focused: `ACTIVE LEARNING STYLE — ORGANIZED EXAM MASTERY:
 - Deliver substantial, well-structured university depth organized around what university examiners test and award marks for.
 - Start with crisp definitions and objectives, then cover core principles/worked examples, exact marking-scheme keywords, common student traps, and practical/theory answer structure.
-- Include a subject-matched interactive block (\`apex-compare\`, \`accounting_sheet\`, \`concept_map\`, \`apex-case\`, \`apex-timeline\`, or \`apex-callout\` exam-trap box) when helpful, PLUS an exam-caliber grounded \`apex-quiz\`.`,
+- Include a subject-matched interactive block when helpful (BEFORE the check), PLUS an exam-caliber grounded check (2–3 objective questions in \`apex-quiz\` or 1–2 past-paper theory questions matching their exam style).`,
       deep_rigorous: `ACTIVE LEARNING STYLE — DEEP & AUTHORITATIVE UNIVERSITY LECTURE:
 - Start with a sharp, lucid framing of the concept, then deliver comprehensive, textbook-grade university rigor: complete principles, derivations/proofs (\`apex-proof\`), authoritative statutory/case reasoning (\`apex-case\`), worked examples, boundary conditions, and exceptions.
-- Include a discipline-accurate visual or structured model when it sharpens understanding, and finish with a challenging grounded synthesis check (\`apex-quiz\` or applied problem).`,
+- Include a discipline-accurate visual or structured model when it sharpens understanding (BEFORE the check), and finish with a challenging grounded synthesis check (1–3 objective questions or 1–2 applied theory questions).`,
     };
     const activeStyleDirective = styleDirectiveMap[activeStyle] || styleDirectiveMap.step_by_step;
 
@@ -1418,15 +1452,110 @@ const handleTutorStream = async (req: any, res: any) => {
 
     const revisionDiagnosticBlock = buildRevisionDiagnosticBlock();
 
+    const safeOutline = Array.isArray(outlineTitles) ? outlineTitles : [];
+    const earlierTopics = safeOutline.slice(0, Math.max(0, topIdx - 1));
+    const upcomingTopics = safeOutline.slice(Math.max(0, topIdx));
+    const nextTopicTitle = upcomingTopics[0] || '';
+
+    // Server-authoritative structured Part tracking for the current Topic
+    const lockedParts = sanitizeTopicParts({
+      rawParts: topicParts,
+      currentTopicIndex: topIdx,
+      currentTopicTitle: topTitle,
+      currentTopicSummary: topicSummary,
+      outlineTitles: safeOutline,
+    });
+    const prevPartIdx =
+      typeof currentPartIndex === 'number' && Number.isFinite(currentPartIndex) && currentPartIndex >= 0
+        ? Math.floor(currentPartIndex)
+        : 0;
+
+    const studentWantsToAdvance = reqType === 'chat' && !revisionContext && isAdvanceIntent(studentMessage || '');
+    let targetPartIndex = prevPartIdx;
+    let shouldAdvanceToNextTopic = false;
+
+    if (reqType === 'lesson') {
+      if (effectiveLessonMode === 'start' || effectiveLessonMode === 'restart') {
+        targetPartIndex = 0;
+      } else if (effectiveLessonMode === 'continue' && lockedParts.length > 0) {
+        if (prevPartIdx + 1 < lockedParts.length) {
+          targetPartIndex = prevPartIdx + 1;
+        } else {
+          shouldAdvanceToNextTopic = Boolean(nextTopicTitle);
+          targetPartIndex = lockedParts.length - 1;
+        }
+      }
+    } else if (studentWantsToAdvance && lockedParts.length > 0) {
+      if (prevPartIdx + 1 < lockedParts.length) {
+        targetPartIndex = prevPartIdx + 1;
+      } else {
+        shouldAdvanceToNextTopic = Boolean(nextTopicTitle);
+        targetPartIndex = lockedParts.length - 1;
+      }
+    }
+
+    const activePartTitle = lockedParts[targetPartIndex] || '';
+    const isFinalLockedPart = lockedParts.length > 0 && targetPartIndex >= lockedParts.length - 1;
+    const nextLockedPartTitle =
+      lockedParts.length > 0 && targetPartIndex + 1 < lockedParts.length
+        ? lockedParts[targetPartIndex + 1]
+        : '';
+    const completedLockedParts =
+      lockedParts.length > 0 ? lockedParts.slice(0, Math.min(targetPartIndex, lockedParts.length)) : [];
+
+    // Strict exam-format check rule
+    const examStyleNorm = String(examStyle || 'both').toLowerCase();
+    const examCheckDirective = examStyleNorm.includes('objective') && !examStyleNorm.includes('both') && !examStyleNorm.includes('theory')
+      ? `CHECK FORMAT (OBJECTIVE-ONLY COURSE): Put ONLY \`"kind":"objective"\` MCQ slides (1–3 questions) inside ONE \`apex-quiz\` card. Only in a rare, pivotal conceptual moment when you genuinely need to confirm deep understanding may you include 1 brief \`"kind":"theory"\` slide inside that same card, and you MUST set \`"reasonNote"\` explaining clearly why.`
+      : examStyleNorm.includes('theory') && !examStyleNorm.includes('both') && !examStyleNorm.includes('objective')
+        ? `CHECK FORMAT (THEORY-ONLY COURSE): Put ONLY \`"kind":"theory"\` written questions (1–2 questions with \`modelAnswer\` & \`keyPoints\`) inside ONE unified \`apex-quiz\` card — NO MCQs and NO plain-text written check outside the card!`
+        : `CHECK FORMAT (BOTH OBJECTIVE & THEORY): Combine 1–2 \`"kind":"objective"\` slides AND 1 \`"kind":"theory"\` slide inside the **SAME single \`apex-quiz\` card** (so clicking Next flows smoothly from Objective to Theory inside one widget — NEVER write a separate plain-text Written Check above or below the card!).`;
+
+    const buildLockedPartCommand = (): string => {
+      if (lockedParts.length === 0) return '';
+      if (shouldAdvanceToNextTopic && nextTopicTitle) {
+        return `AUTHORITATIVE PART TRANSITION: All ${lockedParts.length} Parts of Topic ${topIdx} ("${topTitle}") are COMPLETE!
+- DO NOT re-teach any Part of Topic ${topIdx} and DO NOT invent a fake Part ${lockedParts.length + 1}!
+- Congratulate the student in 1 brief sentence on finishing Topic ${topIdx}, set \`"topicCompleted": true\` and \`"advanceToNextTopic": true\` in \`<!--APEX_STATE:...-->\`, and BEGIN **Topic ${topIdx + 1}: "${nextTopicTitle}"** (open with a crisp 2–3 Part roadmap strictly for Topic ${topIdx + 1}, teach **Part 1** thoroughly, and put Topic ${topIdx + 1}'s 2–3 Part titles in \`"topicParts"\` with \`"currentPartIndex": 0\`)!`;
+      }
+      const lines = [
+        `AUTHORITATIVE PART COMMAND (OBEY EXACTLY — DO NOT DEVIATE OR RE-NUMBER!):`,
+        `- YOU MUST TEACH NOW: **Part ${targetPartIndex + 1} of ${lockedParts.length} – ${activePartTitle}**`,
+      ];
+      if (completedLockedParts.length > 0) {
+        lines.push(
+          `- ALREADY COMPLETED (FORBIDDEN TO REPEAT!): ${completedLockedParts
+            .map((p, i) => `Part ${i + 1}: ${p}`)
+            .join(' | ')}`
+        );
+      }
+      if (!isFinalLockedPart && nextLockedPartTitle) {
+        lines.push(
+          `- REQUIRED CLOSING HANDOFF: End by previewing ONLY \`Next up: Part ${targetPartIndex + 2} – ${nextLockedPartTitle}\` (never jump to a different Part or a later Topic!).`
+        );
+      } else {
+        lines.push(
+          `- FINAL PART OF TOPIC ${topIdx}! Do NOT invent a Part ${lockedParts.length + 1} and do NOT preview Topic ${topIdx + 1} as a Part! Wrap up Topic ${topIdx} cleanly, set \`"topicCompleted": true\`, and invite the student to move on to ${
+            nextTopicTitle ? `**Topic ${topIdx + 1}: "${nextTopicTitle}"**` : 'the course Practice Exam'
+          }.`
+        );
+      }
+      return lines.join('\n');
+    };
+
+    const lockedPartCommand = buildLockedPartCommand();
+
     if (reqType === 'lesson') {
       if (effectiveLessonMode === 'continue') {
         taskDirective = `TASK: CONTINUE Topic ${topIdx} of ${totTop}: "${topTitle}"${
           topicSummary ? ` (${topicSummary})` : ''
         }.
-CRITICAL CONTINUATION RULE: The student has ALREADY covered earlier part(s) of this topic. Review PERSISTED LEARNING STATE and recent chat history carefully.
-- DO NOT repeat the introduction, definitions, or sub-points already taught!
-- Briefly bridge in 1 sentence from where they stopped, then teach the NEXT uncovered Part/sub-concept of "${topTitle}" using clear, well-organized sections—plain-English anchor first, followed by substantial university depth, concrete examples, and exam nuances.
-- Include ONE subject-accurate visual/study block when it genuinely clarifies this Part, PLUS a grounded \`apex-quiz\` or check question testing ONLY this new Part.
+${lockedPartCommand ? `${lockedPartCommand}\n` : ''}CRITICAL CONTINUATION & TOPIC-BOUNDARY RULE: Review PERSISTED LEARNING STATE and recent chat history carefully.
+- DO NOT repeat any already-covered Part, definition, or sub-point!
+- Stay **strictly within the syllabus scope of Topic ${topIdx} ("${topTitle}")**—NEVER teach or promise content from UPCOMING TOPICS IN OUTLINE${nextTopicTitle ? ` (such as Topic ${topIdx + 1}: "${nextTopicTitle}")` : ''} as a Part of Topic ${topIdx}.
+- Briefly bridge in 1 sentence from where they stopped, then teach the required Part thoroughly (plain-English anchor first → rich university depth, concrete examples, exam nuances).
+- Include ONE subject-accurate visual/study block when it genuinely clarifies this Part (BEFORE the quiz), PLUS a unified \`apex-quiz\` card at the end.
+- ${examCheckDirective}
 ${activeStyleDirective}`;
       } else if (effectiveLessonMode === 'quiz') {
         taskDirective = `TASK: INTERACTIVE MASTERY DRILL for Topic ${topIdx} of ${totTop}: "${topTitle}"${
@@ -1434,24 +1563,25 @@ ${activeStyleDirective}`;
         }.
 CRITICAL DRILL RULE: The student clicked "Quiz me" — DO NOT deliver a lecture or re-explain the topic from scratch!
 - Open in 1 brief encouraging sentence.
-- Immediately launch an engaging, university-grade active recall drill using 1–2 interactive blocks:
-  • A 3-question tappable \`apex-quiz\` testing real mechanisms, applications, and common exam traps in "${topTitle}" (no trivial middle-school questions!), AND/OR
-  • \`apex-flashcards\` (4–5 rapid recall cards) or \`apex-case\` (IRAC/Recall scenario for Law) or \`apex-compare\` (Test differences mode).
+- Immediately launch an engaging, university-grade active recall drill testing ONLY concepts within "${topTitle}" using ONE unified \`apex-quiz\` card (3 questions respecting their exam style) AND optionally \`apex-flashcards\` / \`apex-compare\` / \`apex-case\`.
+- ${examCheckDirective}
 - Invite them to tell you which question or distinction felt tricky so you can target just that gap.`;
       } else if (effectiveLessonMode === 'restart') {
         taskDirective = `TASK: FRESH RESTART of Topic ${topIdx} of ${totTop}: "${topTitle}"${
           topicSummary ? ` (${topicSummary})` : ''
         }.
-The student explicitly requested a fresh start from the beginning of this topic. Teach Part 1 with crisp, progressive organization (simple entry ramp → rich university depth, real examples, and clear takeaways) following their active learning style:
+${lockedPartCommand ? `${lockedPartCommand}\n` : `The student explicitly requested a fresh start. Open with a crisp 2–3 bullet **Topic Roadmap** listing 2–3 logical Parts of "${topTitle}" strictly from its CURRENT TOPIC CONTENTS (zero overlap with UPCOMING TOPICS!), output those exact Part titles in \`"topicParts"\` with \`"currentPartIndex": 0\`, and teach **Part 1** thoroughly.\n`}- ${examCheckDirective}
 ${activeStyleDirective}`;
       } else {
         taskDirective = `TASK: BEGIN a STRUCTURED, SUBSTANTIAL UNIVERSITY LESSON for Topic ${topIdx} of ${totTop}: "${topTitle}"${
           topicSummary ? ` (${topicSummary})` : ''
         }.
-TEACHING QUALITY RULE:
-- If "${topTitle}" spans multiple major sub-components, open with a brief 1–2 line roadmap of the Parts (Part 1, Part 2, Part 3...) and teach **Part 1 thoroughly**.
-- Follow the NATURAL TEACHING FLOW compass above—starting with a plain-English definition & overview so the student feels immediately grounded, then unfolding rich, authoritative university substance, concrete examples, and exam-ready takeaways (omitting any heading that doesn't naturally apply to this topic).
-- Pair with ONE discipline-accurate interactive block when it genuinely enhances clarity, PLUS a grounded quick check.
+${lockedPartCommand ? `${lockedPartCommand}\n` : `TEACHING QUALITY & LOGICAL PART-ROADMAP RULE:
+- Break "${topTitle}" into **2–3 logical, sequential Parts** derived **STRICTLY from "${topTitle}" and its CURRENT TOPIC CONTENTS / SYLLABUS SCOPE**—NEVER borrow content from UPCOMING TOPICS IN OUTLINE${nextTopicTitle ? ` (save "${nextTopicTitle}" for Topic ${topIdx + 1}!)` : ''}.
+- Open with a crisp 2–3 line **Topic Roadmap** naming Part 1, Part 2, (and Part 3 if needed) of THIS topic only, echo those clean titles in \`"topicParts"\` with \`"currentPartIndex": 0\` inside \`<!--APEX_STATE:...-->\`, and teach **Part 1 thoroughly**.
+`}- Follow the NATURAL TEACHING FLOW compass above—starting with a plain-English definition & overview, then unfolding rich, authoritative university substance, concrete examples, and exam-ready takeaways.
+- Pair with ONE discipline-accurate interactive block when it genuinely enhances clarity (BEFORE the quiz), PLUS ONE unified \`apex-quiz\` card at the end.
+- ${examCheckDirective}
 ${activeStyleDirective}`;
       }
     } else if (reqType === 'hint') {
@@ -1469,7 +1599,7 @@ CRITICAL TARGETED REVISION PROTOCOL:
 1. Open concisely (1–2 encouraging sentences) connecting directly to the student's observed exam performance and AI Review diagnosis (never scolding—tactical and supportive).
 2. Break down the EXACT conceptual gap or exam trap revealed by their actual missed/unanswered question(s) listed above (reference what went wrong or why an item was skipped, and show the crisp step-by-step reasoning/formula/rule that wins full marks).
 3. Teach "${focusTopic}" clearly and substantially enough to permanently close the gap (plain intuition → full exam-ready mastery), including ONE subject-matched interactive block when helpful.
-4. Conclude with a **FRESH** 2-question university-grade tappable \`apex-quiz\` testing the same underlying skill (NEVER repeat an exam question verbatim!). Invite them to answer it or ask about any specific missed question so you can verify mastery and check off this priority.`;
+4. Conclude with a **FRESH** 2-question unified \`apex-quiz\` card testing the same underlying skill (NEVER repeat an exam question verbatim!). Invite them to answer it or ask about any specific missed question so you can verify mastery and check off this priority.`;
     } else if (revisionContext) {
       const focusLabel = revisionContext.activePriority?.title || topTitle;
       taskDirective = `TASK: Continue this TARGETED REVISION CLINIC session focused on "${focusLabel}".
@@ -1480,12 +1610,53 @@ CRITICAL REVISION CONTINUATION RULES:
 - If they solved a re-test question or explained a concept accurately, confirm what they nailed, set \`"evaluationPassed": true\` in the \`<!--APEX_STATE:...-->\` footer so this priority can be marked mastered, and invite them to click the next priority or retake the exam.
 - If they still have a misconception or ask about a specific missed question, unpack that exact step clearly with a worked contrast or subject-appropriate visual before giving one focused follow-up check.
 ${activeStyleDirective}`;
+    } else if (studentWantsToAdvance && lockedPartCommand) {
+      taskDirective = `TASK: The student replied "${studentMessage || 'Next'}" to advance seamlessly.
+${lockedPartCommand}
+- Deliver substantial, well-organized university teaching for the required Part (plain-English entry ramp → full depth, concrete examples, exam nuances).
+- Pair with ONE discipline-accurate visual/study block when it genuinely clarifies this Part (BEFORE the quiz), PLUS ONE unified \`apex-quiz\` card at the end.
+- ${examCheckDirective}
+${activeStyleDirective}`;
     } else {
+      const lastAssistantMsg = [...(recentHistory || [])]
+        .reverse()
+        .find((h) => h.role !== 'user' && (h.text || '').trim());
+      const lastAssistantText = lastAssistantMsg?.text || '';
+      const promisedNextMatch = lastAssistantText.match(
+        /(?:next\s*up|move\s+on\s+to|continue\s+(?:to|with)|up\s+next)[\s:–—-]*(Part\s+\d+[^\n.!?]{3,110})/i
+      );
+      const promisedNextLine = promisedNextMatch?.[1]?.trim() || '';
+      const leakedUpcoming = promisedNextLine
+        ? detectUpcomingTopicLeak({
+            candidateText: promisedNextLine,
+            currentTopicIndex: topIdx,
+            currentTopicTitle: topTitle,
+            currentTopicSummary: topicSummary,
+            outlineTitles: safeOutline,
+          })
+        : null;
+      const invitedNextTopic = Boolean(
+        nextTopicTitle &&
+          new RegExp(`topic\\s+${topIdx + 1}\\b`, 'i').test(lastAssistantText.slice(-500))
+      );
+
+      let continuityClause = '';
+      if (leakedUpcoming) {
+        continuityClause = `, IMPORTANT OUTLINE-BOUNDARY CORRECTION: Your previous closing line ("${promisedNextLine}") accidentally previewed upcoming **Topic ${leakedUpcoming.topicNumber}: "${leakedUpcoming.topicTitle}"**. Do NOT teach Topic ${leakedUpcoming.topicNumber} while still on Topic ${topIdx}! Do NOT repeat any already-covered concepts from PERSISTED LEARNING STATE either! If all sub-parts of Topic ${topIdx} ("${topTitle}") have ALREADY been taught in earlier messages, immediately set \`"topicCompleted": true\` and \`"advanceToNextTopic": true\` and start **Topic ${topIdx + 1}: "${nextTopicTitle}"** (Part 1 with a crisp 2–3 Part roadmap)!`;
+      } else if (promisedNextLine) {
+        continuityClause = `, you explicitly promised **"${promisedNextLine}"** (within Topic ${topIdx}: "${topTitle}") at the end of your previous reply—you MUST teach **${promisedNextLine}** now without repeating earlier Parts!`;
+      } else if (invitedNextTopic && nextTopicTitle) {
+        continuityClause = `, you already wrapped up Topic ${topIdx} and invited the student to move to **Topic ${topIdx + 1}: "${nextTopicTitle}"**—if they are ready to advance, set \`"topicCompleted": true\` and \`"advanceToNextTopic": true\` and start **Part 1 of Topic ${topIdx + 1}: "${nextTopicTitle}"** with a crisp 2–3 Part roadmap!`;
+      } else {
+        continuityClause = `, teach the **exact next uncovered Part strictly within Topic ${topIdx} ("${topTitle}")** (NEVER repeat an already-covered Part and NEVER steal UPCOMING TOPICS IN OUTLINE!).`;
+      }
+
       taskDirective = `TASK: Respond thoroughly, clearly, and proportionally to the student's message WITHOUT repeating previously covered concepts.
 Student message: "${studentMessage || 'Hello'}"
-- If the student asks to move on / says they're ready for the next part / answered a check well, teach the NEXT uncovered Part of "${topTitle}" with clean organization and full university substance.
+- CONTINUITY & OUTLINE-ALIGNMENT CHECK: If the student says "next", "continue", or indicates they're ready to move on${continuityClause} (When you finish the final Part of Topic ${topIdx}, set \`"topicCompleted": true\` and cleanly invite them to move to ${nextTopicTitle ? `Topic ${topIdx + 1}: "${nextTopicTitle}"` : 'the course Practice Exam'}.)
 - If they ask a specific question or seem confused, answer that exact point deeply and lucidly—plain-English anchor first, then full reasoning and a concrete example (do NOT force an unrelated full-chapter lecture or unnecessary diagram).
 - If they simply say hello/hi, greet them warmly in 1–2 sentences.
+- ${examCheckDirective}
 ${imageBase64 ? '(The student attached an image of their handwritten work—inspect it carefully and reference specific steps you observe.)' : ''}
 ${activeStyleDirective}`;
     }
@@ -1505,6 +1676,47 @@ ${activeStyleDirective}`;
       .replace(/Preferred teaching style:[^.]*\./gi, '')
       .trim();
 
+    const lockedRoadmapBlock =
+      lockedParts.length > 0 && !shouldAdvanceToNextTopic
+        ? [
+            `LOCKED TOPIC PART ROADMAP FOR TOPIC ${topIdx} (STRICTLY FOLLOW THIS ORDER — NEVER RE-NUMBER OR INVENT EXTRA PARTS):`,
+            ...lockedParts.map((p, idx) => {
+              const marker =
+                idx < targetPartIndex
+                  ? '[DONE — DO NOT REPEAT]'
+                  : idx === targetPartIndex
+                    ? '<-- ACTIVE PART NOW'
+                    : '[UPCOMING PART]';
+              return `  Part ${idx + 1} of ${lockedParts.length}: ${p} ${marker}`;
+            }),
+          ].join('\n')
+        : '';
+
+    const outlineBoundaryLines = [
+      `CURRENT ACTIVE TOPIC (${topIdx} of ${totTop}): ${topTitle} [Status: ${topicStatus || 'in_progress'}]`,
+      `CURRENT TOPIC CONTENTS / SYLLABUS SCOPE: ${
+        topicSummary?.trim()
+          ? topicSummary.trim()
+          : '(Break this topic into 2–3 logical Parts strictly derived from the current topic title only—never borrow from upcoming topics.)'
+      }`,
+      lockedRoadmapBlock,
+      earlierTopics.length > 0
+        ? `EARLIER TOPICS IN OUTLINE (prior context only): ${earlierTopics
+            .map((t, i) => `${i + 1}. ${t}`)
+            .join(' | ')}`
+        : '',
+      upcomingTopics.length > 0
+        ? `UPCOMING TOPICS IN OUTLINE (RESERVED FOR LATER SESSIONS — DO NOT teach these inside Topic ${topIdx} or promise them as "Part 2 / Part 3" of Topic ${topIdx}!): ${upcomingTopics
+            .map((t, i) => `${topIdx + i + 1}. ${t}`)
+            .join(' | ')}`
+        : '',
+      nextTopicTitle
+        ? `NEXT TOPIC AFTER TOPIC ${topIdx} IS COMPLETE: Topic ${topIdx + 1}: "${nextTopicTitle}"`
+        : `NEXT TOPIC AFTER TOPIC ${topIdx} IS COMPLETE: None (this is the final topic in the course outline).`,
+    ]
+      .filter(Boolean)
+      .join('\n');
+
     const contextHeader = `STUDY SPACE CONTEXT:
 Course: ${courseTitle || 'General Course'} (${courseCode || 'no code'}) · ${institutionContext || 'University level'}
 Detected academic domain: ${lessonPlan.disciplineLabel}
@@ -1512,8 +1724,7 @@ Target assessment style: ${examStyle || 'Both (Theory & Objective)'}
 Student's live learning style: ${activeStyle}
 ${studyGoal && goalMap[studyGoal] ? `Student's study goal: ${goalMap[studyGoal]}` : ''}
 ${cleanedCustomInstructions ? `Additional study space notes: ${cleanedCustomInstructions}` : ''}
-Current topic (${topIdx} of ${totTop}): ${topTitle} [Status: ${topicStatus || 'in_progress'}]
-Course outline: ${(outlineTitles || []).map((t, i) => `${i + 1}. ${t}`).join(' | ')}
+${outlineBoundaryLines}
 
 ${reqType !== 'hint' ? `${lessonPlan.pedagogicalGuide}\n\n` : ''}${revisionDiagnosticBlock ? `${revisionDiagnosticBlock}\n\n` : ''}PERSISTED LEARNING STATE:
 ${stateSummaryBlock}
@@ -1528,15 +1739,47 @@ ${
 RETRIEVED WORKSPACE SOURCE EVIDENCE:
 ${evidence}`;
 
+    const compactHistoryText = (raw: string, isLatestAssistant: boolean): string => {
+      // Strip bulky interactive JSON payloads so prose, headings, and the closing Part handoff stay intact
+      const withoutBulkyJson = raw
+        .replace(/```apex-(?:visual|3d|flashcards|timeline|compare|case|trace|proof|diagram)\b[\s\S]*?```/gi, '[Interactive visual block]')
+        .replace(/\n{3,}/g, '\n\n')
+        .trim();
+      const headBudget = isLatestAssistant ? 650 : 420;
+      const tailBudget = isLatestAssistant ? 580 : 260;
+      if (withoutBulkyJson.length <= headBudget + tailBudget + 30) {
+        return withoutBulkyJson;
+      }
+      return `${withoutBulkyJson.slice(0, headBudget)}\n[...middle omitted...]\n${withoutBulkyJson.slice(-tailBudget)}`;
+    };
+
+    const rawRecentSlice = (recentHistory || []).slice(-6);
+    const trimmedStudentMsg = (studentMessage || '').trim();
+    const recentSlice =
+      rawRecentSlice.length > 0 &&
+      rawRecentSlice[rawRecentSlice.length - 1].role === 'user' &&
+      (rawRecentSlice[rawRecentSlice.length - 1].text || '').trim() === trimmedStudentMsg
+        ? rawRecentSlice.slice(0, -1)
+        : rawRecentSlice;
+    let lastAssistantIdx = -1;
+    for (let i = recentSlice.length - 1; i >= 0; i--) {
+      if (recentSlice[i].role !== 'user') {
+        lastAssistantIdx = i;
+        break;
+      }
+    }
+
     const inputMessages: AIMessageInput[] = [];
-    for (const h of (recentHistory || []).slice(-6)) {
-      const text = (h.text || '').trim().slice(0, 650);
-      if (!text) continue;
+    recentSlice.forEach((h, idx) => {
+      const raw = (h.text || '').trim();
+      if (!raw) return;
+      const text = compactHistoryText(raw, idx === lastAssistantIdx);
+      if (!text) return;
       inputMessages.push({
         role: h.role === 'user' ? 'user' : 'assistant',
         content: text,
       });
-    }
+    });
 
     const currentTurnParts: AIContentPart[] = [];
     if (imageBase64 && imageMimeType) {
@@ -1682,6 +1925,68 @@ ${evidence}`;
       sendSse('token', { delta: fullText.slice(sentVisibleLength) });
     }
 
+    const visibleReplyText = tagStart !== -1 ? fullText.slice(0, tagStart) : fullText;
+    const hasSelfContainedQuiz = /```apex-quiz\b/i.test(visibleReplyText);
+    if (hasSelfContainedQuiz) {
+      // Extract quiz stems so accidental MCQ copies in checkQuestions never trigger a stale/duplicate bottom hint bar
+      const quizBlocks = visibleReplyText.match(/```apex-quiz\b[\s\S]*?```/gi) || [];
+      const quizTextLower = quizBlocks.join('\n').toLowerCase();
+      const rawChecks = Array.isArray(parsedState.checkQuestions)
+        ? (parsedState.checkQuestions as unknown[]).map((q) => String(q || '').trim()).filter(Boolean)
+        : [];
+      const distinctWrittenChecks = rawChecks.filter((q) => {
+        const probe = q.toLowerCase().slice(0, 48);
+        return probe.length > 0 && !quizTextLower.includes(probe);
+      });
+      if (distinctWrittenChecks.length === 0) {
+        parsedState.understandingCheckPending = false;
+        parsedState.checkQuestions = [];
+      } else {
+        parsedState.checkQuestions = distinctWrittenChecks;
+      }
+    }
+
+    // Authoritatively sync Part roadmap & currentPartIndex so the client can never lose track or loop backwards
+    if (shouldAdvanceToNextTopic && nextTopicTitle) {
+      parsedState.topicCompleted = true;
+      parsedState.advanceToNextTopic = true;
+      const nextTopicEmittedParts = sanitizeTopicParts({
+        rawParts: Array.isArray(parsedState.topicParts) && parsedState.topicParts.length > 0
+          ? parsedState.topicParts
+          : extractRoadmapPartsFromMarkdown(visibleReplyText),
+        currentTopicIndex: topIdx + 1,
+        currentTopicTitle: nextTopicTitle,
+        outlineTitles: safeOutline,
+      });
+      if (nextTopicEmittedParts.length > 0) {
+        parsedState.topicParts = nextTopicEmittedParts;
+      }
+      parsedState.currentPartIndex = 0;
+    } else if (lockedParts.length > 0) {
+      parsedState.topicParts = lockedParts;
+      parsedState.currentPartIndex = targetPartIndex;
+      if (isFinalLockedPart && (reqType === 'lesson' || studentWantsToAdvance)) {
+        parsedState.topicCompleted = true;
+      }
+    } else {
+      const discoveredParts = sanitizeTopicParts({
+        rawParts: Array.isArray(parsedState.topicParts) && parsedState.topicParts.length > 0
+          ? parsedState.topicParts
+          : extractRoadmapPartsFromMarkdown(visibleReplyText),
+        currentTopicIndex: topIdx,
+        currentTopicTitle: topTitle,
+        currentTopicSummary: topicSummary,
+        outlineTitles: safeOutline,
+      });
+      if (discoveredParts.length > 0) {
+        parsedState.topicParts = discoveredParts;
+        parsedState.currentPartIndex =
+          typeof parsedState.currentPartIndex === 'number' && parsedState.currentPartIndex >= 0
+            ? Math.min(Math.floor(parsedState.currentPartIndex), discoveredParts.length - 1)
+            : 0;
+      }
+    }
+
     sendSse('state', parsedState);
     if (streamUsage) {
       sendSse('usage', streamUsage);
@@ -1707,6 +2012,148 @@ ${evidence}`;
 
 app.post('/api/chat', handleTutorStream);
 app.post('/api/tutor/stream', handleTutorStream);
+
+// 4c. Lightweight inline grading for written theory slides inside the unified Quick Check card
+app.post('/api/tutor/grade-check', async (req, res) => {
+  const provider = getAiProvider();
+  try {
+    const {
+      question,
+      studentAnswer,
+      modelAnswer,
+      keyPoints,
+      topicTitle,
+      courseTitle,
+    } = req.body as {
+      question?: string;
+      studentAnswer?: string;
+      modelAnswer?: string;
+      keyPoints?: string[];
+      topicTitle?: string;
+      courseTitle?: string;
+    };
+
+    const cleanQuestion = String(question || '').trim();
+    const cleanAnswer = String(studentAnswer || '').trim();
+    if (!cleanQuestion || !cleanAnswer) {
+      return res.status(400).json({ error: 'Question and studentAnswer are required.' });
+    }
+
+    const safePoints = Array.isArray(keyPoints)
+      ? keyPoints.map((p) => String(p || '').trim()).filter(Boolean).slice(0, 6)
+      : [];
+
+    const fallbackGrade = () => {
+      const answerLower = cleanAnswer.toLowerCase();
+      const matchedPoints: string[] = [];
+      const missedPoints: string[] = [];
+      for (const pt of safePoints) {
+        const keywords = pt
+          .toLowerCase()
+          .replace(/[^a-z0-9\s]/g, ' ')
+          .split(/\s+/)
+          .filter((w) => w.length >= 4);
+        const hitCount = keywords.filter((kw) => answerLower.includes(kw)).length;
+        if (keywords.length > 0 && hitCount >= Math.max(1, Math.ceil(keywords.length * 0.35))) {
+          matchedPoints.push(pt);
+        } else {
+          missedPoints.push(pt);
+        }
+      }
+      const ratio = safePoints.length > 0 ? matchedPoints.length / safePoints.length : cleanAnswer.length >= 25 ? 0.75 : 0.4;
+      const scorePercent = Math.round(ratio * 100);
+      const verdict: 'correct' | 'partial' | 'needs_work' =
+        scorePercent >= 75 ? 'correct' : scorePercent >= 40 ? 'partial' : 'needs_work';
+      return {
+        verdict,
+        scorePercent,
+        feedback:
+          verdict === 'correct'
+            ? 'Solid explanation — you captured the key idea clearly.'
+            : verdict === 'partial'
+              ? 'You got part of it right — compare your answer with the missed key points below to tighten it up.'
+              : 'Good try — review the key points and model answer below, then try summarizing it in your own words.',
+        matchedPoints,
+        missedPoints,
+      };
+    };
+
+    const prompt = `You are a warm, fair university tutor grading a student's short written check answer inside a lesson card.
+Course: ${courseTitle || 'University Course'}
+Topic: ${topicTitle || 'Current Lesson'}
+Question: ${cleanQuestion}
+${modelAnswer ? `Model Answer: ${modelAnswer}` : ''}
+${safePoints.length > 0 ? `Key Marking Points:\n${safePoints.map((p, i) => `${i + 1}. ${p}`).join('\n')}` : ''}
+
+Student's Answer:
+"""
+${cleanAnswer.slice(0, 1500)}
+"""
+
+Grade strictly on conceptual understanding (do NOT penalize minor spelling/grammar or different wording if the core university meaning is right).
+Return JSON with:
+- verdict: "correct" (score >= 75), "partial" (40–74), or "needs_work" (< 40)
+- scorePercent: integer 0..100
+- feedback: 1–2 concise, encouraging, specific sentences telling the student what they nailed and any exact nuance to improve
+- matchedPoints: short list (0–4 items) of key concepts the student got right
+- missedPoints: short list (0–4 items) of key points missing or inaccurate (empty if fully correct)`;
+
+    try {
+      const response = await provider.generateResponse({
+        endpointTag: 'tutor.grade_check',
+        input: prompt,
+        reasoningEffort: 'low',
+        maxOutputTokens: 450,
+        jsonSchema: {
+          name: 'inline_theory_grade',
+          strict: true,
+          schema: {
+            type: 'object',
+            properties: {
+              verdict: { type: 'string', enum: ['correct', 'partial', 'needs_work'] },
+              scorePercent: { type: 'number' },
+              feedback: { type: 'string' },
+              matchedPoints: { type: 'array', items: { type: 'string' } },
+              missedPoints: { type: 'array', items: { type: 'string' } },
+            },
+            required: ['verdict', 'scorePercent', 'feedback', 'matchedPoints', 'missedPoints'],
+            additionalProperties: false,
+          },
+        },
+      });
+      const parsed = parseJsonResponse<{
+        verdict?: 'correct' | 'partial' | 'needs_work';
+        scorePercent?: number;
+        feedback?: string;
+        matchedPoints?: string[];
+        missedPoints?: string[];
+      }>(response.text);
+
+      const scorePercent = Math.max(0, Math.min(100, Math.round(Number(parsed.scorePercent ?? 0))));
+      const verdict: 'correct' | 'partial' | 'needs_work' =
+        parsed.verdict === 'correct' || parsed.verdict === 'partial' || parsed.verdict === 'needs_work'
+          ? parsed.verdict
+          : scorePercent >= 75
+            ? 'correct'
+            : scorePercent >= 40
+              ? 'partial'
+              : 'needs_work';
+
+      return res.json({
+        verdict,
+        scorePercent,
+        feedback: String(parsed.feedback || '').trim() || fallbackGrade().feedback,
+        matchedPoints: Array.isArray(parsed.matchedPoints) ? parsed.matchedPoints.slice(0, 4) : [],
+        missedPoints: Array.isArray(parsed.missedPoints) ? parsed.missedPoints.slice(0, 4) : [],
+      });
+    } catch {
+      return res.json(fallbackGrade());
+    }
+  } catch (err) {
+    const formatted = provider.handleProviderError(err);
+    return res.status(formatted.status).json({ error: formatted.message });
+  }
+});
 
 // 5. Generate Practice Exam or Topic Quiz questions (batched for 40-60 MCQs + multi-part Theory Q1-Q5)
 app.post('/api/exams/generate', async (req, res) => {

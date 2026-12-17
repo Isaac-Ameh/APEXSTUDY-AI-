@@ -62,7 +62,14 @@ function mergeUniqueStrings(existing: string[] | undefined, incoming: string[] |
 }
 
 function getMessageSummaryText(m: ConversationMessage): string {
-  if (m.kind === 'tutor_stream') return (m.markdown || m.text || '').slice(0, 1200);
+  if (m.kind === 'tutor_stream') {
+    const raw = (m.markdown || m.text || '')
+      .replace(/```apex-(?:visual|3d|flashcards|timeline|compare|case|trace|proof|diagram|quiz)\b[\s\S]*?```/gi, '[Interactive study block]')
+      .replace(/\n{3,}/g, '\n\n')
+      .trim();
+    if (raw.length <= 1500) return raw;
+    return `${raw.slice(0, 720)}\n[...]\n${raw.slice(-720)}`;
+  }
   if (m.text) return m.text.slice(0, 1200);
   if (m.lesson) {
     const firstSec = m.lesson.sections?.[0]?.paragraphs?.[0] || '';
@@ -1212,6 +1219,11 @@ export function LearningWorkspaceView({
         learningStyle: request.learningStyle || learningStyle || 'step_by_step',
         studyGoal: request.studyGoal || studyGoal,
         topicStatus: request.topicStatus || targetTopicBefore?.status,
+        topicParts: request.topicParts ?? targetTopicBefore?.parts,
+        currentPartIndex:
+          typeof request.currentPartIndex === 'number'
+            ? request.currentPartIndex
+            : targetTopicBefore?.currentPartIndex,
         requestId: attemptRequestId,
         idempotencyKey: attemptIdempotencyKey,
         studentId,
@@ -1374,24 +1386,93 @@ export function LearningWorkspaceView({
               : targetTopicIdx;
 
           const updatedTopics = latest.topics.map((t, idx) => {
-            if (idx !== targetTopicIdx) return t;
-            if (streamStateMeta.topicCompleted || streamStateMeta.evaluationPassed) {
-              return { ...t, status: 'completed' as const, masteryPercent: Math.max(t.masteryPercent || 0, 88) };
+            const incomingParts =
+              Array.isArray(streamStateMeta.topicParts) && streamStateMeta.topicParts.length > 0
+                ? streamStateMeta.topicParts
+                : undefined;
+            const incomingPartIdx =
+              typeof streamStateMeta.currentPartIndex === 'number' && streamStateMeta.currentPartIndex >= 0
+                ? streamStateMeta.currentPartIndex
+                : undefined;
+
+            if (finalTopicIdx !== targetTopicIdx) {
+              if (idx === targetTopicIdx) {
+                return {
+                  ...t,
+                  status: 'completed' as const,
+                  masteryPercent: Math.max(t.masteryPercent || 0, 90),
+                };
+              }
+              if (idx === finalTopicIdx) {
+                return {
+                  ...t,
+                  parts: incomingParts || t.parts,
+                  currentPartIndex: incomingPartIdx ?? 0,
+                  status: t.status === 'completed' ? ('completed' as const) : ('in_progress' as const),
+                  masteryPercent: t.masteryPercent || 35,
+                };
+              }
+              return t;
             }
-            if (t.status === 'not_started') {
-              return { ...t, status: 'in_progress' as const, masteryPercent: t.masteryPercent || 35 };
+
+            if (idx !== targetTopicIdx) return t;
+            const nextParts = incomingParts || t.parts;
+            const nextPartIndex = incomingPartIdx !== undefined ? incomingPartIdx : t.currentPartIndex;
+            const partProgressMastery =
+              nextParts && nextParts.length > 0 && typeof nextPartIndex === 'number'
+                ? Math.min(88, Math.round(((nextPartIndex + 1) / nextParts.length) * 85))
+                : undefined;
+
+            if (streamStateMeta.topicCompleted) {
+              return {
+                ...t,
+                parts: nextParts,
+                currentPartIndex: nextPartIndex,
+                status: 'completed' as const,
+                masteryPercent: Math.max(t.masteryPercent || 0, 90),
+              };
+            }
+            if (streamStateMeta.evaluationPassed) {
+              const nextMastery = Math.min(
+                82,
+                Math.max(t.masteryPercent || 35, partProgressMastery || 35, (t.masteryPercent || 35) + 20)
+              );
+              return {
+                ...t,
+                parts: nextParts,
+                currentPartIndex: nextPartIndex,
+                status: t.status === 'completed' ? ('completed' as const) : ('in_progress' as const),
+                masteryPercent: nextMastery,
+              };
+            }
+            if (t.status === 'not_started' || incomingParts || incomingPartIdx !== undefined) {
+              return {
+                ...t,
+                parts: nextParts,
+                currentPartIndex: nextPartIndex,
+                status: t.status === 'completed' ? ('completed' as const) : ('in_progress' as const),
+                masteryPercent: Math.max(t.masteryPercent || 0, partProgressMastery || 35),
+              };
             }
             return t;
           });
 
           const allDoneNow = updatedTopics.length > 0 && updatedTopics.every((t) => t.status === 'completed');
 
+          const stateAction = String(streamStateMeta.action || '').toUpperCase();
+          const isFreshTeachingTurn =
+            stateAction === 'EXPLAIN' ||
+            stateAction === 'ADVANCE' ||
+            stateAction === 'PRACTICE' ||
+            stateAction === 'ASSESS' ||
+            stateAction === 'REVIEW';
+
           const nextPendingQuestions =
             streamStateMeta.evaluationPassed || streamStateMeta.topicCompleted
               ? []
               : Array.isArray(streamStateMeta.checkQuestions) && streamStateMeta.checkQuestions.length > 0
                 ? streamStateMeta.checkQuestions
-                : streamStateMeta.understandingCheckPending === false
+                : streamStateMeta.understandingCheckPending === false || isFreshTeachingTurn
                   ? []
                   : latest.pendingCheckQuestions;
 
@@ -1442,7 +1523,7 @@ export function LearningWorkspaceView({
           );
 
           if (
-            (streamStateMeta.topicCompleted || streamStateMeta.evaluationPassed) &&
+            streamStateMeta.topicCompleted &&
             allDoneNow &&
             !nextMessages.some((m) => m.kind === 'course_complete')
           ) {
@@ -2065,6 +2146,8 @@ export function LearningWorkspaceView({
             order: idx + 1,
             title: t.title,
             summary: t.summary,
+            parts: Array.isArray(t.parts) && t.parts.length > 0 ? t.parts : prev?.parts,
+            currentPartIndex: prev?.currentPartIndex,
             sourceRef: t.sourceRef,
             status: prev?.status || ('not_started' as const),
             masteryPercent: prev?.masteryPercent,
@@ -2762,6 +2845,11 @@ export function LearningWorkspaceView({
               </span>
               <span className="font-label text-label-md text-light-on-surface dark:text-dark-on-surface tabular-nums truncate">
                 Topic {workspace.currentTopicIndex + 1} of {workspace.topics.length} · {currentTopic?.title}
+                {currentTopic?.parts &&
+                currentTopic.parts.length > 0 &&
+                typeof currentTopic.currentPartIndex === 'number'
+                  ? ` · Part ${Math.min(currentTopic.currentPartIndex + 1, currentTopic.parts.length)} of ${currentTopic.parts.length}`
+                  : ''}
               </span>
             </div>
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1 pl-4 md:pl-0">
@@ -2780,7 +2868,9 @@ export function LearningWorkspaceView({
               <span className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
                 {workspace.sourceType === 'prepared'
                   ? `Prepared course · ${workspace.courseCode}`
-                  : `Grounded in ${workspace.materials[0]?.filename || 'your course materials'}`}
+                  : workspace.materials.length > 0
+                    ? `Grounded in ${workspace.materials[0].filename}${workspace.materials.length > 1 ? ` +${workspace.materials.length - 1} more` : ''}`
+                    : 'General syllabus mode · Upload notes anytime'}
               </span>
             </div>
           </div>

@@ -99,6 +99,8 @@ export interface StreamTutorRequest {
   totalTopics: number;
   topicTitle: string;
   topicSummary?: string;
+  topicParts?: string[];
+  currentPartIndex?: number;
   outlineTitles?: string[];
   checkQuestions?: string[];
   learningState?: LearningState;
@@ -284,9 +286,28 @@ export async function generateOutlineApi(payload: {
   materials: UploadedMaterial[];
 }): Promise<{
   origin: 'provided' | 'inferred';
-  topics: Array<{ title: string; summary: string; sourceRef: string }>;
+  topics: Array<{ title: string; summary: string; parts?: string[]; sourceRef: string }>;
 }> {
   return postJson('/api/outlines/generate', payload);
+}
+
+export interface InlineTheoryGradeResult {
+  verdict: 'correct' | 'partial' | 'needs_work';
+  scorePercent: number;
+  feedback: string;
+  matchedPoints: string[];
+  missedPoints: string[];
+}
+
+export async function gradeInlineCheckApi(payload: {
+  question: string;
+  studentAnswer: string;
+  modelAnswer?: string;
+  keyPoints?: string[];
+  topicTitle?: string;
+  courseTitle?: string;
+}): Promise<InlineTheoryGradeResult> {
+  return postJson('/api/tutor/grade-check', payload);
 }
 
 export async function generateLessonApi(payload: {

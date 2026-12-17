@@ -150,6 +150,8 @@ export interface OutlineTopic {
   order: number;
   title: string;
   summary: string;
+  parts?: string[];
+  currentPartIndex?: number;
   sourceRef?: string;
   status: 'not_started' | 'in_progress' | 'completed';
   masteryPercent?: number;
@@ -258,10 +260,14 @@ export type TutorLoadingStage =
 export type LessonActionMode = 'start' | 'continue' | 'quiz' | 'restart';
 
 export interface QuizCheckQuestion {
+  kind?: 'objective' | 'theory';
   question: string;
-  options: string[];
-  correctIndex: number;
-  explanation: string;
+  options?: string[];
+  correctIndex?: number;
+  explanation?: string;
+  modelAnswer?: string;
+  keyPoints?: string[];
+  reasonNote?: string;
   hint?: string;
 }
 
@@ -269,12 +275,16 @@ export interface QuizCheckPayload {
   title?: string;
   subtitle?: string;
   /** Single-question shorthand */
+  kind?: 'objective' | 'theory';
   question?: string;
   options?: string[];
   correctIndex?: number;
   explanation?: string;
+  modelAnswer?: string;
+  keyPoints?: string[];
+  reasonNote?: string;
   hint?: string;
-  /** Optional multi-question quick drill */
+  /** Optional multi-question quick drill (can mix objective and theory slides) */
   questions?: QuizCheckQuestion[];
 }
 
@@ -580,6 +590,8 @@ export interface TutorStreamStatePayload {
   action?: PedagogicalAction;
   topicCompleted?: boolean;
   advanceToNextTopic?: boolean;
+  topicParts?: string[];
+  currentPartIndex?: number;
   understandingCheckPending?: boolean;
   checkQuestions?: string[];
   checkModelAnswers?: string[];
