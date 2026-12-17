@@ -213,6 +213,63 @@ export function isAdvanceIntent(message: string): boolean {
   );
 }
 
+/**
+ * Checks whether a student's custom message explicitly requests another topic from the current course outline
+ * (e.g. "skip to Depreciation", "teach me Bank Reconciliation", "jump to Topic 4").
+ */
+export function matchRequestedOutlineTopic(
+  studentMessage: string,
+  outlineTitles: string[]
+): { index: number; title: string } | null {
+  const raw = (studentMessage || '').trim();
+  if (!raw || !Array.isArray(outlineTitles) || outlineTitles.length === 0) return null;
+
+  // 1. Explicit "Topic N" request (e.g. "teach me topic 4", "skip to topic 3")
+  const explicitNumMatch = raw.match(/\b(?:topic|unit|chapter)\s+(\d{1,2})\b/i);
+  if (explicitNumMatch) {
+    const idx = Number(explicitNumMatch[1]) - 1;
+    if (idx >= 0 && idx < outlineTitles.length) {
+      return { index: idx, title: outlineTitles[idx] };
+    }
+  }
+
+  // 2. Title match when the student asks to teach/explain/skip/jump to a specific topic
+  const wantsSpecificTopic = /\b(teach|explain|skip|jump|go\s+to|start|cover|learn|show\s+me|let'?s\s+do|can\s+we\s+do|move\s+to)\b/i.test(
+    raw
+  );
+  if (!wantsSpecificTopic) return null;
+
+  const msgNorm = normalizeText([raw]).replace(/[^a-z0-9\s]/g, ' ').replace(/\s+/g, ' ');
+  const msgTokens = new Set(extractTopicTokens(raw));
+  if (msgTokens.size === 0) return null;
+
+  let best: { index: number; title: string; score: number } | null = null;
+  for (let i = 0; i < outlineTitles.length; i++) {
+    const title = outlineTitles[i] || '';
+    const titleNorm = normalizeText([title]).replace(/[^a-z0-9\s]/g, ' ').replace(/\s+/g, ' ');
+    if (titleNorm.length >= 6 && msgNorm.includes(titleNorm)) {
+      return { index: i, title };
+    }
+    const titleTokens = Array.from(new Set(extractTopicTokens(title)));
+    if (titleTokens.length === 0) continue;
+    const hits = titleTokens.filter((t) => msgTokens.has(t));
+    const ratio = hits.length / titleTokens.length;
+    if (
+      hits.length >= 2 ||
+      (titleTokens.length === 1 && hits.length === 1 && hits[0].length >= 5) ||
+      (hits.length === 1 && ratio >= 0.5 && hits[0].length >= 6) ||
+      (hits.length === 1 && hits[0].length >= 8)
+    ) {
+      const score = hits.length * 10 + ratio;
+      if (!best || score > best.score) {
+        best = { index: i, title, score };
+      }
+    }
+  }
+
+  return best ? { index: best.index, title: best.title } : null;
+}
+
 export function detectDiscipline(input: LessonPlanInput): DisciplineFamily {
   const code = (input.courseCode || '').trim().toUpperCase();
   const courseText = normalizeText([input.courseTitle, input.courseCode, input.institutionContext]);
@@ -350,6 +407,14 @@ export function detectTopicPattern(input: LessonPlanInput, discipline: Disciplin
 }
 
 function isGenuineMathSetTopic(input: LessonPlanInput, discipline: DisciplineFamily): boolean {
+  const studentText = normalizeText([input.studentMessage]);
+  if (
+    /\b(venn\s*diagrams?|set\s*theory|de\s*morgan|union\s+and\s+intersection|subset|cardinality|boolean\s+algebra|sample\s+space)\b/.test(
+      studentText
+    )
+  ) {
+    return true;
+  }
   if (discipline !== 'math_stats' && discipline !== 'computer_science' && discipline !== 'general_academic') {
     return false;
   }
@@ -504,6 +569,14 @@ VISUAL DISCIPLINE RULE: Visuals must EARN their place—include ONE well-matched
     }
   }
 
+  // If the student explicitly asked for a Set Theory / Venn diagram side-quest inside a non-math course,
+  // expose the set_theory Venn visual spec so the tutor can fulfill their request cleanly.
+  if (allowMathSetVenn && discipline !== 'math_stats' && discipline !== 'computer_science') {
+    disciplineSpecific.push(
+      `10. \`\`\`apex-visual with \`kind:"venn_diagram"\` (SET THEORY MODE — ONLY because the student explicitly requested Venn diagrams / set theory!): \`{"kind":"venn_diagram","title":"...","vennConfig":{"mode":"set_theory","universalLabel":"U","setA":{"label":"A","elements":["1","2","3"]},"setB":{"label":"B","elements":["3","4","5"]},"activeOperation":"intersection"}}\` (\`activeOperation\`: \`onlyA|onlyB|intersection|union|symmetric_diff|complement_union|complement_intersection|complement|all\`).`
+    );
+  }
+
   return [sharedHeader, ...coreUniversalWidgets, ...disciplineSpecific].join('\n');
 }
 
@@ -555,9 +628,11 @@ VOICE, PROSE FLOW & SUBSTANTIVE CLARITY:
 - NATURAL LECTURER FLOW (NOT A CRAMPED SPREADSHEET): Write clean, topic-specific Markdown headings (\`### ...\`)—NEVER use emoji numbers (\`1️⃣\`, \`2️⃣\`, \`3️⃣\`) and NEVER copy generic template labels like "Core Idea in Plain English" or "Principles, Formula & Format". Teach primarily in smooth, engaging prose paragraphs with concise bullets where helpful. Use **at most ONE Markdown table per reply** (never stack 2–3 tables, and NEVER place a raw \`|\` pipe character inside a table cell!). Prefer our interactive blocks (\`apex-timeline\`, \`accounting_sheet\`, \`concept_map\`, \`apex-compare\`, \`apex-flashcards\`) over dense Markdown tables.
 - VISUALS BEFORE QUIZZES: Always place any Concept Map, Diagram, Timeline, Accounting Sheet, or Flashcards **before** the Quick Check / Quiz—the quiz or understanding check must come LAST so the student reviews the visual before testing themselves.
 - PREREQUISITE PACING & SELF-VERIFICATION: Never jump into technical mechanics (like Debit/Credit journal entries, complex formulas, or advanced jargon) before explaining them—in introductory lessons, keep examples intuitive and accessible first. Double-check every calculation, balance, standard name, and exam trap so you never contradict yourself.
-- STRICT APP-CONTROLLED PART ROADMAP & TOPIC BOUNDARY:
-  • Whenever a \`LOCKED TOPIC PART ROADMAP\` is provided in context, OBEY IT EXACTLY! Teach ONLY the Part marked \`<-- TEACH THIS PART NOW\`, NEVER repeat any Part listed under \`ALREADY COMPLETED PARTS\`, and preview ONLY the exact next Part from the locked list.
-  • If no locked roadmap exists yet (Part 1 of a fresh topic), open with a crisp 2–3 bullet **Topic Roadmap** listing 2–3 logical Parts derived **strictly from the CURRENT ACTIVE TOPIC title and CURRENT TOPIC CONTENTS / SYLLABUS SCOPE** (zero overlap with \`UPCOMING TOPICS IN OUTLINE\`!), and include those exact Part titles in \`"topicParts": [...] \` inside your \`<!--APEX_STATE:...-->\` footer so the app locks them!
+- STUDENT REQUEST PRIORITY & APP-CONTROLLED PART ROADMAP:
+  • **STUDENT REQUEST ALWAYS WINS**: Whenever a student explicitly asks to learn a specific concept, jump to another topic, or asks a direct side question (e.g., *"teach me Venn diagrams"* or *"skip to Depreciation"*), ALWAYS honor their request warmly and thoroughly—NEVER ignore what they asked or force them onto the next scheduled Part!
+  • If their explicit request is **outside the current course** (e.g., asking for Venn diagrams inside Financial Accounting), still teach it clearly and helpfully (with a matching visual if useful), add 1 brief, friendly note that it's outside this course so their current course progress is safely paused right where they left off (inviting them to say *"next"* or *"back to [course]"* whenever they want to resume, or open a dedicated Study Space for that subject), and keep \`"topicCompleted": false\` and \`"advanceToNextTopic": false\`.
+  • Whenever a \`LOCKED TOPIC PART ROADMAP\` is provided (on lesson start, Continue, or when the student says *"Next"* / *"Continue"*), OBEY IT EXACTLY! Teach ONLY the Part marked \`<-- ACTIVE PART NOW\`, NEVER repeat any Part listed under \`[DONE — DO NOT REPEAT]\`, and preview ONLY the exact next Part from the locked list.
+  • If no locked roadmap exists yet (Part 1 of a fresh topic), open with a crisp 2–3 bullet **Topic Roadmap** listing 2–3 logical Parts derived **strictly from the CURRENT ACTIVE TOPIC title and CURRENT TOPIC CONTENTS / SYLLABUS SCOPE** (zero overlap with \`UPCOMING TOPICS IN OUTLINE\`!), and include those exact Part titles in \`"topicParts": [...]\` inside your \`<!--APEX_STATE:...-->\` footer so the app locks them!
   • When teaching the **FINAL Part** of a Topic, do NOT invent an extra Part and do NOT sneak Topic N+1 in while still on Topic N—wrap up the Topic cleanly, set \`"topicCompleted": true\`, and invite the student to move on to Topic N+1.
 - DYNAMIC, QUESTION-PROPORTIONAL LENGTH: Teach a focused topic Part thoroughly and substantially; answer targeted follow-up questions deeply on just that exact point; reply naturally in 1–2 sentences to casual greetings ("Hi"/"Hello").
 - STRICT ANTI-REPETITION: Inspect PERSISTED LEARNING STATE ("Concepts already covered") and recent chat history. Never re-teach covered material unless asked to restart; always advance to the next uncovered Part or deeper layer.

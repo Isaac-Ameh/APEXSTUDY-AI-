@@ -13,9 +13,9 @@ import {
 } from './ai/index.js';
 import {
   buildDynamicTutorSystemInstruction,
-  detectUpcomingTopicLeak,
   extractRoadmapPartsFromMarkdown,
   isAdvanceIntent,
+  matchRequestedOutlineTopic,
   planLessonPedagogy,
   sanitizeTopicParts,
 } from './ai/lessonPlanner.js';
@@ -1471,6 +1471,12 @@ const handleTutorStream = async (req: any, res: any) => {
         : 0;
 
     const studentWantsToAdvance = reqType === 'chat' && !revisionContext && isAdvanceIntent(studentMessage || '');
+    const isCustomStudentMessage =
+      reqType === 'chat' && !revisionContext && !studentWantsToAdvance && Boolean((studentMessage || '').trim());
+    const matchedOutlineJump = isCustomStudentMessage
+      ? matchRequestedOutlineTopic(studentMessage || '', safeOutline)
+      : null;
+
     let targetPartIndex = prevPartIdx;
     let shouldAdvanceToNextTopic = false;
 
@@ -1618,47 +1624,38 @@ ${lockedPartCommand}
 - ${examCheckDirective}
 ${activeStyleDirective}`;
     } else {
-      const lastAssistantMsg = [...(recentHistory || [])]
-        .reverse()
-        .find((h) => h.role !== 'user' && (h.text || '').trim());
-      const lastAssistantText = lastAssistantMsg?.text || '';
-      const promisedNextMatch = lastAssistantText.match(
-        /(?:next\s*up|move\s+on\s+to|continue\s+(?:to|with)|up\s+next)[\s:–—-]*(Part\s+\d+[^\n.!?]{3,110})/i
-      );
-      const promisedNextLine = promisedNextMatch?.[1]?.trim() || '';
-      const leakedUpcoming = promisedNextLine
-        ? detectUpcomingTopicLeak({
-            candidateText: promisedNextLine,
-            currentTopicIndex: topIdx,
-            currentTopicTitle: topTitle,
-            currentTopicSummary: topicSummary,
-            outlineTitles: safeOutline,
-          })
-        : null;
-      const invitedNextTopic = Boolean(
-        nextTopicTitle &&
-          new RegExp(`topic\\s+${topIdx + 1}\\b`, 'i').test(lastAssistantText.slice(-500))
-      );
+      const requestedDifferentOutlineTopic =
+        matchedOutlineJump && matchedOutlineJump.index !== topIdx - 1 ? matchedOutlineJump : null;
 
-      let continuityClause = '';
-      if (leakedUpcoming) {
-        continuityClause = `, IMPORTANT OUTLINE-BOUNDARY CORRECTION: Your previous closing line ("${promisedNextLine}") accidentally previewed upcoming **Topic ${leakedUpcoming.topicNumber}: "${leakedUpcoming.topicTitle}"**. Do NOT teach Topic ${leakedUpcoming.topicNumber} while still on Topic ${topIdx}! Do NOT repeat any already-covered concepts from PERSISTED LEARNING STATE either! If all sub-parts of Topic ${topIdx} ("${topTitle}") have ALREADY been taught in earlier messages, immediately set \`"topicCompleted": true\` and \`"advanceToNextTopic": true\` and start **Topic ${topIdx + 1}: "${nextTopicTitle}"** (Part 1 with a crisp 2–3 Part roadmap)!`;
-      } else if (promisedNextLine) {
-        continuityClause = `, you explicitly promised **"${promisedNextLine}"** (within Topic ${topIdx}: "${topTitle}") at the end of your previous reply—you MUST teach **${promisedNextLine}** now without repeating earlier Parts!`;
-      } else if (invitedNextTopic && nextTopicTitle) {
-        continuityClause = `, you already wrapped up Topic ${topIdx} and invited the student to move to **Topic ${topIdx + 1}: "${nextTopicTitle}"**—if they are ready to advance, set \`"topicCompleted": true\` and \`"advanceToNextTopic": true\` and start **Part 1 of Topic ${topIdx + 1}: "${nextTopicTitle}"** with a crisp 2–3 Part roadmap!`;
+      if (requestedDifferentOutlineTopic) {
+        taskDirective = `TASK: HONOR THE STUDENT'S DIRECT REQUEST — They explicitly asked to cover **Topic ${requestedDifferentOutlineTopic.index + 1}: "${requestedDifferentOutlineTopic.title}"** from this course!
+Student message: "${studentMessage}"
+CRITICAL STUDENT-PRIORITY RULES:
+- DO NOT refuse, lecture them about skipping ahead, or force them back onto Topic ${topIdx} ("${topTitle}")!
+- Immediately teach **${requestedDifferentOutlineTopic.title}** clearly, warmly, and substantially (plain-English anchor first → full university depth, concrete examples, ONE subject-matched visual if helpful, and ONE unified \`apex-quiz\` check at the end).
+- ${examCheckDirective}
+- At the end, let them know they can keep going on this topic (or open the Outline drawer to switch active tracking to it) or say "back to Topic ${topIdx}" anytime to pick up where they paused.
+- Keep \`"topicCompleted": false\` and \`"advanceToNextTopic": false\` so their progress on Topic ${topIdx} stays safely paused!
+${imageBase64 ? '(The student attached an image of their handwritten work—inspect it carefully and reference specific steps you observe.)' : ''}
+${activeStyleDirective}`;
       } else {
-        continuityClause = `, teach the **exact next uncovered Part strictly within Topic ${topIdx} ("${topTitle}")** (NEVER repeat an already-covered Part and NEVER steal UPCOMING TOPICS IN OUTLINE!).`;
-      }
-
-      taskDirective = `TASK: Respond thoroughly, clearly, and proportionally to the student's message WITHOUT repeating previously covered concepts.
+        taskDirective = `TASK: DIRECTLY HONOR THE STUDENT'S EXACT MESSAGE FIRST — NEVER ignore what they asked or force them onto the next scheduled Part/Topic!
 Student message: "${studentMessage || 'Hello'}"
-- CONTINUITY & OUTLINE-ALIGNMENT CHECK: If the student says "next", "continue", or indicates they're ready to move on${continuityClause} (When you finish the final Part of Topic ${topIdx}, set \`"topicCompleted": true\` and cleanly invite them to move to ${nextTopicTitle ? `Topic ${topIdx + 1}: "${nextTopicTitle}"` : 'the course Practice Exam'}.)
-- If they ask a specific question or seem confused, answer that exact point deeply and lucidly—plain-English anchor first, then full reasoning and a concrete example (do NOT force an unrelated full-chapter lecture or unnecessary diagram).
-- If they simply say hello/hi, greet them warmly in 1–2 sentences.
+CRITICAL STUDENT-PRIORITY RULES:
+1. **If they explicitly ask you to teach or explain a specific concept or topic** (even if it belongs to a DIFFERENT subject or a later topic — e.g., asking for "Venn diagrams" inside an Accounting course):
+   - **Honor their request fully and warmly!** Teach what they asked for clearly and substantially (plain-English anchor → university depth, concrete example, and an appropriate interactive visual if it genuinely helps — e.g. a real \`set_theory\` Venn diagram if they asked for Venn diagrams!).
+   - If the requested topic is **outside ${courseTitle || 'this course'}**, include a brief, friendly 1-sentence note (not preachy!) letting them know it's outside ${courseTitle || 'this course'} so their progress on Topic ${topIdx} ("${topTitle}") is safely paused right where they left off—and invite them to say "next" or "back to ${courseTitle || 'the lesson'}" whenever they're ready to resume (or start a separate Study Space for that subject).
+   - Keep \`"topicCompleted": false\` and \`"advanceToNextTopic": false\` so their paused course progress is NEVER corrupted!
+2. **If they ask a targeted question or express confusion about Topic ${topIdx}**:
+   - Answer that exact sticking point deeply and lucidly—plain-English intuition first, then clear reasoning and a fresh example (do NOT re-lecture the entire Part or jump to the next Part).
+3. **If they answered a question or submitted work**:
+   - Evaluate warmly and specifically, affirm what's right, clarify any misconception gently, and ask if they're ready to say "next" when it clicks.
+4. **If they simply say hello/hi**:
+   - Greet them warmly in 1–2 sentences and ask how they'd like to proceed.
 - ${examCheckDirective}
 ${imageBase64 ? '(The student attached an image of their handwritten work—inspect it carefully and reference specific steps you observe.)' : ''}
 ${activeStyleDirective}`;
+      }
     }
 
     const lessonPlan = planLessonPedagogy({
@@ -1677,20 +1674,26 @@ ${activeStyleDirective}`;
       .trim();
 
     const lockedRoadmapBlock =
-      lockedParts.length > 0 && !shouldAdvanceToNextTopic
-        ? [
-            `LOCKED TOPIC PART ROADMAP FOR TOPIC ${topIdx} (STRICTLY FOLLOW THIS ORDER — NEVER RE-NUMBER OR INVENT EXTRA PARTS):`,
-            ...lockedParts.map((p, idx) => {
-              const marker =
-                idx < targetPartIndex
-                  ? '[DONE — DO NOT REPEAT]'
-                  : idx === targetPartIndex
-                    ? '<-- ACTIVE PART NOW'
-                    : '[UPCOMING PART]';
-              return `  Part ${idx + 1} of ${lockedParts.length}: ${p} ${marker}`;
-            }),
-          ].join('\n')
-        : '';
+      isCustomStudentMessage
+        ? `BACKGROUND COURSE PROGRESS (PAUSED WHILE ANSWERING STUDENT'S DIRECT REQUEST — DO NOT FORCE THIS OVER WHAT THE STUDENT JUST ASKED): Topic ${topIdx} of ${totTop} ("${topTitle}")${
+            lockedParts.length > 0
+              ? `, paused at Part ${Math.min(prevPartIdx + 1, lockedParts.length)} of ${lockedParts.length} ("${lockedParts[Math.min(prevPartIdx, lockedParts.length - 1)]}")`
+              : ''
+          }.`
+        : lockedParts.length > 0 && !shouldAdvanceToNextTopic
+          ? [
+              `LOCKED TOPIC PART ROADMAP FOR TOPIC ${topIdx} (STRICTLY FOLLOW THIS ORDER — NEVER RE-NUMBER OR INVENT EXTRA PARTS):`,
+              ...lockedParts.map((p, idx) => {
+                const marker =
+                  idx < targetPartIndex
+                    ? '[DONE — DO NOT REPEAT]'
+                    : idx === targetPartIndex
+                      ? '<-- ACTIVE PART NOW'
+                      : '[UPCOMING PART]';
+                return `  Part ${idx + 1} of ${lockedParts.length}: ${p} ${marker}`;
+              }),
+            ].join('\n')
+          : '';
 
     const outlineBoundaryLines = [
       `CURRENT ACTIVE TOPIC (${topIdx} of ${totTop}): ${topTitle} [Status: ${topicStatus || 'in_progress'}]`,
@@ -1705,11 +1708,15 @@ ${activeStyleDirective}`;
             .map((t, i) => `${i + 1}. ${t}`)
             .join(' | ')}`
         : '',
-      upcomingTopics.length > 0
+      upcomingTopics.length > 0 && !isCustomStudentMessage
         ? `UPCOMING TOPICS IN OUTLINE (RESERVED FOR LATER SESSIONS — DO NOT teach these inside Topic ${topIdx} or promise them as "Part 2 / Part 3" of Topic ${topIdx}!): ${upcomingTopics
             .map((t, i) => `${topIdx + i + 1}. ${t}`)
             .join(' | ')}`
-        : '',
+        : upcomingTopics.length > 0
+          ? `OTHER TOPICS IN THIS COURSE OUTLINE (for reference only — do not advance to them unless the student explicitly asked): ${upcomingTopics
+              .map((t, i) => `${topIdx + i + 1}. ${t}`)
+              .join(' | ')}`
+          : '',
       nextTopicTitle
         ? `NEXT TOPIC AFTER TOPIC ${topIdx} IS COMPLETE: Topic ${topIdx + 1}: "${nextTopicTitle}"`
         : `NEXT TOPIC AFTER TOPIC ${topIdx} IS COMPLETE: None (this is the final topic in the course outline).`,
@@ -1947,7 +1954,15 @@ ${evidence}`;
     }
 
     // Authoritatively sync Part roadmap & currentPartIndex so the client can never lose track or loop backwards
-    if (shouldAdvanceToNextTopic && nextTopicTitle) {
+    if (isCustomStudentMessage) {
+      // Custom questions / off-course side-quests NEVER corrupt or prematurely advance the paused roadmap
+      parsedState.topicCompleted = false;
+      parsedState.advanceToNextTopic = false;
+      if (lockedParts.length > 0) {
+        parsedState.topicParts = lockedParts;
+        parsedState.currentPartIndex = prevPartIdx;
+      }
+    } else if (shouldAdvanceToNextTopic && nextTopicTitle) {
       parsedState.topicCompleted = true;
       parsedState.advanceToNextTopic = true;
       const nextTopicEmittedParts = sanitizeTopicParts({
