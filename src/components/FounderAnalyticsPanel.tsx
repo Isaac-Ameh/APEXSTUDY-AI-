@@ -7,6 +7,7 @@ import {
   FounderFeedbackInbox,
   FounderUsageDashboard,
 } from '../lib/api';
+import { FounderPartnersManager } from './FounderPartnersManager';
 
 function escapeCsvCell(raw: string): string {
   const safe = /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
@@ -844,6 +845,9 @@ export function FounderAnalyticsPanel({ founderEmail }: FounderAnalyticsPanelPro
               })()}
             </div>
           )}
+
+          {/* Campus Ambassadors & Tutorial Partners Manager */}
+          <FounderPartnersManager />
         </>
       )}
     </section>

@@ -90,6 +90,7 @@ export const LEVEL_OPTIONS = [
 ];
 
 export const FACULTY_OPTIONS = [
+  'Computing',
   'Physical Sciences',
   'Life Sciences',
   'Engineering',
@@ -98,8 +99,28 @@ export const FACULTY_OPTIONS = [
   'Management Sciences',
   'Social Sciences',
   'Arts & Law',
-  'Education / Other',
+  'Education',
+  'Other',
 ];
+
+const DEPARTMENT_PLACEHOLDERS: Record<string, string> = {
+  Computing: 'e.g. Computer Science, Software Engineering, Cybersecurity, Data Science',
+  'Physical Sciences': 'e.g. Mathematics, Physics, Chemistry, Geology, Statistics',
+  'Life Sciences': 'e.g. Biochemistry, Microbiology, Plant Biology, Zoology',
+  Engineering: 'e.g. Electrical Engineering, Mechanical Engineering, Civil Engineering',
+  'Medicine & Dentistry': 'e.g. Medicine & Surgery, Anatomy, Physiology, Nursing, Dentistry',
+  Pharmacy: 'e.g. Pharmacy, Pharmacology, Pharmaceutical Chemistry',
+  'Management Sciences': 'e.g. Accounting, Business Administration, Banking & Finance',
+  'Social Sciences': 'e.g. Economics, Political Science, Mass Communication, Sociology',
+  'Arts & Law': 'e.g. Law, English & Literature, History, Linguistics, Theatre Arts',
+  Education: 'e.g. Science Education, Educational Foundations, Guidance & Counselling',
+  Other: 'e.g. Agriculture, Architecture, Environmental Sciences, Veterinary Medicine',
+};
+
+export function getDepartmentPlaceholderForFaculty(faculty?: string): string {
+  if (!faculty) return 'e.g. Computer Science, Biochemistry, Law, Electrical Engineering';
+  return DEPARTMENT_PLACEHOLDERS[faculty] || 'e.g. Type your department or programme';
+}
 
 export function getLearningStyleLabel(style?: LearningStyle): string {
   return LEARNING_STYLE_OPTIONS.find((o) => o.id === style)?.title || 'Simple & step-by-step';

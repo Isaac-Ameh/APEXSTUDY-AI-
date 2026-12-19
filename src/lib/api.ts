@@ -566,12 +566,20 @@ export async function deleteWorkspaceApi(workspaceId: string, token: string | nu
   }
 }
 
+export interface ReferralDiscountEligibility {
+  eligible: boolean;
+  discountPercent: number;
+  partnerName?: string;
+  partnerCode?: string;
+}
+
 export async function fetchSubscriptionStatusApi(token?: string | null): Promise<{
   ok: boolean;
   subscription: SubscriptionUsageStatus;
   plans: Record<PlanId, SubscriptionPlanPublic>;
   paystackConfigured: boolean;
   invoices: PaymentInvoiceRecord[];
+  referralDiscount?: ReferralDiscountEligibility;
 }> {
   const authHeaders = token ? { Authorization: `Bearer ${token}` } : await getAuthHeaders();
   const res = await fetch('/api/subscription/status', {
@@ -588,6 +596,7 @@ export async function fetchSubscriptionStatusApi(token?: string | null): Promise
     plans: Record<PlanId, SubscriptionPlanPublic>;
     paystackConfigured: boolean;
     invoices: PaymentInvoiceRecord[];
+    referralDiscount?: ReferralDiscountEligibility;
   };
 }
 
@@ -603,6 +612,8 @@ export async function startSubscriptionCheckoutApi(payload: {
   reference: string;
   planId: 'pro' | 'plus';
   billingCycle: BillingCycle;
+  baseAmountNgn?: number;
+  discountPercent?: number;
   amountNgn: number;
 }> {
   return postJson('/api/subscription/checkout', payload);
@@ -620,6 +631,7 @@ export async function verifySubscriptionPaymentApi(payload: {
   renewsOn: string;
   subscription?: SubscriptionUsageStatus | null;
   invoices?: PaymentInvoiceRecord[];
+  referralDiscount?: ReferralDiscountEligibility;
 }> {
   return postJson('/api/subscription/verify', payload);
 }
@@ -807,6 +819,158 @@ export async function fetchFounderContactsApi(): Promise<FounderContactsResponse
     throw new Error(data?.error || `Failed to load student contacts (${res.status})`);
   }
   return data as FounderContactsResponse;
+}
+
+export type PartnerType = 'ambassador' | 'tutorial';
+
+export interface ReferralLookupResponse {
+  valid: boolean;
+  code?: string;
+  partnerName?: string;
+  partnerType?: PartnerType;
+}
+
+export interface FounderPartnerStats {
+  id: string;
+  code: string;
+  name: string;
+  email: string;
+  partnerType: PartnerType;
+  institution: string;
+  whatsappPhone: string;
+  commissionRate: number;
+  active: boolean;
+  notes: string;
+  createdAt: string;
+  totalSignups: number;
+  paidUpgrades: number;
+  totalEarnedNgn: number;
+  pendingPayoutNgn: number;
+  paidOutNgn: number;
+}
+
+export interface FounderPartnersResponse {
+  ok: boolean;
+  source: 'supabase' | 'memory';
+  tablesReady: boolean;
+  summary: {
+    totalPartners: number;
+    activePartners: number;
+    totalReferredSignups: number;
+    totalPaidUpgrades: number;
+    totalPendingPayoutNgn: number;
+    totalPaidOutNgn: number;
+  };
+  partners: FounderPartnerStats[];
+}
+
+export interface PartnerSelfDashboardResponse {
+  isPartner: boolean;
+  partner?: {
+    id: string;
+    code: string;
+    name: string;
+    partnerType: PartnerType;
+    institution: string;
+    commissionRate: number;
+    createdAt: string;
+  };
+  stats?: {
+    totalSignups: number;
+    paidUpgrades: number;
+    totalEarnedNgn: number;
+    pendingPayoutNgn: number;
+    paidOutNgn: number;
+  };
+  recentReferrals?: Array<{
+    displayName: string;
+    institution: string;
+    planId: 'free' | 'pro' | 'plus';
+    joinedAt: string;
+  }>;
+  recentCommissions?: Array<{
+    id: string;
+    planId: string;
+    billingCycle: string;
+    commissionNgn: number;
+    status: 'pending' | 'paid';
+    createdAt: string;
+    paidAt: string | null;
+  }>;
+}
+
+export async function lookupReferralCodeApi(code: string): Promise<ReferralLookupResponse> {
+  const res = await fetch(`/api/referrals/lookup?code=${encodeURIComponent(code.trim())}`);
+  const data = await res.json().catch(() => ({ valid: false }));
+  return data as ReferralLookupResponse;
+}
+
+export async function fetchMyPartnerDashboardApi(): Promise<PartnerSelfDashboardResponse> {
+  const authHeaders = await getAuthHeaders();
+  const res = await fetch('/api/partner/me', {
+    method: 'GET',
+    headers: authHeaders,
+  });
+  const data = await res.json().catch(() => ({ isPartner: false }));
+  if (!res.ok) {
+    return { isPartner: false };
+  }
+  return data as PartnerSelfDashboardResponse;
+}
+
+export async function fetchFounderPartnersApi(): Promise<FounderPartnersResponse> {
+  const authHeaders = await getAuthHeaders();
+  const res = await fetch('/api/admin/partners', {
+    method: 'GET',
+    headers: authHeaders,
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(data?.error || `Failed to load partners (${res.status})`);
+  }
+  return data as FounderPartnersResponse;
+}
+
+export async function createFounderPartnerApi(payload: {
+  name: string;
+  email: string;
+  code: string;
+  partnerType: PartnerType;
+  institution?: string;
+  whatsappPhone?: string;
+  commissionRate?: number;
+  notes?: string;
+}): Promise<{ ok: boolean; partner: FounderPartnerStats }> {
+  return postJson('/api/admin/partners', payload);
+}
+
+export async function updateFounderPartnerApi(
+  partnerId: string,
+  payload: {
+    active?: boolean;
+    commissionRate?: number;
+    institution?: string;
+    whatsappPhone?: string;
+    notes?: string;
+  }
+): Promise<{ ok: boolean }> {
+  const authHeaders = await getAuthHeaders();
+  const res = await fetch(`/api/admin/partners/${encodeURIComponent(partnerId)}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', ...authHeaders },
+    body: JSON.stringify(payload),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(data?.error || `Failed to update partner (${res.status})`);
+  }
+  return data as { ok: boolean };
+}
+
+export async function markFounderPartnerPaidApi(
+  partnerId: string
+): Promise<{ ok: boolean; count: number; totalPaidNgn: number }> {
+  return postJson(`/api/admin/partners/${encodeURIComponent(partnerId)}/mark-paid`, {});
 }
 
 

@@ -42,6 +42,14 @@ import { verifyFounderRequest } from './clerkAuth.js';
 import { isPaystackConfigured } from './paystack.js';
 import { USD_TO_NGN_RATE } from './subscriptionEngine.js';
 import { handleGetAdminFeedback, handleSubmitFeedback } from './feedbackRouter.js';
+import {
+  handleAdminCreatePartner,
+  handleAdminListPartners,
+  handleAdminMarkPartnerPaid,
+  handleAdminUpdatePartner,
+  handleGetMyPartnerDashboard,
+  handlePublicReferralLookup,
+} from './referralService.js';
 import { clerkMiddleware } from '@clerk/express';
 
 function sanitizeClerkKey(raw: string | undefined, expectedPrefixes: string[]): string | null {
@@ -261,6 +269,10 @@ if (isClerkBackendConfigured && clerkPublishableKey && clerkSecretKey) {
     secretKey: clerkSecretKey,
   });
   app.use('/api', (req, res, next) => {
+    if (req.path.startsWith('/cron/')) {
+      next();
+      return;
+    }
     try {
       const maybePromise = clerkAuthMiddleware(req, res, (err?: unknown) => {
         if (err) {
@@ -612,6 +624,14 @@ app.get('/api/admin/feedback', handleGetAdminFeedback);
 app.get('/api/admin/contacts', handleGetAdminContacts);
 app.get('/api/cron/study-reminders', handleRunStudyRemindersCron);
 app.post('/api/cron/study-reminders', handleRunStudyRemindersCron);
+
+// Campus Ambassadors & Tutorial Partners (Referral Lookup, Hidden Partner Self-View, Founder Admin)
+app.get('/api/referrals/lookup', handlePublicReferralLookup);
+app.get('/api/partner/me', handleGetMyPartnerDashboard);
+app.get('/api/admin/partners', handleAdminListPartners);
+app.post('/api/admin/partners', handleAdminCreatePartner);
+app.patch('/api/admin/partners/:id', handleAdminUpdatePartner);
+app.post('/api/admin/partners/:id/mark-paid', handleAdminMarkPartnerPaid);
 
 // 1. Extract & validate uploaded material
 app.post('/api/materials/extract', async (req, res) => {

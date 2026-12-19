@@ -8,6 +8,9 @@ import {
   navigateAuthUrl,
   resolveAuthStageFromLocation,
 } from '../lib/authRouting';
+import { captureReferralFromUrl } from '../lib/referrals';
+import { lookupReferralCodeApi } from '../lib/api';
+import { LegalDocTab, LegalModal } from './LegalModal';
 
 const VALUE_HIGHLIGHTS = [
   {
@@ -30,7 +33,26 @@ const VALUE_HIGHLIGHTS = [
 export function WelcomeAuthView() {
   const [stage, setStage] = useState<AuthEntryStage>(() => resolveAuthStageFromLocation());
   const [isHandlingCallback, setIsHandlingCallback] = useState<boolean>(() => isSsoCallbackUrl());
+  const [invitedBy, setInvitedBy] = useState<{ name: string; partnerType: 'ambassador' | 'tutorial' } | null>(null);
+  const [legalModal, setLegalModal] = useState<LegalDocTab | null>(null);
   const prefersReducedMotion = useReducedMotion();
+
+  useEffect(() => {
+    const code = captureReferralFromUrl();
+    if (!code) return;
+    let cancelled = false;
+    void lookupReferralCodeApi(code).then((res) => {
+      if (!cancelled && res.valid && res.partnerName) {
+        setInvitedBy({
+          name: res.partnerName,
+          partnerType: res.partnerType === 'tutorial' ? 'tutorial' : 'ambassador',
+        });
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   useEffect(() => {
     const syncFromLocation = () => {
@@ -92,6 +114,16 @@ export function WelcomeAuthView() {
               {/* Primary Hero & Actions */}
               <div className="lg:col-span-7 flex flex-col gap-6">
                 <div className="flex flex-col gap-3">
+                  {invitedBy && (
+                    <div className="inline-flex items-center gap-1.5 self-start rounded-DEFAULT border border-light-primary/25 dark:border-dark-primary/30 bg-light-secondary-container/45 dark:bg-dark-primary-container/40 px-3 py-1.5 font-label text-xs text-light-primary dark:text-dark-primary">
+                      <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
+                        verified
+                      </span>
+                      <span>
+                        Invited by {invitedBy.name} · 10% off your first upgrade
+                      </span>
+                    </div>
+                  )}
                   <p className="font-label text-label-md text-[#8E4E00] dark:text-[#FFB778]">
                     Personalized AI Tutor · University Course &amp; Exam Studio
                   </p>
@@ -262,6 +294,32 @@ export function WelcomeAuthView() {
           )}
         </AnimatePresence>
       </main>
+
+      <footer className="w-full max-w-5xl mx-auto px-5 md:px-8 py-4 border-t border-light-outline-variant/40 dark:border-dark-outline-variant/40 flex flex-wrap items-center justify-between gap-2 text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
+        <span>© {new Date().getFullYear()} ApexStudy AI</span>
+        <div className="flex items-center gap-4">
+          <button
+            type="button"
+            onClick={() => setLegalModal('terms')}
+            className="hover:text-light-primary dark:hover:text-dark-primary transition-colors"
+          >
+            Terms of Service
+          </button>
+          <button
+            type="button"
+            onClick={() => setLegalModal('privacy')}
+            className="hover:text-light-primary dark:hover:text-dark-primary transition-colors"
+          >
+            Privacy Policy
+          </button>
+        </div>
+      </footer>
+
+      <LegalModal
+        open={legalModal !== null}
+        initialTab={legalModal || 'terms'}
+        onClose={() => setLegalModal(null)}
+      />
     </div>
   );
 }

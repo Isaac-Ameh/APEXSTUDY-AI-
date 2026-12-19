@@ -33,9 +33,17 @@ import {
   isResendConfigured,
   normalizeStudyReminderTime,
   normalizeWhatsAppPhone,
+  sendPlanExpiryReminderEmail,
   sendStudyReminderEmail,
   sendWelcomeWhatsAppEmail,
 } from './emailService.js';
+import {
+  applyReferralDiscountNgn,
+  getReferralDiscountForUser,
+  recordReferralCommissionForPayment,
+  resolveValidReferralAttribution,
+  trackMemoryReferralAttribution,
+} from './referralService.js';
 
 let loggedSchemaWarning = false;
 function warnMissingSchemaOnce(detail?: string) {
@@ -83,6 +91,8 @@ interface StoredOnboardingDetails {
   studyReminderTimezone?: string;
   welcomeEmailSentAt?: string;
   lastStudyReminderSentAt?: string;
+  referredByCode?: string;
+  referredAt?: string;
   starterCourseIds?: string[];
   completedAt?: string;
 }
@@ -110,6 +120,8 @@ async function syncExtendedProfileColumnsBestEffort(
     study_reminder_time?: string | null;
     study_reminder_timezone?: string | null;
     last_study_reminder_sent_at?: string | null;
+    referred_by_code?: string | null;
+    referred_at?: string | null;
   }
 ): Promise<void> {
   if (!isSupabaseConfigured() || !UUID_RE.test(userId)) return;
@@ -131,13 +143,14 @@ async function readExtendedProfileColumnsBestEffort(userId: string): Promise<{
   studyReminderTime?: string;
   studyReminderTimezone?: string;
   lastStudyReminderSentAt?: string;
+  referredByCode?: string;
 } | null> {
   if (!isSupabaseConfigured() || !UUID_RE.test(userId)) return null;
   try {
     const { data, error } = await supabaseAdmin
       .from('user_profiles')
       .select(
-        'whatsapp_phone, welcome_email_sent_at, study_reminder_enabled, study_reminder_time, study_reminder_timezone, last_study_reminder_sent_at'
+        'whatsapp_phone, welcome_email_sent_at, study_reminder_enabled, study_reminder_time, study_reminder_timezone, last_study_reminder_sent_at, referred_by_code'
       )
       .eq('id', userId)
       .maybeSingle();
@@ -161,6 +174,10 @@ async function readExtendedProfileColumnsBestEffort(userId: string): Promise<{
       lastStudyReminderSentAt:
         typeof data.last_study_reminder_sent_at === 'string' && data.last_study_reminder_sent_at
           ? data.last_study_reminder_sent_at
+          : undefined,
+      referredByCode:
+        typeof data.referred_by_code === 'string' && data.referred_by_code
+          ? data.referred_by_code
           : undefined,
     };
   } catch {
@@ -412,6 +429,19 @@ async function activatePaidSubscription(params: {
     }
   }
 
+  // Record partner referral commission automatically for verified paid upgrades (idempotent by reference)
+  try {
+    await recordReferralCommissionForPayment({
+      userId: params.userId,
+      paymentReference: params.reference,
+      planId: params.planId,
+      billingCycle: params.billingCycle,
+      amountNgn: params.amountNgn,
+    });
+  } catch (refErr) {
+    console.warn('[Referrals] Non-fatal commission hook error:', refErr instanceof Error ? refErr.message : String(refErr));
+  }
+
   return {
     planId: params.planId,
     billingCycle: params.billingCycle,
@@ -422,13 +452,14 @@ async function activatePaidSubscription(params: {
 
 export async function handleAuthSync(req: Request, res: Response) {
   try {
-    const { clerkUserId, email, fullName, institution, studyLevel, initials } = req.body as {
+    const { clerkUserId, email, fullName, institution, studyLevel, initials, referredByCode } = req.body as {
       clerkUserId: string;
       email: string;
       fullName: string;
       institution?: string;
       studyLevel?: string;
       initials?: string;
+      referredByCode?: string;
     };
 
     const verifiedClerkUserId = await resolveVerifiedClerkUserId(req);
@@ -678,6 +709,40 @@ export async function handleAuthSync(req: Request, res: Response) {
       onboardingDetails = fallbackOnboardingByUser.get(effectiveClerkUserId) || null;
     }
 
+    // First-touch referral attribution on new accounts (validates active partner & blocks self-referral)
+    let resolvedReferredByCode = onboardingDetails?.referredByCode || extendedCols?.referredByCode || undefined;
+    if (!isExistingAccount && !resolvedReferredByCode && typeof referredByCode === 'string' && referredByCode.trim()) {
+      const validCode = await resolveValidReferralAttribution({
+        rawCode: referredByCode,
+        studentEmail: normalizedEmail,
+      });
+      if (validCode) {
+        const referredAt = new Date().toISOString();
+        resolvedReferredByCode = validCode;
+        const nextDetails: StoredOnboardingDetails = {
+          ...(onboardingDetails || {}),
+          referredByCode: validCode,
+          referredAt,
+        };
+        onboardingDetails = nextDetails;
+        if (syncedToSupabase && UUID_RE.test(userId)) {
+          await saveOnboardingToSupabase(userId, nextDetails);
+          await syncExtendedProfileColumnsBestEffort(userId, {
+            referred_by_code: validCode,
+            referred_at: referredAt,
+          });
+        } else {
+          fallbackOnboardingByUser.set(effectiveClerkUserId, nextDetails);
+          trackMemoryReferralAttribution({
+            userId,
+            fullName: savedProfile.fullName,
+            institution: savedProfile.institution,
+            referredByCode: validCode,
+          });
+        }
+      }
+    }
+
     // Any returning account that already existed in user_profiles should go straight to their dashboard
     const resolvedOnboardingCompleted = Boolean(onboardingDetails?.completed || isExistingAccount);
     const resolvedWhatsAppPhone =
@@ -710,6 +775,7 @@ export async function handleAuthSync(req: Request, res: Response) {
         studyReminderEnabled: resolvedStudyReminderEnabled,
         studyReminderTime: resolvedStudyReminderTime,
         studyReminderTimezone: resolvedStudyReminderTimezone,
+        referredByCode: resolvedReferredByCode,
         onboardingCompleted: resolvedOnboardingCompleted,
       },
     });
@@ -737,6 +803,7 @@ export async function handleUpdateProfile(req: Request, res: Response) {
       studyReminderEnabled,
       studyReminderTime,
       studyReminderTimezone,
+      referredByCode,
       onboardingCompleted,
       starterCourseIds,
     } = req.body as {
@@ -755,6 +822,7 @@ export async function handleUpdateProfile(req: Request, res: Response) {
       studyReminderEnabled?: boolean;
       studyReminderTime?: string;
       studyReminderTimezone?: string;
+      referredByCode?: string;
       onboardingCompleted?: boolean;
       starterCourseIds?: string[];
     };
@@ -807,6 +875,7 @@ export async function handleUpdateProfile(req: Request, res: Response) {
       typeof studyReminderEnabled === 'boolean' ||
       hasReminderTimeUpdate ||
       typeof normalizedTimezone === 'string' ||
+      typeof referredByCode === 'string' ||
       typeof onboardingCompleted === 'boolean' ||
       Array.isArray(starterCourseIds);
 
@@ -862,6 +931,19 @@ export async function handleUpdateProfile(req: Request, res: Response) {
         let welcomeEmailSent = false;
         if (hasOnboardingPatch && data?.id) {
           const prevOnboarding = (await readOnboardingFromSupabase(data.id)) || {};
+          let newReferredCode: string | undefined;
+          let newReferredAt: string | undefined;
+          if (!prevOnboarding.referredByCode && typeof referredByCode === 'string' && referredByCode.trim()) {
+            const validCode = await resolveValidReferralAttribution({
+              rawCode: referredByCode,
+              studentEmail: data.email || email,
+            });
+            if (validCode) {
+              newReferredCode = validCode;
+              newReferredAt = new Date().toISOString();
+            }
+          }
+
           const mergedOnboarding: StoredOnboardingDetails = {
             ...prevOnboarding,
             ...(typeof faculty === 'string' ? { faculty: faculty.trim() } : {}),
@@ -873,6 +955,7 @@ export async function handleUpdateProfile(req: Request, res: Response) {
             ...(typeof studyReminderEnabled === 'boolean' ? { studyReminderEnabled } : {}),
             ...(normalizedReminderTime ? { studyReminderTime: normalizedReminderTime } : {}),
             ...(normalizedTimezone ? { studyReminderTimezone: normalizedTimezone } : {}),
+            ...(newReferredCode ? { referredByCode: newReferredCode, referredAt: newReferredAt } : {}),
             ...(Array.isArray(starterCourseIds)
               ? { starterCourseIds: starterCourseIds.slice(0, 6).map(String) }
               : {}),
@@ -906,6 +989,10 @@ export async function handleUpdateProfile(req: Request, res: Response) {
           }
           if (normalizedReminderTime) extendedPatch.study_reminder_time = normalizedReminderTime;
           if (normalizedTimezone) extendedPatch.study_reminder_timezone = normalizedTimezone;
+          if (newReferredCode && newReferredAt) {
+            extendedPatch.referred_by_code = newReferredCode;
+            extendedPatch.referred_at = newReferredAt;
+          }
           if (mergedOnboarding.welcomeEmailSentAt && welcomeEmailSent) {
             extendedPatch.welcome_email_sent_at = mergedOnboarding.welcomeEmailSentAt;
           }
@@ -988,9 +1075,10 @@ export async function handleGetSubscriptionStatus(req: Request, res: Response) {
       return res.status(400).json({ error: 'User identifier is required.' });
     }
 
-    const [report, invoices] = await Promise.all([
+    const [report, invoices, referralDiscount] = await Promise.all([
       getUsageReportForUser(billing),
       fetchUserInvoices(billing.userId),
+      getReferralDiscountForUser(billing.userId),
     ]);
 
     return res.json({
@@ -999,6 +1087,7 @@ export async function handleGetSubscriptionStatus(req: Request, res: Response) {
       plans: SUBSCRIPTION_PLANS,
       paystackConfigured: isPaystackConfigured(),
       invoices,
+      referralDiscount,
     });
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : String(err);
@@ -1054,10 +1143,15 @@ export async function handleCheckout(req: Request, res: Response) {
       return res.status(400).json({ error: 'Missing required checkout parameters (planId must be pro or plus).' });
     }
 
-    const amountNgn = getPlanPriceNgn(planId, billingCycle);
-    if (amountNgn <= 0) {
+    const baseAmountNgn = getPlanPriceNgn(planId, billingCycle);
+    if (baseAmountNgn <= 0) {
       return res.status(400).json({ error: 'Invalid subscription price configuration.' });
     }
+
+    const referralDiscount = await getReferralDiscountForUser(userId);
+    const discountPercent = referralDiscount.eligible ? referralDiscount.discountPercent : 0;
+    const amountNgn =
+      discountPercent > 0 ? applyReferralDiscountNgn(baseAmountNgn, discountPercent) : baseAmountNgn;
 
     const reference = `apex_${planId}_${billingCycle}_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
     const safeCallback = sanitizeCallbackUrl(callbackUrl, req);
@@ -1077,6 +1171,8 @@ export async function handleCheckout(req: Request, res: Response) {
         reference,
         planId,
         billingCycle,
+        baseAmountNgn,
+        discountPercent,
         amountNgn,
         authorizationUrl: `${safeCallback}?reference=${encodeURIComponent(reference)}&simulated=true&planId=${planId}&billingCycle=${billingCycle}`,
       });
@@ -1092,6 +1188,9 @@ export async function handleCheckout(req: Request, res: Response) {
         clerkUserId: verifiedClerkUserId || undefined,
         planId,
         billingCycle,
+        baseAmountNgn,
+        discountPercent,
+        referralPartnerCode: referralDiscount.eligible ? referralDiscount.partnerCode : undefined,
         expectedAmountNgn: amountNgn,
       },
     });
@@ -1120,6 +1219,8 @@ export async function handleCheckout(req: Request, res: Response) {
       reference,
       planId,
       billingCycle,
+      baseAmountNgn,
+      discountPercent,
       amountNgn,
     });
   } catch (err: unknown) {
@@ -1185,7 +1286,14 @@ export async function handleVerifyPayment(req: Request, res: Response) {
         return res.status(400).json({ error: 'Could not determine subscription plan from Paystack transaction.' });
       }
 
-      const expectedAmountNgn = getPlanPriceNgn(verifiedPlanId, verifiedCycle);
+      const baseAmountNgn = getPlanPriceNgn(verifiedPlanId, verifiedCycle);
+      const referralDiscount = await getReferralDiscountForUser(userId);
+      const appliedDiscount =
+        referralDiscount.eligible && Number(meta.discountPercent || 0) === referralDiscount.discountPercent
+          ? referralDiscount.discountPercent
+          : 0;
+      const expectedAmountNgn =
+        appliedDiscount > 0 ? applyReferralDiscountNgn(baseAmountNgn, appliedDiscount) : baseAmountNgn;
       const paidKobo = Number(verifyRes.data.amount || 0);
       const currency = String(verifyRes.data.currency || 'NGN').toUpperCase();
       if (currency !== 'NGN' || paidKobo < expectedAmountNgn * 100) {
@@ -1205,12 +1313,14 @@ export async function handleVerifyPayment(req: Request, res: Response) {
       const billing = await resolveBillingContext(req, userId);
       const usage = billing ? await getUsageReportForUser(billing) : null;
       const invoices = await fetchUserInvoices(userId);
+      const nextReferralDiscount = await getReferralDiscountForUser(userId);
 
       return res.json({
         ok: true,
         ...activated,
         subscription: usage,
         invoices,
+        referralDiscount: nextReferralDiscount,
       });
     }
 
@@ -1229,7 +1339,11 @@ export async function handleVerifyPayment(req: Request, res: Response) {
       return res.status(400).json({ error: 'Invalid preview checkout parameters.' });
     }
 
-    const expectedAmountNgn = getPlanPriceNgn(simPlanId, simCycle);
+    const simBaseNgn = getPlanPriceNgn(simPlanId, simCycle);
+    const simDiscount = await getReferralDiscountForUser(userId);
+    const expectedAmountNgn = simDiscount.eligible
+      ? applyReferralDiscountNgn(simBaseNgn, simDiscount.discountPercent)
+      : simBaseNgn;
     const activated = await activatePaidSubscription({
       userId,
       planId: simPlanId,
@@ -1243,6 +1357,7 @@ export async function handleVerifyPayment(req: Request, res: Response) {
     const billing = await resolveBillingContext(req, userId);
     const usage = billing ? await getUsageReportForUser(billing) : null;
     const invoices = await fetchUserInvoices(userId);
+    const nextReferralDiscount = await getReferralDiscountForUser(userId);
 
     return res.json({
       ok: true,
@@ -1250,6 +1365,7 @@ export async function handleVerifyPayment(req: Request, res: Response) {
       ...activated,
       subscription: usage,
       invoices,
+      referralDiscount: nextReferralDiscount,
     });
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : String(err);
@@ -1290,7 +1406,14 @@ export async function handlePaystackWebhook(req: Request, res: Response) {
       const currency = String(event.data.currency || 'NGN').toUpperCase();
 
       if (userId && planId) {
-        const expectedAmountNgn = getPlanPriceNgn(planId, billingCycle);
+        const baseAmountNgn = getPlanPriceNgn(planId, billingCycle);
+        const referralDiscount = await getReferralDiscountForUser(userId);
+        const appliedDiscount =
+          referralDiscount.eligible && Number(meta.discountPercent || 0) === referralDiscount.discountPercent
+            ? referralDiscount.discountPercent
+            : 0;
+        const expectedAmountNgn =
+          appliedDiscount > 0 ? applyReferralDiscountNgn(baseAmountNgn, appliedDiscount) : baseAmountNgn;
         if (currency === 'NGN' && paidKobo >= expectedAmountNgn * 100) {
           await activatePaidSubscription({
             userId,
@@ -1549,10 +1672,12 @@ export async function handleRunStudyRemindersCron(req: Request, res: Response) {
 
   const now = new Date();
   const twentyHoursMs = 20 * 60 * 60 * 1000;
+  const threeDaysMs = 72 * 60 * 60 * 1000;
   let checked = 0;
   let matched = 0;
   let sent = 0;
   let skipped = 0;
+  let expiryRemindersSent = 0;
 
   if (isSupabaseConfigured()) {
     try {
@@ -1565,6 +1690,8 @@ export async function handleRunStudyRemindersCron(req: Request, res: Response) {
           .order('created_at', { ascending: false })
           .limit(2000),
       ]);
+
+      const profileById = new Map<string, { email: string; fullName: string }>();
 
       if (!profilesRes.error && Array.isArray(profilesRes.data)) {
         const latestOnboardingByUser = new Map<
@@ -1586,6 +1713,9 @@ export async function handleRunStudyRemindersCron(req: Request, res: Response) {
         for (const p of profilesRes.data) {
           const uid = String(p.id);
           const email = String(p.email || '').trim();
+          const fullName = String(p.full_name || 'Student');
+          if (email) profileById.set(uid, { email, fullName });
+
           const entry = latestOnboardingByUser.get(uid);
           if (!email || !entry?.details?.studyReminderEnabled) continue;
 
@@ -1614,7 +1744,7 @@ export async function handleRunStudyRemindersCron(req: Request, res: Response) {
           matched += 1;
           const ok = await sendStudyReminderEmail({
             toEmail: email,
-            studentName: String(p.full_name || 'Student'),
+            studentName: fullName,
             reminderTime: normalizedTime,
           });
           if (ok) {
@@ -1636,6 +1766,74 @@ export async function handleRunStudyRemindersCron(req: Request, res: Response) {
           }
         }
       }
+
+      // Also send a friendly 3-days-before-expiry renewal email (once per billing period) for Pro & Plus users
+      const [{ data: activePaidSubs }, { data: sentExpiryLogs }] = await Promise.all([
+        supabaseAdmin
+          .from('user_subscriptions')
+          .select('user_id, plan_id, renews_on, current_period_end, status')
+          .in('plan_id', ['pro', 'plus'])
+          .eq('status', 'active')
+          .limit(1000),
+        supabaseAdmin
+          .from('subscription_history')
+          .select('user_id, details')
+          .eq('event_type', 'EXPIRY_REMINDER_SENT')
+          .order('created_at', { ascending: false })
+          .limit(2000),
+      ]);
+
+      const alreadyRemindedPeriod = new Set<string>();
+      if (Array.isArray(sentExpiryLogs)) {
+        for (const row of sentExpiryLogs) {
+          const det = (row.details || {}) as { periodEndIso?: string };
+          if (det.periodEndIso) {
+            alreadyRemindedPeriod.add(`${row.user_id}:${det.periodEndIso}`);
+          }
+        }
+      }
+
+      if (Array.isArray(activePaidSubs)) {
+        for (const sub of activePaidSubs) {
+          const uid = String(sub.user_id);
+          const periodEndIso = String(sub.renews_on || sub.current_period_end || '');
+          const endMs = Date.parse(periodEndIso);
+          if (!Number.isFinite(endMs)) continue;
+          const remainingMs = endMs - now.getTime();
+          if (remainingMs <= 0 || remainingMs > threeDaysMs) continue;
+
+          const dedupeKey = `${uid}:${periodEndIso}`;
+          if (alreadyRemindedPeriod.has(dedupeKey)) continue;
+
+          const profile = profileById.get(uid);
+          if (!profile?.email) continue;
+
+          const daysLeft = Math.max(1, Math.ceil(remainingMs / (24 * 60 * 60 * 1000)));
+          const expiresOnLabel = new Date(endMs).toLocaleDateString('en-NG', {
+            month: 'short',
+            day: 'numeric',
+            year: 'numeric',
+          });
+          const planName = sub.plan_id === 'plus' ? 'Plus' : 'Pro';
+
+          const sentOk = await sendPlanExpiryReminderEmail({
+            toEmail: profile.email,
+            studentName: profile.fullName,
+            planName,
+            expiresOnLabel,
+            daysLeft,
+          });
+          if (sentOk) {
+            expiryRemindersSent += 1;
+            alreadyRemindedPeriod.add(dedupeKey);
+            await supabaseAdmin.from('subscription_history').insert({
+              user_id: uid,
+              event_type: 'EXPIRY_REMINDER_SENT',
+              details: { periodEndIso, planId: sub.plan_id, sentAt: now.toISOString() },
+            });
+          }
+        }
+      }
     } catch (err) {
       console.error('[Study Reminders Cron] Error:', err instanceof Error ? err.message : String(err));
       return res.status(500).json({ error: 'Failed to process scheduled study reminders.' });
@@ -1649,6 +1847,7 @@ export async function handleRunStudyRemindersCron(req: Request, res: Response) {
     matched,
     sent,
     skipped,
+    expiryRemindersSent,
   });
 }
 

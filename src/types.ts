@@ -139,6 +139,7 @@ export interface UserAccount {
   onboardingCompleted?: boolean;
   joinedWhatsApp?: boolean;
   whatsappPhone?: string;
+  referredByCode?: string;
   initials: string;
   planId?: PlanId;
   planName: string;

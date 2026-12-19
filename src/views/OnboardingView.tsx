@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { LearningStyle, StudyGoal, UserAccount } from '../types';
 import { APEXSTUDY_SUPPORT_WHATSAPP_URL, ApexEmblem } from '../components/ApexBrandLogo';
@@ -8,9 +8,13 @@ import {
   LEVEL_OPTIONS,
   STUDY_GOAL_OPTIONS,
   UNIVERSITY_QUICK_PICKS,
+  getDepartmentPlaceholderForFaculty,
   getLearningStyleLabel,
   getStudyGoalLabel,
 } from '../lib/onboarding';
+import { captureReferralFromUrl, normalizeClientReferralCode } from '../lib/referrals';
+import { lookupReferralCodeApi } from '../lib/api';
+import { LegalDocTab, LegalModal } from '../components/LegalModal';
 
 export interface OnboardingCompletionResult {
   institution: string;
@@ -25,6 +29,7 @@ export interface OnboardingCompletionResult {
   studyReminderEnabled: boolean;
   studyReminderTime: string;
   studyReminderTimezone: string;
+  referredByCode?: string;
 }
 
 interface OnboardingViewProps {
@@ -70,11 +75,18 @@ export function OnboardingView({ user, onComplete }: OnboardingViewProps) {
       : 'University of Benin (UNIBEN)';
   const isPresetUni = UNIVERSITY_QUICK_PICKS.includes(initialUni);
 
+  const initialFacultyRaw = (user.faculty || '').trim();
+  const isPresetFaculty =
+    !initialFacultyRaw || (FACULTY_OPTIONS.includes(initialFacultyRaw) && initialFacultyRaw !== 'Other');
+
   const [selectedUniPreset, setSelectedUniPreset] = useState<string>(isPresetUni ? initialUni : 'Other');
   const [customInstitution, setCustomInstitution] = useState<string>(isPresetUni ? '' : initialUni);
   const parsedExistingLevel = LEVEL_OPTIONS.find((opt) => (user.studyLevel || '').startsWith(opt));
   const [level, setLevel] = useState<string>(parsedExistingLevel || '100 Level');
-  const [faculty, setFaculty] = useState<string>(user.faculty || 'Physical Sciences');
+  const [selectedFacultyPreset, setSelectedFacultyPreset] = useState<string>(
+    isPresetFaculty ? initialFacultyRaw || 'Computing' : 'Other'
+  );
+  const [customFaculty, setCustomFaculty] = useState<string>(isPresetFaculty ? '' : initialFacultyRaw);
   const [department, setDepartment] = useState<string>(user.department || '');
   const [studyGoal, setStudyGoal] = useState<StudyGoal>(user.studyGoal || 'ace_exams');
   const [learningStyle, setLearningStyle] = useState<LearningStyle>(
@@ -88,6 +100,10 @@ export function OnboardingView({ user, onComplete }: OnboardingViewProps) {
   const [studyReminderTime, setStudyReminderTime] = useState<string>(
     user.settings?.studyReminderTime || '20:00'
   );
+  const [referralCodeInput, setReferralCodeInput] = useState<string>(
+    () => user.referredByCode || captureReferralFromUrl() || ''
+  );
+  const [verifiedPartnerName, setVerifiedPartnerName] = useState<string | null>(null);
   const [browserNotifState, setBrowserNotifState] = useState<'default' | 'granted' | 'denied' | 'unsupported'>(
     () => {
       if (typeof window === 'undefined' || !('Notification' in window)) return 'unsupported';
@@ -95,11 +111,38 @@ export function OnboardingView({ user, onComplete }: OnboardingViewProps) {
     }
   );
   const [stepError, setStepError] = useState<string | null>(null);
+  const [agreedToLegal, setAgreedToLegal] = useState<boolean>(Boolean(user.onboardingCompleted));
+  const [legalModal, setLegalModal] = useState<LegalDocTab | null>(null);
+
+  useEffect(() => {
+    const normalized = normalizeClientReferralCode(referralCodeInput);
+    if (!normalized) {
+      setVerifiedPartnerName(null);
+      return;
+    }
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      void lookupReferralCodeApi(normalized).then((res) => {
+        if (!cancelled) {
+          setVerifiedPartnerName(res.valid && res.partnerName ? res.partnerName : null);
+        }
+      });
+    }, 280);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [referralCodeInput]);
 
   const effectiveInstitution =
     selectedUniPreset === 'Other'
       ? customInstitution.trim() || 'University'
       : selectedUniPreset;
+
+  const effectiveFaculty =
+    selectedFacultyPreset === 'Other'
+      ? customFaculty.trim() || 'Other'
+      : selectedFacultyPreset;
 
   const firstName = (user.fullName || 'Student').trim().split(/\s+/)[0];
 
@@ -137,15 +180,19 @@ export function OnboardingView({ user, onComplete }: OnboardingViewProps) {
         return;
       }
     }
+    if (!agreedToLegal) {
+      setStepError('Please agree to the Terms of Service and Privacy Policy to finish creating your account.');
+      return;
+    }
     setSaving(true);
     try {
       const combinedStudyLevel = department.trim()
         ? `${level} · ${department.trim()}`
-        : `${level} · ${faculty}`;
+        : `${level} · ${effectiveFaculty}`;
       await onComplete({
         institution: effectiveInstitution,
         studyLevel: combinedStudyLevel,
-        faculty,
+        faculty: effectiveFaculty,
         department: department.trim(),
         studyGoal,
         learningStyle,
@@ -155,6 +202,7 @@ export function OnboardingView({ user, onComplete }: OnboardingViewProps) {
         studyReminderEnabled,
         studyReminderTime,
         studyReminderTimezone: detectBrowserTimezone(),
+        referredByCode: normalizeClientReferralCode(referralCodeInput) || undefined,
       });
     } finally {
       setSaving(false);
@@ -303,12 +351,12 @@ export function OnboardingView({ user, onComplete }: OnboardingViewProps) {
                 </span>
                 <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
                   {FACULTY_OPTIONS.map((fac) => {
-                    const active = faculty === fac;
+                    const active = selectedFacultyPreset === fac;
                     return (
                       <button
                         key={fac}
                         type="button"
-                        onClick={() => setFaculty(fac)}
+                        onClick={() => setSelectedFacultyPreset(fac)}
                         className={`min-h-[44px] px-3 py-2 rounded-DEFAULT border text-left font-label text-label-md transition-colors flex items-center justify-between gap-1.5 ${
                           active
                             ? 'border-light-primary dark:border-dark-primary bg-light-secondary-container/45 dark:bg-dark-primary-container/50 text-light-on-surface dark:text-dark-on-surface'
@@ -325,6 +373,15 @@ export function OnboardingView({ user, onComplete }: OnboardingViewProps) {
                     );
                   })}
                 </div>
+                {selectedFacultyPreset === 'Other' && (
+                  <input
+                    type="text"
+                    value={customFaculty}
+                    onChange={(e) => setCustomFaculty(e.target.value)}
+                    placeholder="Specify your faculty (e.g. Agriculture, Environmental Sciences)"
+                    className="mt-1 min-h-[44px] w-full rounded-DEFAULT border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container px-3.5 py-2.5 font-body text-body-md text-light-on-surface dark:text-dark-on-surface focus:border-light-primary focus:outline-none"
+                  />
+                )}
               </div>
 
               <div className="flex flex-col gap-1.5">
@@ -342,7 +399,7 @@ export function OnboardingView({ user, onComplete }: OnboardingViewProps) {
                   type="text"
                   value={department}
                   onChange={(e) => setDepartment(e.target.value)}
-                  placeholder="e.g. Computer Science, Law, Biochemistry, Electrical Engineering"
+                  placeholder={getDepartmentPlaceholderForFaculty(selectedFacultyPreset)}
                   className="min-h-[44px] w-full rounded-DEFAULT border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container px-3.5 py-2.5 font-body text-body-md text-light-on-surface dark:text-dark-on-surface focus:border-light-primary focus:outline-none"
                 />
               </div>
@@ -669,6 +726,37 @@ export function OnboardingView({ user, onComplete }: OnboardingViewProps) {
                 )}
               </div>
 
+              {/* Optional Ambassador / Tutorial Referral Code */}
+              <div className="rounded-md border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-low p-4 flex flex-col gap-2">
+                <div className="flex items-center justify-between gap-2">
+                  <label
+                    htmlFor="onboarding-referral-code"
+                    className="font-label text-label-md text-light-on-surface dark:text-dark-on-surface"
+                  >
+                    Ambassador or tutorial code{' '}
+                    <span className="font-normal text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                      (optional)
+                    </span>
+                  </label>
+                  {verifiedPartnerName && (
+                    <span className="inline-flex items-center gap-1 font-label text-xs text-light-primary dark:text-dark-primary">
+                      <span className="material-symbols-outlined text-[15px]" aria-hidden="true">
+                        verified
+                      </span>
+                      <span>{verifiedPartnerName} · 10% off 1st upgrade</span>
+                    </span>
+                  )}
+                </div>
+                <input
+                  id="onboarding-referral-code"
+                  type="text"
+                  value={referralCodeInput}
+                  onChange={(e) => setReferralCodeInput(e.target.value.toUpperCase())}
+                  placeholder="e.g. CHISOM or BIOTUTORS (leave blank if none)"
+                  className="min-h-[42px] w-full rounded-DEFAULT border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface-container px-3.5 py-2 font-mono text-body-sm uppercase text-light-on-surface dark:text-dark-on-surface focus:border-light-primary focus:outline-none"
+                />
+              </div>
+
               {/* Clean Summary of Personalization */}
               <div className="rounded-md bg-light-surface-container-low dark:bg-dark-surface-container p-4 flex flex-col gap-2.5">
                 <span className="font-label text-label-md text-light-on-surface dark:text-dark-on-surface">
@@ -680,7 +768,7 @@ export function OnboardingView({ user, onComplete }: OnboardingViewProps) {
                       Academic profile
                     </dt>
                     <dd className="text-light-on-surface dark:text-dark-on-surface font-medium">
-                      {effectiveInstitution} · {level} · {department.trim() || faculty}
+                      {effectiveInstitution} · {level} · {department.trim() || effectiveFaculty}
                     </dd>
                   </div>
                   <div className="flex flex-col">
@@ -708,6 +796,51 @@ export function OnboardingView({ user, onComplete }: OnboardingViewProps) {
                     </dd>
                   </div>
                 </dl>
+              </div>
+
+              {/* Terms of Service & Privacy Policy Agreement */}
+              <div className="rounded-md border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-low p-4 flex flex-col gap-2">
+                <label className="flex items-start gap-3 cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={agreedToLegal}
+                    onChange={(e) => {
+                      setAgreedToLegal(e.target.checked);
+                      if (stepError) setStepError(null);
+                    }}
+                    className="mt-0.5 h-4 w-4 rounded border-light-outline text-light-primary focus:ring-light-primary shrink-0 accent-[#2E5C45]"
+                  />
+                  <span className="font-body text-xs sm:text-body-sm text-light-on-surface dark:text-dark-on-surface leading-relaxed">
+                    I agree to the{' '}
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.preventDefault();
+                        setLegalModal('terms');
+                      }}
+                      className="font-label text-light-primary dark:text-dark-primary underline underline-offset-2"
+                    >
+                      Terms of Service
+                    </button>{' '}
+                    and{' '}
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.preventDefault();
+                        setLegalModal('privacy');
+                      }}
+                      className="font-label text-light-primary dark:text-dark-primary underline underline-offset-2"
+                    >
+                      Privacy Policy
+                    </button>
+                    . (No surprise auto-debits — renew paid plans only when you want.)
+                  </span>
+                </label>
+                {stepError && (
+                  <p className="font-body text-xs text-light-error dark:text-dark-error" role="alert">
+                    {stepError}
+                  </p>
+                )}
               </div>
             </motion.section>
           )}
@@ -749,6 +882,11 @@ export function OnboardingView({ user, onComplete }: OnboardingViewProps) {
           )}
         </div>
       </footer>
+      <LegalModal
+        open={legalModal !== null}
+        initialTab={legalModal || 'terms'}
+        onClose={() => setLegalModal(null)}
+      />
     </div>
   );
 }

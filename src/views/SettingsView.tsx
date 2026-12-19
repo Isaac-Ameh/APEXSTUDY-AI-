@@ -11,18 +11,27 @@ import {
   UserAccount,
 } from '../types';
 import { computeInitials } from '../lib/storage';
-import { startSubscriptionCheckoutApi, verifySubscriptionPaymentApi } from '../lib/api';
+import {
+  fetchMyPartnerDashboardApi,
+  PartnerSelfDashboardResponse,
+  ReferralDiscountEligibility,
+  startSubscriptionCheckoutApi,
+  verifySubscriptionPaymentApi,
+} from '../lib/api';
 import { APEXSTUDY_SUPPORT_WHATSAPP_URL } from '../components/ApexBrandLogo';
 import { FounderAnalyticsPanel } from '../components/FounderAnalyticsPanel';
+import { PartnerDashboardPanel } from '../components/PartnerDashboardPanel';
+import { LegalDocTab, LegalModal } from '../components/LegalModal';
 import {
   FACULTY_OPTIONS,
   LEARNING_STYLE_OPTIONS,
   STUDY_GOAL_OPTIONS,
+  getDepartmentPlaceholderForFaculty,
 } from '../lib/onboarding';
 
 const FOUNDER_EMAIL = 'mularn622@gmail.com';
 
-type SettingsTab = 'profile' | 'billing' | 'preferences' | 'support' | 'founder';
+type SettingsTab = 'profile' | 'billing' | 'preferences' | 'support' | 'partner' | 'founder';
 
 const REMINDER_PRESETS: Array<{ value: string; label: string }> = [
   { value: '06:00', label: '6:00 AM' },
@@ -53,13 +62,15 @@ interface SettingsViewProps {
   subscription: SubscriptionUsageStatus | null;
   plans: Record<PlanId, SubscriptionPlanPublic> | null;
   invoices: PaymentInvoiceRecord[];
+  referralDiscount?: ReferralDiscountEligibility | null;
   paystackConfigured: boolean;
   workspacesCount: number;
   paymentNotice?: { kind: 'success' | 'error'; message: string } | null;
   onDismissPaymentNotice?: () => void;
   onSubscriptionUpdated: (
     nextSub: SubscriptionUsageStatus | null,
-    nextInvoices?: PaymentInvoiceRecord[]
+    nextInvoices?: PaymentInvoiceRecord[],
+    nextDiscount?: ReferralDiscountEligibility | null
   ) => void;
   onUpdateUser: (updated: UserAccount) => void;
   onReplayOnboarding?: () => void;
@@ -165,6 +176,7 @@ export function SettingsView({
   subscription,
   plans,
   invoices,
+  referralDiscount,
   paystackConfigured,
   workspacesCount,
   paymentNotice,
@@ -182,7 +194,11 @@ export function SettingsView({
   const [email, setEmail] = useState(user.email);
   const [institution, setInstitution] = useState(user.institution);
   const [studyLevel, setStudyLevel] = useState(user.studyLevel);
-  const [faculty, setFaculty] = useState(user.faculty || 'Physical Sciences');
+  const initialFacultyRaw = (user.faculty || '').trim();
+  const isPresetFaculty =
+    !initialFacultyRaw || (FACULTY_OPTIONS.includes(initialFacultyRaw) && initialFacultyRaw !== 'Other');
+  const [faculty, setFaculty] = useState(isPresetFaculty ? initialFacultyRaw || 'Computing' : 'Other');
+  const [customFaculty, setCustomFaculty] = useState(isPresetFaculty ? '' : initialFacultyRaw);
   const [department, setDepartment] = useState(user.department || '');
   const [whatsappPhone, setWhatsappPhone] = useState(user.whatsappPhone || '');
   const [studyGoal, setStudyGoal] = useState<StudyGoal>(user.studyGoal || 'ace_exams');
@@ -193,9 +209,28 @@ export function SettingsView({
   const [profileError, setProfileError] = useState<string | null>(null);
 
   const isFounder = user.email.trim().toLowerCase() === FOUNDER_EMAIL;
+  const [partnerData, setPartnerData] = useState<PartnerSelfDashboardResponse | null>(null);
+  const [partnerRefreshing, setPartnerRefreshing] = useState(false);
+  const isPartner = Boolean(partnerData?.isPartner);
   const [activeTab, setActiveTab] = useState<SettingsTab>(() =>
     initialOpenUpgradeModal || paymentNotice ? 'billing' : 'profile'
   );
+
+  const loadPartnerStatus = async () => {
+    setPartnerRefreshing(true);
+    try {
+      const res = await fetchMyPartnerDashboardApi();
+      setPartnerData(res.isPartner ? res : null);
+    } catch {
+      setPartnerData(null);
+    } finally {
+      setPartnerRefreshing(false);
+    }
+  };
+
+  useEffect(() => {
+    void loadPartnerStatus();
+  }, [user.email]);
 
   const [browserNotifState, setBrowserNotifState] = useState<
     'default' | 'granted' | 'denied' | 'unsupported'
@@ -203,7 +238,6 @@ export function SettingsView({
     if (typeof window === 'undefined' || !('Notification' in window)) return 'unsupported';
     return window.Notification.permission;
   });
-  const [reminderNotice, setReminderNotice] = useState<string | null>(null);
 
   useEffect(() => {
     setWhatsappPhone(user.whatsappPhone || '');
@@ -212,6 +246,7 @@ export function SettingsView({
   const [modal, setModal] = useState<'none' | 'invoices' | 'plan' | 'delete'>(
     initialOpenUpgradeModal ? 'plan' : 'none'
   );
+  const [legalModal, setLegalModal] = useState<LegalDocTab | null>(null);
 
   useEffect(() => {
     if (initialOpenUpgradeModal) {
@@ -256,6 +291,7 @@ export function SettingsView({
       }
     }
     const trimmedName = fullName.trim() || user.fullName;
+    const effectiveFaculty = faculty === 'Other' ? customFaculty.trim() || 'Other' : faculty;
     onUpdateUser({
       ...user,
       fullName: trimmedName,
@@ -263,7 +299,7 @@ export function SettingsView({
       email: email.trim() || user.email,
       institution: institution.trim(),
       studyLevel: studyLevel.trim(),
-      faculty,
+      faculty: effectiveFaculty,
       department: department.trim(),
       whatsappPhone: trimmedPhone,
       studyGoal,
@@ -307,52 +343,13 @@ export function SettingsView({
   const handleEnableBrowserAlerts = async () => {
     if (typeof window === 'undefined' || !('Notification' in window)) {
       setBrowserNotifState('unsupported');
-      setReminderNotice('This browser does not support desktop/mobile alerts, so we will remind you by email instead.');
       return;
     }
     try {
       const result = await window.Notification.requestPermission();
       setBrowserNotifState(result);
-      if (result === 'granted') {
-        setReminderNotice(`Browser alerts enabled! You’ll get a daily nudge at ${formatReminderTime12h(reminderTime)}.`);
-      } else {
-        setReminderNotice('Browser alerts are blocked in your browser settings. Daily reminders will still work via email.');
-      }
     } catch {
       setBrowserNotifState('denied');
-      setReminderNotice('Could not enable browser alerts here. Daily reminders are still saved for email.');
-    }
-  };
-
-  const handleSendTestReminder = async () => {
-    if (typeof window === 'undefined' || !('Notification' in window)) {
-      setReminderNotice(
-        `Reminder schedule saved (${formatReminderTime12h(reminderTime)} · ${reminderTimezone}). Browser popups aren’t supported on this device, so email reminders will handle it.`
-      );
-      return;
-    }
-    let perm = window.Notification.permission;
-    if (perm === 'default') {
-      try {
-        perm = await window.Notification.requestPermission();
-        setBrowserNotifState(perm);
-      } catch {
-        perm = 'denied';
-      }
-    }
-    if (perm === 'granted') {
-      try {
-        new window.Notification('ApexStudy AI · Study Reminder', {
-          body: `Your daily study reminder is active for ${formatReminderTime12h(reminderTime)}. Ready for a quick session?`,
-        });
-        setReminderNotice(`Test notification sent! Daily reminders are set for ${formatReminderTime12h(reminderTime)}.`);
-      } catch {
-        setReminderNotice(`Daily reminder confirmed for ${formatReminderTime12h(reminderTime)} (${reminderTimezone}).`);
-      }
-    } else {
-      setReminderNotice(
-        `Browser alerts are turned off in your browser settings, but your ${formatReminderTime12h(reminderTime)} reminder is saved for daily email alerts.`
-      );
     }
   };
 
@@ -408,7 +405,11 @@ export function SettingsView({
         planId: previewCheckout.planId,
         billingCycle: previewCheckout.billingCycle,
       });
-      onSubscriptionUpdated(verified.subscription || null, verified.invoices);
+      onSubscriptionUpdated(
+        verified.subscription || null,
+        verified.invoices,
+        verified.referralDiscount ?? null
+      );
       setPreviewCheckout(null);
       setModal('none');
     } catch (err) {
@@ -436,10 +437,20 @@ export function SettingsView({
     { id: 'billing', mobileLabel: 'Plan', desktopLabel: 'Plan & Billing', icon: 'workspace_premium' },
     { id: 'preferences', mobileLabel: 'Study', desktopLabel: 'Study & Reminders', icon: 'tune' },
     { id: 'support', mobileLabel: 'Support', desktopLabel: 'Support & Account', icon: 'support_agent' },
+    ...(isPartner
+      ? [{ id: 'partner' as const, mobileLabel: 'Partner', desktopLabel: 'Partner', icon: 'handshake' }]
+      : []),
     ...(isFounder
       ? [{ id: 'founder' as const, mobileLabel: 'Founder', desktopLabel: 'Founder', icon: 'monitoring' }]
       : []),
   ];
+
+  const mobileTabGridClass =
+    settingsTabs.length >= 6
+      ? 'grid-cols-3'
+      : settingsTabs.length === 5
+        ? 'grid-cols-5'
+        : 'grid-cols-4';
 
   return (
     <main className="flex-1 w-full max-w-5xl mx-auto px-3.5 sm:px-4 md:px-6 pt-4 pb-24 md:py-9 flex flex-col gap-4 md:gap-7">
@@ -468,9 +479,7 @@ export function SettingsView({
         <nav
           aria-label="Settings sections"
           role="tablist"
-          className={`md:hidden grid gap-1 p-1 rounded-md bg-light-surface-container-low dark:bg-dark-surface-container border border-light-outline-variant/60 dark:border-dark-outline-variant/60 ${
-            isFounder ? 'grid-cols-5' : 'grid-cols-4'
-          }`}
+          className={`md:hidden grid gap-1 p-1 rounded-md bg-light-surface-container-low dark:bg-dark-surface-container border border-light-outline-variant/60 dark:border-dark-outline-variant/60 ${mobileTabGridClass}`}
         >
           {settingsTabs.map((tab) => {
             const selected = activeTab === tab.id;
@@ -648,6 +657,16 @@ export function SettingsView({
                 </option>
               ))}
             </select>
+            {faculty === 'Other' && (
+              <input
+                type="text"
+                aria-label="Specify your faculty"
+                value={customFaculty}
+                onChange={(e) => setCustomFaculty(e.target.value)}
+                placeholder="Specify your faculty (e.g. Agriculture, Environmental Sciences)"
+                className="mt-1 rounded-DEFAULT border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface-container px-3 md:px-3.5 py-2 font-body text-body-md text-light-on-surface dark:text-dark-on-surface focus:border-light-primary focus:ring-light-primary"
+              />
+            )}
           </div>
 
           <div className="flex flex-col gap-1 md:gap-1.5">
@@ -659,7 +678,7 @@ export function SettingsView({
               type="text"
               value={department}
               onChange={(e) => setDepartment(e.target.value)}
-              placeholder="e.g. Computer Science, Biochemistry"
+              placeholder={getDepartmentPlaceholderForFaculty(faculty)}
               className="rounded-DEFAULT border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface-container px-3 md:px-3.5 py-2 md:py-2.5 font-body text-body-md text-light-on-surface dark:text-dark-on-surface focus:border-light-primary focus:ring-light-primary"
             />
           </div>
@@ -1010,7 +1029,7 @@ export function SettingsView({
                 <span className="font-body text-xs md:text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
                   {user.settings.studyReminders
                     ? `Active · Daily at ${formatReminderTime12h(reminderTime)}`
-                    : 'Pick a daily time for browser and email nudges.'}
+                    : 'Get a gentle daily reminder to stay on track.'}
                 </span>
               </div>
               <button
@@ -1020,7 +1039,6 @@ export function SettingsView({
                 aria-label="Enable daily study reminders"
                 onClick={() => {
                   const enabled = !user.settings.studyReminders;
-                  setReminderNotice(null);
                   updateStudyReminderSettings({
                     studyReminders: enabled,
                     studyReminderTime: reminderTime,
@@ -1051,7 +1069,6 @@ export function SettingsView({
                         key={preset.value}
                         type="button"
                         onClick={() => {
-                          setReminderNotice(null);
                           updateStudyReminderSettings({
                             studyReminders: true,
                             studyReminderTime: preset.value,
@@ -1085,7 +1102,6 @@ export function SettingsView({
                     value={reminderTime}
                     onChange={(e) => {
                       if (!e.target.value) return;
-                      setReminderNotice(null);
                       updateStudyReminderSettings({
                         studyReminders: true,
                         studyReminderTime: e.target.value,
@@ -1096,51 +1112,26 @@ export function SettingsView({
                   />
                 </div>
 
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pt-2 border-t border-light-outline-variant/60 dark:border-dark-outline-variant/60">
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-light-outline-variant/60 dark:border-dark-outline-variant/60">
                   <span className="font-body text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
                     {browserNotifState === 'granted'
-                      ? 'Browser alerts: Allowed · Email alerts: Active'
-                      : browserNotifState === 'denied'
-                        ? 'Browser alerts: Blocked · Email alerts: Active'
-                        : browserNotifState === 'unsupported'
-                          ? 'Email alerts: Active'
-                          : 'Browser alerts: Off · Email alerts: Active'}
+                      ? `Daily email & browser reminder set for ${formatReminderTime12h(reminderTime)}.`
+                      : `We'll send you a daily email reminder at ${formatReminderTime12h(reminderTime)}.`}
                   </span>
 
-                  <div className="flex flex-wrap items-center gap-2">
-                    {browserNotifState === 'default' && (
-                      <button
-                        type="button"
-                        onClick={() => void handleEnableBrowserAlerts()}
-                        className="flex-1 sm:flex-none min-h-[38px] inline-flex items-center justify-center gap-1.5 rounded-full border border-light-primary dark:border-dark-primary px-3.5 py-1.5 font-label text-xs text-light-primary dark:text-dark-primary hover:bg-light-secondary-container/40 transition-colors whitespace-nowrap"
-                      >
-                        <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
-                          notifications_active
-                        </span>
-                        <span>Allow alerts</span>
-                      </button>
-                    )}
+                  {browserNotifState === 'default' && (
                     <button
                       type="button"
-                      onClick={() => void handleSendTestReminder()}
-                      className="flex-1 sm:flex-none min-h-[38px] inline-flex items-center justify-center gap-1.5 rounded-full border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-low px-3.5 py-1.5 font-label text-xs text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container transition-colors whitespace-nowrap"
+                      onClick={() => void handleEnableBrowserAlerts()}
+                      className="inline-flex items-center gap-1 font-label text-xs text-light-primary dark:text-dark-primary hover:underline whitespace-nowrap"
                     >
-                      <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
-                        send
+                      <span className="material-symbols-outlined text-[15px]" aria-hidden="true">
+                        notifications_active
                       </span>
-                      <span>Test reminder</span>
+                      <span>Also enable browser pop-ups</span>
                     </button>
-                  </div>
+                  )}
                 </div>
-
-                {reminderNotice && (
-                  <p
-                    role="status"
-                    className="font-body text-xs text-light-primary dark:text-dark-primary"
-                  >
-                    {reminderNotice}
-                  </p>
-                )}
               </div>
             )}
           </div>
@@ -1246,6 +1237,34 @@ export function SettingsView({
         </div>
       </section>
 
+      {/* Legal & Policies */}
+      <section className="rounded-md bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-4 md:p-6 flex flex-col md:flex-row md:items-center justify-between gap-3.5 md:gap-6">
+        <div className="flex flex-col gap-0.5">
+          <h2 className="font-headline text-headline-sm text-light-on-surface dark:text-dark-on-surface">
+            Legal &amp; billing policies
+          </h2>
+          <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+            Pay-as-you-go billing with zero surprise auto-debits, refund rules, and how we keep your lecture notes private.
+          </p>
+        </div>
+        <div className="grid grid-cols-2 md:flex md:items-center gap-2.5 md:gap-3 shrink-0 w-full md:w-auto">
+          <button
+            type="button"
+            onClick={() => setLegalModal('terms')}
+            className="min-h-[42px] rounded-full border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface px-3.5 md:px-4 py-2 font-label text-label-md hover:bg-light-surface-container-low text-center whitespace-nowrap"
+          >
+            Terms of Service
+          </button>
+          <button
+            type="button"
+            onClick={() => setLegalModal('privacy')}
+            className="min-h-[42px] rounded-full border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface px-3.5 md:px-4 py-2 font-label text-label-md hover:bg-light-surface-container-low text-center whitespace-nowrap"
+          >
+            Privacy Policy
+          </button>
+        </div>
+      </section>
+
       {/* Account Actions */}
       <section className="rounded-md bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-4 md:p-6 flex flex-col md:flex-row md:items-center justify-between gap-3.5 md:gap-6">
         <div className="flex flex-col gap-0.5">
@@ -1277,7 +1296,16 @@ export function SettingsView({
       </div>
       )}
 
-      {/* 5. Private Founder Analytics, Feedback & Student Contacts (Strictly gated to founder email + server Clerk verification) */}
+      {/* 5. Private Partner Dashboard (Strictly invisible unless logged-in email is an active founder-approved partner) */}
+      {isPartner && partnerData && activeTab === 'partner' && (
+        <PartnerDashboardPanel
+          data={partnerData}
+          onRefresh={() => void loadPartnerStatus()}
+          refreshing={partnerRefreshing}
+        />
+      )}
+
+      {/* 6. Private Founder Analytics, Feedback & Student Contacts (Strictly gated to founder email + server Clerk verification) */}
       {isFounder && activeTab === 'founder' && (
         <div role="tabpanel">
           <FounderAnalyticsPanel founderEmail={user.email.trim().toLowerCase()} />
@@ -1423,6 +1451,21 @@ export function SettingsView({
               </span>
             </div>
 
+            {referralDiscount?.eligible && referralDiscount.discountPercent > 0 && (
+              <div className="rounded-DEFAULT border border-light-primary/35 dark:border-dark-primary/40 bg-light-secondary-container/50 dark:bg-dark-primary-container/40 px-3.5 py-2.5 flex items-center gap-2.5 text-xs sm:text-body-sm text-light-on-surface dark:text-dark-on-surface">
+                <span
+                  className="material-symbols-outlined text-[18px] text-light-primary dark:text-dark-primary shrink-0"
+                  aria-hidden="true"
+                >
+                  verified
+                </span>
+                <span>
+                  <strong>{referralDiscount.discountPercent}% off your first upgrade</strong> unlocked
+                  {referralDiscount.partnerName ? ` via ${referralDiscount.partnerName}` : ''}. Discount applies automatically at checkout.
+                </span>
+              </div>
+            )}
+
             {checkoutError && (
               <div className="rounded-DEFAULT border border-light-error/40 bg-light-error-container/50 px-3.5 py-2.5 font-body text-body-sm text-light-on-error-container">
                 {checkoutError}
@@ -1479,12 +1522,21 @@ export function SettingsView({
                     currentPlanId === pid &&
                     (pid === 'free' || (subscription?.billingCycle || 'monthly') === billingCycle);
                   const isRecommended = pid === 'pro';
-                  const displayPrice =
+                  const basePriceNgn =
                     pid === 'free'
-                      ? '₦0'
+                      ? 0
                       : billingCycle === 'semester'
-                        ? formatNgn(p.semesterPriceNgn)
-                        : formatNgn(p.monthlyPriceNgn);
+                        ? p.semesterPriceNgn
+                        : p.monthlyPriceNgn;
+                  const hasReferralDiscount =
+                    pid !== 'free' &&
+                    Boolean(referralDiscount?.eligible && referralDiscount.discountPercent > 0);
+                  const discountedPriceNgn = hasReferralDiscount
+                    ? Math.round(
+                        (basePriceNgn * (100 - (referralDiscount?.discountPercent || 0))) / 100
+                      )
+                    : basePriceNgn;
+                  const displayPrice = pid === 'free' ? '₦0' : formatNgn(discountedPriceNgn);
                   const priceSuffix =
                     pid === 'free' ? 'forever' : billingCycle === 'semester' ? '/ 4 months' : '/ month';
 
@@ -1509,7 +1561,12 @@ export function SettingsView({
                           )}
                         </div>
 
-                        <div className="flex items-baseline gap-1">
+                        <div className="flex items-baseline gap-1.5 flex-wrap">
+                          {hasReferralDiscount && (
+                            <span className="font-body text-body-sm line-through text-light-on-surface-variant/80 dark:text-dark-on-surface-variant/80">
+                              {formatNgn(basePriceNgn)}
+                            </span>
+                          )}
                           <span className="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface">
                             {displayPrice}
                           </span>
@@ -1570,11 +1627,32 @@ export function SettingsView({
               </div>
             )}
 
-            <p className="font-body text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
-              Provisional v1 allowances apply per billing cycle. When Pro reaches 80% (or Plus reaches 85%) of the
-              monthly token budget, routine chat automatically switches to fast Eco mode so your remaining allowance
-              stretches further.
-            </p>
+            <div className="rounded-DEFAULT bg-light-surface-container-low dark:bg-dark-surface-container px-3.5 py-3 flex flex-col gap-1.5 font-body text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
+              <p className="text-light-on-surface dark:text-dark-on-surface">
+                <strong>No surprise auto-debits:</strong> Pay only when you choose to renew. We&apos;ll send a friendly email reminder 3 days before your plan expires. Completed payments are non-refundable once upgraded access unlocks (except verified duplicate charges).{' '}
+                <button
+                  type="button"
+                  onClick={() => setLegalModal('terms')}
+                  className="font-label text-light-primary dark:text-dark-primary underline underline-offset-2"
+                >
+                  Terms of Service
+                </button>{' '}
+                ·{' '}
+                <button
+                  type="button"
+                  onClick={() => setLegalModal('privacy')}
+                  className="font-label text-light-primary dark:text-dark-primary underline underline-offset-2"
+                >
+                  Privacy Policy
+                </button>
+                .
+              </p>
+              <p>
+                Provisional v1 allowances apply per billing cycle. When Pro reaches 80% (or Plus reaches 85%) of the
+                monthly token budget, routine chat automatically switches to fast Eco mode so your remaining allowance
+                stretches further.
+              </p>
+            </div>
           </div>
         </div>
       )}
@@ -1608,6 +1686,11 @@ export function SettingsView({
           </div>
         </div>
       )}
+      <LegalModal
+        open={legalModal !== null}
+        initialTab={legalModal || 'terms'}
+        onClose={() => setLegalModal(null)}
+      />
     </main>
   );
 }

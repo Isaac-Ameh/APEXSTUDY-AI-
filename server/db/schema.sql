@@ -16,6 +16,8 @@ create table if not exists public.user_profiles (
   study_reminder_time text default '20:00',
   study_reminder_timezone text default 'Africa/Lagos',
   last_study_reminder_sent_at timestamp with time zone,
+  referred_by_code text,
+  referred_at timestamp with time zone,
   created_at timestamp with time zone default timezone('utc'::text, now()) not null,
   updated_at timestamp with time zone default timezone('utc'::text, now()) not null
 );
@@ -27,6 +29,9 @@ alter table public.user_profiles add column if not exists study_reminder_enabled
 alter table public.user_profiles add column if not exists study_reminder_time text default '20:00';
 alter table public.user_profiles add column if not exists study_reminder_timezone text default 'Africa/Lagos';
 alter table public.user_profiles add column if not exists last_study_reminder_sent_at timestamp with time zone;
+alter table public.user_profiles add column if not exists referred_by_code text;
+alter table public.user_profiles add column if not exists referred_at timestamp with time zone;
+create index if not exists idx_user_profiles_referred_by_code on public.user_profiles (referred_by_code);
 
 -- 2. Subscription Plans
 create table if not exists public.subscription_plans (
@@ -231,6 +236,46 @@ create index if not exists idx_user_feedback_created_at on public.user_feedback 
 create index if not exists idx_user_feedback_rating on public.user_feedback (rating, created_at desc);
 
 alter table public.user_feedback enable row level security;
+
+-- 10. Campus Ambassadors & Tutorial Partners (Founder-managed invite-only referral program)
+create table if not exists public.referral_partners (
+  id uuid primary key default gen_random_uuid(),
+  code text unique not null,
+  name text not null,
+  email text unique not null,
+  partner_type text not null default 'ambassador' check (partner_type in ('ambassador', 'tutorial')),
+  institution text default '',
+  whatsapp_phone text default '',
+  commission_rate integer not null default 20 check (commission_rate >= 1 and commission_rate <= 50),
+  active boolean not null default true,
+  notes text default '',
+  created_at timestamp with time zone default timezone('utc'::text, now()) not null,
+  updated_at timestamp with time zone default timezone('utc'::text, now()) not null
+);
+
+create index if not exists idx_referral_partners_code on public.referral_partners (code);
+create index if not exists idx_referral_partners_email on public.referral_partners (lower(email));
+alter table public.referral_partners enable row level security;
+
+-- 11. Referral Commissions Ledger (Auto-recorded on verified Paystack upgrades)
+create table if not exists public.referral_commissions (
+  id uuid primary key default gen_random_uuid(),
+  partner_id uuid references public.referral_partners(id) on delete cascade not null,
+  partner_code text not null,
+  referred_user_id uuid references public.user_profiles(id) on delete set null,
+  payment_reference text unique not null,
+  plan_id text not null,
+  billing_cycle text not null,
+  payment_amount_ngn integer not null,
+  commission_rate integer not null,
+  commission_ngn integer not null,
+  status text not null default 'pending' check (status in ('pending', 'paid')),
+  paid_at timestamp with time zone,
+  created_at timestamp with time zone default timezone('utc'::text, now()) not null
+);
+
+create index if not exists idx_referral_commissions_partner on public.referral_commissions (partner_id, created_at desc);
+alter table public.referral_commissions enable row level security;
 
 -- Refresh Supabase PostgREST schema cache immediately
 notify pgrst, 'reload schema';

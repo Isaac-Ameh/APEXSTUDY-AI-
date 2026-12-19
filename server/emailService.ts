@@ -263,3 +263,59 @@ export async function sendStudyReminderEmail(params: {
     replyTo,
   });
 }
+
+export async function sendPlanExpiryReminderEmail(params: {
+  toEmail: string;
+  studentName?: string;
+  planName: string;
+  expiresOnLabel: string;
+  daysLeft: number;
+}): Promise<boolean> {
+  const firstName = (params.studentName || 'Student').trim().split(/\s+/)[0] || 'Student';
+  const safeFirstName = escapeEmailHtml(firstName);
+  const safePlanName = escapeEmailHtml(params.planName);
+  const safeExpiry = escapeEmailHtml(params.expiresOnLabel);
+  const appUrl = getPublicAppUrl();
+  const replyTo = getFounderReplyToEmail();
+  const dayText = params.daysLeft <= 1 ? 'tomorrow' : `in ${params.daysLeft} days`;
+
+  const subject = `Your ApexStudy ${params.planName} access ends ${dayText}`;
+  const html = `
+    <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 540px; margin: 0 auto; padding: 24px; color: #191C1A; background: #FAF8F2; border-radius: 14px; border: 1px solid #E1E0D6;">
+      <div style="font-size: 13px; font-weight: 600; color: #1B4332; margin-bottom: 8px;">ApexStudy AI · Plan Reminder</div>
+      <h1 style="margin: 0 0 10px 0; font-size: 20px; color: #191C1A;">Heads up, ${safeFirstName} — your ${safePlanName} plan ends ${escapeEmailHtml(dayText)}</h1>
+      <p style="margin: 0 0 14px 0; font-size: 14px; line-height: 1.6; color: #3F4942;">
+        Your current <strong>ApexStudy ${safePlanName}</strong> period ends on <strong>${safeExpiry}</strong>.
+      </p>
+      <p style="margin: 0 0 16px 0; font-size: 14px; line-height: 1.6; color: #3F4942;">
+        We never auto-debit your card or bank without permission. If you want to keep your Pro/Plus study allowances active without interruption, you can renew in 10 seconds inside Settings using OPay, Bank Transfer, or Card.
+      </p>
+      <a href="${escapeEmailHtml(appUrl)}" style="display: inline-block; background: #1B4332; color: #FFFFFF; text-decoration: none; font-weight: 600; font-size: 14px; padding: 11px 20px; border-radius: 999px;">
+        Renew in Settings →
+      </a>
+      <p style="margin: 18px 0 0 0; font-size: 12px; color: #6B726D;">
+        If you choose not to renew, your Study Spaces and uploaded notes stay completely safe — your account simply returns to the Free plan.
+      </p>
+    </div>
+  `.trim();
+
+  const text = [
+    `Hi ${firstName},`,
+    '',
+    `Heads up — your ApexStudy ${params.planName} plan ends on ${params.expiresOnLabel} (${dayText}).`,
+    '',
+    'We never auto-debit your account. To keep your allowances active, open ApexStudy AI -> Settings -> Plan & Billing to renew with OPay, Bank Transfer, or Card:',
+    appUrl,
+    '',
+    'If you choose not to renew, all your Study Spaces and notes stay safe on the Free plan.',
+    '— ApexStudy AI Team',
+  ].join('\n');
+
+  return sendResendEmail({
+    to: params.toEmail,
+    subject,
+    html,
+    text,
+    replyTo,
+  });
+}

@@ -30,6 +30,7 @@ import {
   deleteWorkspaceApi,
   fetchSubscriptionStatusApi,
   fetchWorkspacesApi,
+  ReferralDiscountEligibility,
   setApiAuthTokenGetter,
   syncAllWorkspacesApi,
   upsertWorkspaceApi,
@@ -37,6 +38,7 @@ import {
 } from './lib/api';
 import { PREPARED_COURSES } from './data/preparedCourses';
 import { buildTutorPreferencePrompt } from './lib/onboarding';
+import { captureReferralFromUrl, clearPendingReferralCode, getPendingReferralCode } from './lib/referrals';
 import { isAuthRoutePath, isClerkCallbackUrl } from './lib/authRouting';
 import { LoadingScreen } from './components/LoadingScreen';
 import { SplashScreen } from './components/SplashScreen';
@@ -155,6 +157,7 @@ function AuthenticatedApp() {
   const [subscription, setSubscription] = useState<SubscriptionUsageStatus | null>(null);
   const [plans, setPlans] = useState<Record<PlanId, SubscriptionPlanPublic> | null>(null);
   const [invoices, setInvoices] = useState<PaymentInvoiceRecord[]>([]);
+  const [referralDiscount, setReferralDiscount] = useState<ReferralDiscountEligibility | null>(null);
   const [paystackConfigured, setPaystackConfigured] = useState(false);
   const [paymentNotice, setPaymentNotice] = useState<{ kind: 'success' | 'error'; message: string } | null>(null);
   const [workspaceLimitNotice, setWorkspaceLimitNotice] = useState<string | null>(null);
@@ -218,6 +221,7 @@ function AuthenticatedApp() {
         if (res.plans) setPlans(res.plans);
         setPaystackConfigured(Boolean(res.paystackConfigured));
         if (Array.isArray(res.invoices)) setInvoices(res.invoices);
+        if (res.referralDiscount) setReferralDiscount(res.referralDiscount);
         if (res.subscription) applySubscriptionToUser(res.subscription);
       } catch (err) {
         console.warn('[Subscription] Unable to refresh status:', err);
@@ -296,6 +300,7 @@ function AuthenticatedApp() {
         studyReminderEnabled?: boolean;
         studyReminderTime?: string;
         studyReminderTimezone?: string;
+        referredByCode?: string;
         onboardingCompleted?: boolean;
       },
       isExistingAccount = false
@@ -329,6 +334,7 @@ function AuthenticatedApp() {
         learningStyle: profile?.learningStyle || localStored?.learningStyle,
         joinedWhatsApp: Boolean(profile?.joinedWhatsApp || localStored?.joinedWhatsApp),
         whatsappPhone: profile?.whatsappPhone ?? localStored?.whatsappPhone,
+        referredByCode: profile?.referredByCode ?? localStored?.referredByCode,
         onboardingCompleted: mergedCompleted,
         initials: profile?.initials || computeInitials(profile?.fullName || localStored?.fullName || fullName),
         planId: 'free',
@@ -386,9 +392,12 @@ function AuthenticatedApp() {
             studyReminderEnabled?: boolean;
             studyReminderTime?: string;
             studyReminderTimezone?: string;
+            referredByCode?: string;
             onboardingCompleted?: boolean;
           };
         } = {};
+
+        const pendingRefCode = captureReferralFromUrl() || getPendingReferralCode() || undefined;
 
         for (let attempt = 0; attempt < 2; attempt++) {
           const authToken = attempt === 0 ? token : await acquireClerkToken();
@@ -405,6 +414,7 @@ function AuthenticatedApp() {
               institution: 'University',
               studyLevel: 'Undergraduate',
               initials: computeInitials(fullName),
+              ...(pendingRefCode ? { referredByCode: pendingRefCode } : {}),
             }),
           });
 
@@ -469,6 +479,7 @@ function AuthenticatedApp() {
             if (!cancelled) {
               if (verified.subscription) applySubscriptionToUser(verified.subscription);
               if (Array.isArray(verified.invoices)) setInvoices(verified.invoices);
+              if (verified.referralDiscount) setReferralDiscount(verified.referralDiscount);
               setPaymentNotice({
                 kind: 'success',
                 message: `Payment verified! Your ApexStudy ${verified.planId === 'plus' ? 'Plus' : 'Pro'} (${
@@ -744,6 +755,7 @@ function AuthenticatedApp() {
       learningStyle: result.learningStyle,
       joinedWhatsApp: result.joinedWhatsApp,
       whatsappPhone: result.whatsappPhone || user.whatsappPhone,
+      referredByCode: result.referredByCode || user.referredByCode,
       settings: {
         ...user.settings,
         studyReminders: result.studyReminderEnabled,
@@ -789,11 +801,13 @@ function AuthenticatedApp() {
             studyReminderEnabled: result.studyReminderEnabled,
             studyReminderTime: result.studyReminderTime,
             studyReminderTimezone: result.studyReminderTimezone,
+            referredByCode: result.referredByCode || getPendingReferralCode() || undefined,
             starterCourseIds: result.starterCourseIds,
             onboardingCompleted: true,
             initials: updatedUser.initials,
           }),
         });
+        clearPendingReferralCode();
       } catch (err) {
         console.warn('[Onboarding] Profile sync warning:', err);
       }
@@ -1104,13 +1118,15 @@ function AuthenticatedApp() {
           subscription={subscription}
           plans={plans}
           invoices={invoices}
+          referralDiscount={referralDiscount}
           paystackConfigured={paystackConfigured}
           workspacesCount={workspaces.length}
           paymentNotice={paymentNotice}
           onDismissPaymentNotice={() => setPaymentNotice(null)}
-          onSubscriptionUpdated={(nextSub, nextInvoices) => {
+          onSubscriptionUpdated={(nextSub, nextInvoices, nextDiscount) => {
             if (nextSub) applySubscriptionToUser(nextSub);
             if (Array.isArray(nextInvoices)) setInvoices(nextInvoices);
+            if (nextDiscount !== undefined) setReferralDiscount(nextDiscount);
             setPaymentNotice({
               kind: 'success',
               message: `Plan updated to ${nextSub?.planDisplayName || 'your new tier'}. New allowances are active immediately.`,
