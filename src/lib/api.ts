@@ -841,6 +841,12 @@ export interface FounderPartnerStats {
   commissionRate: number;
   active: boolean;
   notes: string;
+  termsAcceptedAt: string | null;
+  termsVersion: string | null;
+  payoutBankName: string;
+  payoutAccountNumber: string;
+  payoutAccountName: string;
+  inviteEmailSentAt: string | null;
   createdAt: string;
   totalSignups: number;
   paidUpgrades: number;
@@ -873,6 +879,11 @@ export interface PartnerSelfDashboardResponse {
     partnerType: PartnerType;
     institution: string;
     commissionRate: number;
+    termsAcceptedAt: string | null;
+    termsVersion: string | null;
+    payoutBankName: string;
+    payoutAccountNumber: string;
+    payoutAccountName: string;
     createdAt: string;
   };
   stats?: {
@@ -918,6 +929,43 @@ export async function fetchMyPartnerDashboardApi(): Promise<PartnerSelfDashboard
   return data as PartnerSelfDashboardResponse;
 }
 
+export async function acceptPartnerTermsApi(payload: {
+  accepted: boolean;
+  payoutBankName?: string;
+  payoutAccountNumber?: string;
+  payoutAccountName?: string;
+}): Promise<{ ok: boolean; termsAcceptedAt: string; termsVersion: string }> {
+  return postJson('/api/partner/accept-terms', payload);
+}
+
+export async function updatePartnerPayoutDetailsApi(payload: {
+  payoutBankName: string;
+  payoutAccountNumber: string;
+  payoutAccountName: string;
+}): Promise<{
+  ok: boolean;
+  payoutBankName: string;
+  payoutAccountNumber: string;
+  payoutAccountName: string;
+}> {
+  const authHeaders = await getAuthHeaders();
+  const res = await fetch('/api/partner/payout-details', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...authHeaders },
+    body: JSON.stringify(payload),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(data?.error || `Failed to save bank payout details (${res.status})`);
+  }
+  return data as {
+    ok: boolean;
+    payoutBankName: string;
+    payoutAccountNumber: string;
+    payoutAccountName: string;
+  };
+}
+
 export async function fetchFounderPartnersApi(): Promise<FounderPartnersResponse> {
   const authHeaders = await getAuthHeaders();
   const res = await fetch('/api/admin/partners', {
@@ -940,7 +988,7 @@ export async function createFounderPartnerApi(payload: {
   whatsappPhone?: string;
   commissionRate?: number;
   notes?: string;
-}): Promise<{ ok: boolean; partner: FounderPartnerStats }> {
+}): Promise<{ ok: boolean; partner: FounderPartnerStats; inviteEmailSent?: boolean }> {
   return postJson('/api/admin/partners', payload);
 }
 
@@ -972,6 +1020,13 @@ export async function markFounderPartnerPaidApi(
 ): Promise<{ ok: boolean; count: number; totalPaidNgn: number }> {
   return postJson(`/api/admin/partners/${encodeURIComponent(partnerId)}/mark-paid`, {});
 }
+
+export async function resendFounderPartnerInviteApi(
+  partnerId: string
+): Promise<{ ok: boolean; inviteEmailSent: boolean; inviteEmailSentAt?: string }> {
+  return postJson(`/api/admin/partners/${encodeURIComponent(partnerId)}/resend-invite`, {});
+}
+
 
 
 

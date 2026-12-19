@@ -46,8 +46,11 @@ import {
   handleAdminCreatePartner,
   handleAdminListPartners,
   handleAdminMarkPartnerPaid,
+  handleAdminResendPartnerInvite,
   handleAdminUpdatePartner,
   handleGetMyPartnerDashboard,
+  handlePartnerAcceptTerms,
+  handlePartnerUpdatePayoutDetails,
   handlePublicReferralLookup,
 } from './referralService.js';
 import { clerkMiddleware } from '@clerk/express';
@@ -628,10 +631,13 @@ app.post('/api/cron/study-reminders', handleRunStudyRemindersCron);
 // Campus Ambassadors & Tutorial Partners (Referral Lookup, Hidden Partner Self-View, Founder Admin)
 app.get('/api/referrals/lookup', handlePublicReferralLookup);
 app.get('/api/partner/me', handleGetMyPartnerDashboard);
+app.post('/api/partner/accept-terms', handlePartnerAcceptTerms);
+app.put('/api/partner/payout-details', handlePartnerUpdatePayoutDetails);
 app.get('/api/admin/partners', handleAdminListPartners);
 app.post('/api/admin/partners', handleAdminCreatePartner);
 app.patch('/api/admin/partners/:id', handleAdminUpdatePartner);
 app.post('/api/admin/partners/:id/mark-paid', handleAdminMarkPartnerPaid);
+app.post('/api/admin/partners/:id/resend-invite', handleAdminResendPartnerInvite);
 
 // 1. Extract & validate uploaded material
 app.post('/api/materials/extract', async (req, res) => {

@@ -8,7 +8,7 @@ import {
   resolveVerifiedClerkUserId,
   verifyFounderRequest,
 } from './clerkAuth.js';
-import { normalizeWhatsAppPhone } from './emailService.js';
+import { normalizeWhatsAppPhone, sendPartnerInviteEmail } from './emailService.js';
 
 export type PartnerType = 'ambassador' | 'tutorial';
 
@@ -23,6 +23,12 @@ export interface ReferralPartnerRecord {
   commissionRate: number;
   active: boolean;
   notes: string;
+  termsAcceptedAt: string | null;
+  termsVersion: string | null;
+  payoutBankName: string;
+  payoutAccountNumber: string;
+  payoutAccountName: string;
+  inviteEmailSentAt: string | null;
   createdAt: string;
 }
 
@@ -59,6 +65,11 @@ export interface PartnerSelfDashboard {
     partnerType: PartnerType;
     institution: string;
     commissionRate: number;
+    termsAcceptedAt: string | null;
+    termsVersion: string | null;
+    payoutBankName: string;
+    payoutAccountNumber: string;
+    payoutAccountName: string;
     createdAt: string;
   };
   stats: {
@@ -90,6 +101,8 @@ const REFERRAL_CODE_RE = /^[A-Z0-9][A-Z0-9_-]{2,23}$/;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const ONBOARDING_EVENT_TYPE = 'ONBOARDING_PROFILE';
 export const FIRST_UPGRADE_REFERRAL_DISCOUNT_PERCENT = 10;
+export const CURRENT_PARTNER_TERMS_VERSION = '2026-v1';
+export const PARTNER_MIN_PAYOUT_NGN = 1000;
 
 export interface ReferralDiscountEligibility {
   eligible: boolean;
@@ -119,9 +132,83 @@ export function normalizeReferralCode(raw?: string | null): string | null {
   return cleaned;
 }
 
-function mapPartnerRow(row: Record<string, unknown>): ReferralPartnerRecord {
+// In-memory fallback overlay if new partner columns haven't been migrated in Supabase yet
+const memoryPartnerExtras = new Map<
+  string,
+  {
+    termsAcceptedAt?: string | null;
+    termsVersion?: string | null;
+    payoutBankName?: string;
+    payoutAccountNumber?: string;
+    payoutAccountName?: string;
+    inviteEmailSentAt?: string | null;
+  }
+>();
+
+function isMissingColumnError(err: { code?: string; message?: string } | null | undefined): boolean {
+  if (!err) return false;
+  const code = String(err.code || '');
+  const msg = String(err.message || '').toLowerCase();
+  return (
+    code === '42703' ||
+    code === 'PGRST204' ||
+    (msg.includes('column') && (msg.includes('does not exist') || msg.includes('schema cache')))
+  );
+}
+
+function validateBankPayoutInput(body: {
+  payoutBankName?: string;
+  payoutAccountNumber?: string;
+  payoutAccountName?: string;
+}):
+  | {
+      ok: true;
+      provided: boolean;
+      payoutBankName: string;
+      payoutAccountNumber: string;
+      payoutAccountName: string;
+    }
+  | { ok: false; error: string } {
+  const bankName = typeof body.payoutBankName === 'string' ? body.payoutBankName.trim().slice(0, 80) : '';
+  const acctNumber =
+    typeof body.payoutAccountNumber === 'string'
+      ? body.payoutAccountNumber.replace(/\D/g, '').slice(0, 12)
+      : '';
+  const acctName = typeof body.payoutAccountName === 'string' ? body.payoutAccountName.trim().slice(0, 100) : '';
+
+  const anyProvided = Boolean(bankName || acctNumber || acctName);
+  if (!anyProvided) {
+    return {
+      ok: true,
+      provided: false,
+      payoutBankName: '',
+      payoutAccountNumber: '',
+      payoutAccountName: '',
+    };
+  }
+  if (bankName.length < 2) {
+    return { ok: false, error: 'Please select or enter your bank name (e.g. OPay, GTBank, Kuda).' };
+  }
+  if (!/^\d{10}$/.test(acctNumber)) {
+    return { ok: false, error: 'Nigerian bank account number must be exactly 10 digits.' };
+  }
+  if (acctName.length < 2) {
+    return { ok: false, error: 'Please enter the exact account holder name.' };
+  }
   return {
-    id: String(row.id),
+    ok: true,
+    provided: true,
+    payoutBankName: bankName,
+    payoutAccountNumber: acctNumber,
+    payoutAccountName: acctName,
+  };
+}
+
+function mapPartnerRow(row: Record<string, unknown>): ReferralPartnerRecord {
+  const id = String(row.id);
+  const extra = memoryPartnerExtras.get(id);
+  return {
+    id,
     code: String(row.code || '').toUpperCase(),
     name: String(row.name || 'Partner'),
     email: String(row.email || '').toLowerCase(),
@@ -131,6 +218,30 @@ function mapPartnerRow(row: Record<string, unknown>): ReferralPartnerRecord {
     commissionRate: Number(row.commission_rate || 20),
     active: Boolean(row.active),
     notes: typeof row.notes === 'string' ? row.notes : '',
+    termsAcceptedAt:
+      typeof row.terms_accepted_at === 'string'
+        ? row.terms_accepted_at
+        : extra?.termsAcceptedAt ?? null,
+    termsVersion:
+      typeof row.terms_version === 'string'
+        ? row.terms_version
+        : extra?.termsVersion ?? null,
+    payoutBankName:
+      typeof row.payout_bank_name === 'string' && row.payout_bank_name
+        ? row.payout_bank_name
+        : extra?.payoutBankName ?? '',
+    payoutAccountNumber:
+      typeof row.payout_account_number === 'string' && row.payout_account_number
+        ? row.payout_account_number
+        : extra?.payoutAccountNumber ?? '',
+    payoutAccountName:
+      typeof row.payout_account_name === 'string' && row.payout_account_name
+        ? row.payout_account_name
+        : extra?.payoutAccountName ?? '',
+    inviteEmailSentAt:
+      typeof row.invite_email_sent_at === 'string'
+        ? row.invite_email_sent_at
+        : extra?.inviteEmailSentAt ?? null,
     createdAt: String(row.created_at || new Date().toISOString()),
   };
 }
@@ -686,6 +797,11 @@ export async function handleGetMyPartnerDashboard(req: Request, res: Response) {
       partnerType: partner.partnerType,
       institution: partner.institution,
       commissionRate: partner.commissionRate,
+      termsAcceptedAt: partner.termsAcceptedAt,
+      termsVersion: partner.termsVersion,
+      payoutBankName: partner.payoutBankName,
+      payoutAccountNumber: partner.payoutAccountNumber,
+      payoutAccountName: partner.payoutAccountName,
       createdAt: partner.createdAt,
     },
     stats: {
@@ -713,6 +829,181 @@ export async function handleGetMyPartnerDashboard(req: Request, res: Response) {
   };
 
   return res.json(payload);
+}
+
+async function resolveAuthenticatedActivePartner(
+  req: Request
+): Promise<{ ok: true; partner: ReferralPartnerRecord } | { ok: false; status: number; error: string }> {
+  const verifiedClerkUserId = await resolveVerifiedClerkUserId(req);
+  if (isClerkBackendEnabled() && !verifiedClerkUserId) {
+    return { ok: false, status: 401, error: 'Authentication required.' };
+  }
+  const verifiedEmail = verifiedClerkUserId
+    ? await resolveVerifiedClerkEmail(verifiedClerkUserId)
+    : null;
+  if (!verifiedEmail) {
+    return { ok: false, status: 401, error: 'Verified account email is required.' };
+  }
+
+  const emailLower = verifiedEmail.trim().toLowerCase();
+  if (isSupabaseConfigured()) {
+    const { data, error } = await supabaseAdmin
+      .from('referral_partners')
+      .select('*')
+      .ilike('email', emailLower)
+      .eq('active', true)
+      .maybeSingle();
+    if (!error && data) {
+      return { ok: true, partner: mapPartnerRow(data as Record<string, unknown>) };
+    }
+  }
+
+  for (const p of memoryPartners.values()) {
+    if (p.email.toLowerCase() === emailLower && p.active) {
+      return { ok: true, partner: p };
+    }
+  }
+  return { ok: false, status: 403, error: 'Active partner access not found for this account.' };
+}
+
+export async function handlePartnerAcceptTerms(req: Request, res: Response) {
+  const auth = await resolveAuthenticatedActivePartner(req);
+  if (!auth.ok) {
+    return res.status(auth.status).json({ error: auth.error });
+  }
+
+  const body = (req.body || {}) as {
+    accepted?: boolean;
+    payoutBankName?: string;
+    payoutAccountNumber?: string;
+    payoutAccountName?: string;
+  };
+
+  if (body.accepted !== true) {
+    return res.status(400).json({ error: 'Please tick the box to accept the Partner Program Agreement.' });
+  }
+
+  const bankCheck = validateBankPayoutInput(body);
+  if (!bankCheck.ok) {
+    return res.status(400).json({ error: bankCheck.error });
+  }
+
+  const nowIso = new Date().toISOString();
+  const patch: Record<string, unknown> = {
+    terms_accepted_at: nowIso,
+    terms_version: CURRENT_PARTNER_TERMS_VERSION,
+    updated_at: nowIso,
+  };
+  if (bankCheck.provided) {
+    patch.payout_bank_name = bankCheck.payoutBankName;
+    patch.payout_account_number = bankCheck.payoutAccountNumber;
+    patch.payout_account_name = bankCheck.payoutAccountName;
+  }
+
+  let persistedToSupabase = false;
+  if (isSupabaseConfigured() && UUID_RE.test(auth.partner.id)) {
+    const { error } = await supabaseAdmin
+      .from('referral_partners')
+      .update(patch)
+      .eq('id', auth.partner.id);
+    if (!error) {
+      persistedToSupabase = true;
+    } else if (!isMissingColumnError(error) && !isMissingTableError(error)) {
+      return res.status(500).json({ error: error.message });
+    }
+  }
+
+  // Keep memory overlay / store synchronized
+  const prevExtra = memoryPartnerExtras.get(auth.partner.id) || {};
+  memoryPartnerExtras.set(auth.partner.id, {
+    ...prevExtra,
+    termsAcceptedAt: nowIso,
+    termsVersion: CURRENT_PARTNER_TERMS_VERSION,
+    ...(bankCheck.provided
+      ? {
+          payoutBankName: bankCheck.payoutBankName,
+          payoutAccountNumber: bankCheck.payoutAccountNumber,
+          payoutAccountName: bankCheck.payoutAccountName,
+        }
+      : {}),
+  });
+
+  const memPartner = memoryPartners.get(auth.partner.id);
+  if (memPartner) {
+    memPartner.termsAcceptedAt = nowIso;
+    memPartner.termsVersion = CURRENT_PARTNER_TERMS_VERSION;
+    if (bankCheck.provided) {
+      memPartner.payoutBankName = bankCheck.payoutBankName;
+      memPartner.payoutAccountNumber = bankCheck.payoutAccountNumber;
+      memPartner.payoutAccountName = bankCheck.payoutAccountName;
+    }
+  }
+
+  return res.json({
+    ok: true,
+    termsAcceptedAt: nowIso,
+    termsVersion: CURRENT_PARTNER_TERMS_VERSION,
+    persistedToSupabase,
+  });
+}
+
+export async function handlePartnerUpdatePayoutDetails(req: Request, res: Response) {
+  const auth = await resolveAuthenticatedActivePartner(req);
+  if (!auth.ok) {
+    return res.status(auth.status).json({ error: auth.error });
+  }
+
+  const body = (req.body || {}) as {
+    payoutBankName?: string;
+    payoutAccountNumber?: string;
+    payoutAccountName?: string;
+  };
+
+  const bankCheck = validateBankPayoutInput(body);
+  if (!bankCheck.ok) {
+    return res.status(400).json({ error: bankCheck.error });
+  }
+  if (!bankCheck.provided) {
+    return res.status(400).json({ error: 'Please provide your bank name, 10-digit account number, and account name.' });
+  }
+
+  const nowIso = new Date().toISOString();
+  if (isSupabaseConfigured() && UUID_RE.test(auth.partner.id)) {
+    const { error } = await supabaseAdmin
+      .from('referral_partners')
+      .update({
+        payout_bank_name: bankCheck.payoutBankName,
+        payout_account_number: bankCheck.payoutAccountNumber,
+        payout_account_name: bankCheck.payoutAccountName,
+        updated_at: nowIso,
+      })
+      .eq('id', auth.partner.id);
+    if (error && !isMissingColumnError(error) && !isMissingTableError(error)) {
+      return res.status(500).json({ error: error.message });
+    }
+  }
+
+  const prevExtra = memoryPartnerExtras.get(auth.partner.id) || {};
+  memoryPartnerExtras.set(auth.partner.id, {
+    ...prevExtra,
+    payoutBankName: bankCheck.payoutBankName,
+    payoutAccountNumber: bankCheck.payoutAccountNumber,
+    payoutAccountName: bankCheck.payoutAccountName,
+  });
+
+  const memPartner = memoryPartners.get(auth.partner.id);
+  if (memPartner) {
+    memPartner.payoutBankName = bankCheck.payoutBankName;
+    memPartner.payoutAccountNumber = bankCheck.payoutAccountNumber;
+    memPartner.payoutAccountName = bankCheck.payoutAccountName;
+  }
+
+  return res.json({
+    ok: true,
+    payoutBankName: bankCheck.payoutBankName,
+    payoutAccountNumber: bankCheck.payoutAccountNumber,
+    payoutAccountName: bankCheck.payoutAccountName,
+  });
 }
 
 // ---------- FOUNDER-ONLY ADMIN ROUTES ----------
@@ -858,7 +1149,34 @@ export async function handleAdminCreatePartner(req: Request, res: Response) {
       .single();
 
     if (!error && data) {
-      return res.status(201).json({ ok: true, partner: mapPartnerRow(data as Record<string, unknown>) });
+      const createdPartner = mapPartnerRow(data as Record<string, unknown>);
+      const inviteEmailSent = await sendPartnerInviteEmail({
+        toEmail: createdPartner.email,
+        partnerName: createdPartner.name,
+        partnerType: createdPartner.partnerType,
+        partnerCode: createdPartner.code,
+        commissionRate: createdPartner.commissionRate,
+      }).catch(() => false);
+
+      if (inviteEmailSent) {
+        const sentAt = new Date().toISOString();
+        createdPartner.inviteEmailSentAt = sentAt;
+        memoryPartnerExtras.set(createdPartner.id, {
+          ...(memoryPartnerExtras.get(createdPartner.id) || {}),
+          inviteEmailSentAt: sentAt,
+        });
+        await supabaseAdmin
+          .from('referral_partners')
+          .update({ invite_email_sent_at: sentAt })
+          .eq('id', createdPartner.id)
+          .then(() => undefined, () => undefined);
+      }
+
+      return res.status(201).json({
+        ok: true,
+        partner: createdPartner,
+        inviteEmailSent,
+      });
     }
     if (error && !isMissingTableError(error)) {
       if (error.code === '23505') {
@@ -885,10 +1203,88 @@ export async function handleAdminCreatePartner(req: Request, res: Response) {
     commissionRate,
     active: true,
     notes,
+    termsAcceptedAt: null,
+    termsVersion: null,
+    payoutBankName: '',
+    payoutAccountNumber: '',
+    payoutAccountName: '',
+    inviteEmailSentAt: null,
     createdAt: new Date().toISOString(),
   };
+  const inviteEmailSent = await sendPartnerInviteEmail({
+    toEmail: created.email,
+    partnerName: created.name,
+    partnerType: created.partnerType,
+    partnerCode: created.code,
+    commissionRate: created.commissionRate,
+  }).catch(() => false);
+  if (inviteEmailSent) {
+    created.inviteEmailSentAt = new Date().toISOString();
+  }
   memoryPartners.set(created.id, created);
-  return res.status(201).json({ ok: true, partner: created, storage: 'memory' });
+  return res.status(201).json({ ok: true, partner: created, inviteEmailSent, storage: 'memory' });
+}
+
+export async function handleAdminResendPartnerInvite(req: Request, res: Response) {
+  const founderCheck = await verifyFounderRequest(req);
+  if (!founderCheck.ok) {
+    return res.status(founderCheck.status).json({ error: founderCheck.error });
+  }
+
+  const partnerId = String(req.params.id || '').trim();
+  if (!partnerId) {
+    return res.status(400).json({ error: 'Partner ID is required.' });
+  }
+
+  let partner: ReferralPartnerRecord | null = null;
+  if (isSupabaseConfigured() && UUID_RE.test(partnerId)) {
+    const { data, error } = await supabaseAdmin
+      .from('referral_partners')
+      .select('*')
+      .eq('id', partnerId)
+      .maybeSingle();
+    if (!error && data) {
+      partner = mapPartnerRow(data as Record<string, unknown>);
+    }
+  }
+  if (!partner) {
+    partner = memoryPartners.get(partnerId) || null;
+  }
+  if (!partner) {
+    return res.status(404).json({ error: 'Partner not found.' });
+  }
+
+  const sent = await sendPartnerInviteEmail({
+    toEmail: partner.email,
+    partnerName: partner.name,
+    partnerType: partner.partnerType,
+    partnerCode: partner.code,
+    commissionRate: partner.commissionRate,
+  }).catch(() => false);
+
+  if (!sent) {
+    return res.status(503).json({
+      error: 'Could not send invite email. Confirm RESEND_API_KEY is active on your server.',
+    });
+  }
+
+  const sentAt = new Date().toISOString();
+  memoryPartnerExtras.set(partner.id, {
+    ...(memoryPartnerExtras.get(partner.id) || {}),
+    inviteEmailSentAt: sentAt,
+  });
+  const mem = memoryPartners.get(partner.id);
+  if (mem) mem.inviteEmailSentAt = sentAt;
+
+  if (isSupabaseConfigured() && UUID_RE.test(partner.id)) {
+    await supabaseAdmin
+      .from('referral_partners')
+      .update({ invite_email_sent_at: sentAt })
+      .eq('id', partner.id)
+      .then(() => undefined, () => undefined);
+  }
+
+  return res.json({ ok: true, inviteEmailSent: true, inviteEmailSentAt: sentAt });
 }
 
 export async function handleAdminUpdatePartner(req: Request, res: Response) {

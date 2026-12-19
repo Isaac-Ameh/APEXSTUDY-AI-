@@ -249,9 +249,23 @@ create table if not exists public.referral_partners (
   commission_rate integer not null default 20 check (commission_rate >= 1 and commission_rate <= 50),
   active boolean not null default true,
   notes text default '',
+  terms_accepted_at timestamp with time zone,
+  terms_version text,
+  payout_bank_name text default '',
+  payout_account_number text default '',
+  payout_account_name text default '',
+  invite_email_sent_at timestamp with time zone,
   created_at timestamp with time zone default timezone('utc'::text, now()) not null,
   updated_at timestamp with time zone default timezone('utc'::text, now()) not null
 );
+
+-- Safe migrations for existing referral_partners tables
+alter table public.referral_partners add column if not exists terms_accepted_at timestamp with time zone;
+alter table public.referral_partners add column if not exists terms_version text;
+alter table public.referral_partners add column if not exists payout_bank_name text default '';
+alter table public.referral_partners add column if not exists payout_account_number text default '';
+alter table public.referral_partners add column if not exists payout_account_name text default '';
+alter table public.referral_partners add column if not exists invite_email_sent_at timestamp with time zone;
 
 create index if not exists idx_referral_partners_code on public.referral_partners (code);
 create index if not exists idx_referral_partners_email on public.referral_partners (lower(email));

@@ -6,6 +6,7 @@ import {
   FounderPartnerStats,
   markFounderPartnerPaidApi,
   PartnerType,
+  resendFounderPartnerInviteApi,
   updateFounderPartnerApi,
 } from '../lib/api';
 import { buildPartnerReferralLink } from '../lib/referrals';
@@ -59,7 +60,7 @@ export function FounderPartnersManager() {
     }
     setSubmitting(true);
     try {
-      await createFounderPartnerApi({
+      const created = await createFounderPartnerApi({
         name: name.trim(),
         email: email.trim().toLowerCase(),
         code: cleanedCode,
@@ -68,6 +69,7 @@ export function FounderPartnersManager() {
         whatsappPhone: whatsappPhone.trim(),
         commissionRate: Number(commissionRate) || 20,
       });
+      const addedName = name.trim();
       setName('');
       setEmail('');
       setCode('');
@@ -75,7 +77,11 @@ export function FounderPartnersManager() {
       setWhatsappPhone('');
       setCommissionRate('20');
       setShowAddForm(false);
-      setNotice(`Added ${name.trim()} (${cleanedCode}). When they sign in with their email, their private Partner tab unlocks automatically.`);
+      setNotice(
+        created.inviteEmailSent
+          ? `Added ${addedName} (${cleanedCode}) and emailed their activation invite from hello@apexstudyai.com.ng.`
+          : `Added ${addedName} (${cleanedCode}). When they sign in with their email, their private Partner tab unlocks to accept the Partner Agreement.`
+      );
       await loadPartners();
     } catch (err) {
       setFormError(err instanceof Error ? err.message : 'Unable to add partner.');
@@ -100,12 +106,28 @@ export function FounderPartnersManager() {
   const handleMarkPaid = async (partner: FounderPartnerStats) => {
     setBusyPartnerId(partner.id);
     setNotice(null);
+    setFormError(null);
     try {
       const res = await markFounderPartnerPaidApi(partner.id);
       setNotice(`Marked ${formatNgn(res.totalPaidNgn)} as paid for ${partner.name}.`);
       await loadPartners();
     } catch (err) {
       setFormError(err instanceof Error ? err.message : 'Unable to mark commissions paid.');
+    } finally {
+      setBusyPartnerId(null);
+    }
+  };
+
+  const handleResendInvite = async (partner: FounderPartnerStats) => {
+    setBusyPartnerId(partner.id);
+    setNotice(null);
+    setFormError(null);
+    try {
+      await resendFounderPartnerInviteApi(partner.id);
+      setNotice(`Sent Partner activation invite email to ${partner.email}.`);
+      await loadPartners();
+    } catch (err) {
+      setFormError(err instanceof Error ? err.message : 'Unable to send invite email right now.');
     } finally {
       setBusyPartnerId(null);
     }
@@ -317,21 +339,39 @@ export function FounderPartnersManager() {
                     }`}
                   >
                     <td className="py-2.5 px-3">
-                      <div className="flex items-center gap-1.5">
+                      <div className="flex items-center gap-1.5 flex-wrap">
                         <span className="font-label">{p.name}</span>
                         <span className="font-label text-[10px] uppercase px-1.5 py-0.5 rounded-sm bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface-variant dark:text-dark-on-surface-variant">
                           {p.partnerType === 'tutorial' ? 'Tutorial' : 'Amb.'}
                         </span>
-                        {!p.active && (
+                        {p.termsAcceptedAt ? (
+                          <span className="font-label text-[10px] px-1.5 py-0.5 rounded-sm bg-emerald-600/15 text-emerald-700 dark:text-emerald-300">
+                            Terms signed
+                          </span>
+                        ) : (
                           <span className="font-label text-[10px] px-1.5 py-0.5 rounded-sm bg-amber-500/15 text-amber-700 dark:text-amber-300">
+                            Pending terms
+                          </span>
+                        )}
+                        {!p.active && (
+                          <span className="font-label text-[10px] px-1.5 py-0.5 rounded-sm bg-light-error-container text-light-on-error-container">
                             Paused
                           </span>
                         )}
                       </div>
-                      <div className="text-light-on-surface-variant dark:text-dark-on-surface-variant truncate max-w-[200px]">
+                      <div className="text-light-on-surface-variant dark:text-dark-on-surface-variant truncate max-w-[230px]">
                         {p.email}
                         {p.institution ? ` · ${p.institution}` : ''}
                       </div>
+                      {p.payoutBankName && p.payoutAccountNumber ? (
+                        <div className="mt-0.5 text-[11px] text-light-primary dark:text-dark-primary truncate max-w-[260px]">
+                          {p.payoutBankName} · <span className="font-mono">{p.payoutAccountNumber}</span> ({p.payoutAccountName})
+                        </div>
+                      ) : (
+                        <div className="mt-0.5 text-[11px] text-light-on-surface-variant/75 dark:text-dark-on-surface-variant/75">
+                          No payout bank saved yet
+                        </div>
+                      )}
                     </td>
                     <td className="py-2.5 px-3 whitespace-nowrap">
                       <div className="flex items-center gap-2">
@@ -376,6 +416,15 @@ export function FounderPartnersManager() {
                             Mark paid
                           </button>
                         )}
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() => void handleResendInvite(p)}
+                          title="Send activation invite email"
+                          className="px-2.5 py-1 rounded-full border border-light-outline-variant dark:border-dark-outline-variant font-label text-[11px] text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container disabled:opacity-50"
+                        >
+                          {p.inviteEmailSentAt ? 'Resend invite' : 'Send invite'}
+                        </button>
                         <button
                           type="button"
                           disabled={isBusy}

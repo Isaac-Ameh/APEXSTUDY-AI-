@@ -319,3 +319,75 @@ export async function sendPlanExpiryReminderEmail(params: {
     replyTo,
   });
 }
+
+export async function sendPartnerInviteEmail(params: {
+  toEmail: string;
+  partnerName: string;
+  partnerType: 'ambassador' | 'tutorial';
+  partnerCode: string;
+  commissionRate: number;
+}): Promise<boolean> {
+  const safeName = escapeEmailHtml(params.partnerName || 'Partner');
+  const safeCode = escapeEmailHtml(params.partnerCode);
+  const safeRole = params.partnerType === 'tutorial' ? 'Tutorial Partner' : 'Campus Ambassador';
+  const safeRate = escapeEmailHtml(String(params.commissionRate));
+  const appUrl = getPublicAppUrl();
+  const replyTo = getFounderReplyToEmail();
+
+  const subject = `You're invited! Activate your ApexStudy AI ${safeRole} dashboard`;
+  const html = `
+    <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 560px; margin: 0 auto; padding: 24px; color: #191C1A; background: #FAF8F2; border-radius: 14px; border: 1px solid #E1E0D6;">
+      <div style="font-size: 13px; font-weight: 600; color: #1B4332; margin-bottom: 8px;">ApexStudy AI · ${safeRole} Program</div>
+      <h1 style="margin: 0 0 10px 0; font-size: 21px; color: #191C1A;">Welcome aboard, ${safeName}!</h1>
+      <p style="margin: 0 0 14px 0; font-size: 14px; line-height: 1.6; color: #3F4942;">
+        You've been approved as an official <strong>ApexStudy AI ${safeRole}</strong>. Here is how your partnership works:
+      </p>
+      <ul style="margin: 0 0 16px 0; padding-left: 20px; font-size: 14px; line-height: 1.7; color: #191C1A;">
+        <li><strong>Your personal code:</strong> <code style="background: #EEF4F0; padding: 2px 6px; border-radius: 4px; font-weight: 700;">${safeCode}</code></li>
+        <li><strong>Student perk:</strong> Every student who signs up with your link or code gets <strong>10% off their first Pro or Plus upgrade</strong>.</li>
+        <li><strong>Your reward:</strong> Earn a one-time <strong>${safeRate}% commission</strong> on each referred student's first verified paid upgrade, settled monthly via Nigerian bank transfer (₦1,000 minimum balance).</li>
+      </ul>
+      <div style="background: #EEF4F0; border: 1px solid #D4E3DA; border-radius: 10px; padding: 14px 16px; margin-bottom: 18px; font-size: 13.5px; line-height: 1.6; color: #191C1A;">
+        <strong>How to activate your link (takes 30 seconds):</strong><br/>
+        1. Sign in to ApexStudy AI using this exact email (<strong>${escapeEmailHtml(params.toEmail)}</strong>).<br/>
+        2. Open <strong>Settings → Partner</strong>.<br/>
+        3. Review &amp; accept the short Partner Agreement and add your payout bank account.<br/>
+        4. Your shareable referral link and ready-to-paste WhatsApp promo templates unlock immediately!
+      </div>
+      <a href="${escapeEmailHtml(appUrl)}" style="display: inline-block; background: #1B4332; color: #FFFFFF; text-decoration: none; font-weight: 600; font-size: 14px; padding: 11px 22px; border-radius: 999px;">
+        Open ApexStudy AI →
+      </a>
+      <p style="margin: 18px 0 0 0; font-size: 12px; color: #6B726D;">
+        Questions? Simply reply to this email and it will reach the founder directly.
+      </p>
+    </div>
+  `.trim();
+
+  const text = [
+    `Welcome aboard, ${params.partnerName}!`,
+    '',
+    `You've been approved as an official ApexStudy AI ${safeRole}.`,
+    '',
+    `- Your referral code: ${params.partnerCode}`,
+    '- Student perk: 10% off their first Pro or Plus upgrade',
+    `- Your reward: One-time ${params.commissionRate}% commission on each referred student's first verified paid upgrade (paid monthly via bank transfer, NGN 1,000 minimum balance)`,
+    '',
+    'How to activate your Partner Dashboard:',
+    `1. Sign in to ApexStudy AI (${appUrl}) using this exact email: ${params.toEmail}`,
+    '2. Go to Settings -> Partner',
+    '3. Accept the Partner Agreement & add your payout bank details',
+    '4. Your referral link & WhatsApp promo messages unlock immediately!',
+    '',
+    'Questions? Just reply to this email.',
+    '— ApexStudy AI Team',
+  ].join('\n');
+
+  return sendResendEmail({
+    to: params.toEmail,
+    subject,
+    html,
+    text,
+    replyTo,
+  });
+}
+
