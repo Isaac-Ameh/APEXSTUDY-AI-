@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   BillingCycle,
   ExamFormat,
@@ -34,6 +34,8 @@ interface SettingsViewProps {
   ) => void;
   onUpdateUser: (updated: UserAccount) => void;
   onReplayOnboarding?: () => void;
+  initialOpenUpgradeModal?: boolean;
+  onConsumedUpgradeModal?: () => void;
   onSignOut: () => void;
   onDeleteAccount: () => void;
 }
@@ -52,7 +54,7 @@ const DEFAULT_PLANS: Record<PlanId, SubscriptionPlanPublic> = {
     maxExamsWeekly: 1,
     maxQuizzesWeekly: 2,
     maxMediaTurnsWeekly: 3,
-    maxUploadSizeMb: 15,
+    maxUploadSizeMb: 35,
     modelTier: 'gpt-oss-20b',
     fallbackBudgetNgn: 0,
     highlights: [
@@ -61,7 +63,7 @@ const DEFAULT_PLANS: Record<PlanId, SubscriptionPlanPublic> = {
       '2 Study Spaces',
       '1 full practice exam + 2 topic quizzes / week',
       '3 handwriting photo or voice turns / week',
-      '15 MB max file upload',
+      '35 MB max file upload (PDF, DOCX, PPTX)',
     ],
   },
   pro: {
@@ -77,7 +79,7 @@ const DEFAULT_PLANS: Record<PlanId, SubscriptionPlanPublic> = {
     maxExamsWeekly: 4,
     maxQuizzesWeekly: 10,
     maxMediaTurnsWeekly: 20,
-    maxUploadSizeMb: 50,
+    maxUploadSizeMb: 70,
     modelTier: 'hybrid-120b-20b',
     fallbackBudgetNgn: 100,
     highlights: [
@@ -86,7 +88,7 @@ const DEFAULT_PLANS: Record<PlanId, SubscriptionPlanPublic> = {
       '10 Study Spaces (full semester load)',
       '4 full practice exams + 10 topic quizzes / week',
       '20 handwriting photo & voice turns / week',
-      '50 MB max file upload',
+      '70 MB max file upload (2× Free)',
       'Deep step-by-step tutoring & theory grading',
     ],
   },
@@ -103,7 +105,7 @@ const DEFAULT_PLANS: Record<PlanId, SubscriptionPlanPublic> = {
     maxExamsWeekly: 10,
     maxQuizzesWeekly: 25,
     maxMediaTurnsWeekly: 60,
-    maxUploadSizeMb: 100,
+    maxUploadSizeMb: 175,
     modelTier: 'gpt-oss-120b',
     fallbackBudgetNgn: 250,
     highlights: [
@@ -112,7 +114,7 @@ const DEFAULT_PLANS: Record<PlanId, SubscriptionPlanPublic> = {
       '25 Study Spaces under fair use',
       '10 full practice exams + 25 topic quizzes / week',
       '60 handwriting photo & voice turns / week',
-      '100 MB max file upload',
+      '175 MB max file upload (5× Free)',
       'Priority availability during peak exam periods',
     ],
   },
@@ -140,6 +142,8 @@ export function SettingsView({
   onSubscriptionUpdated,
   onUpdateUser,
   onReplayOnboarding,
+  initialOpenUpgradeModal,
+  onConsumedUpgradeModal,
   onSignOut,
   onDeleteAccount,
 }: SettingsViewProps) {
@@ -155,7 +159,16 @@ export function SettingsView({
   );
   const [profileSaved, setProfileSaved] = useState(false);
 
-  const [modal, setModal] = useState<'none' | 'invoices' | 'plan' | 'delete'>('none');
+  const [modal, setModal] = useState<'none' | 'invoices' | 'plan' | 'delete'>(
+    initialOpenUpgradeModal ? 'plan' : 'none'
+  );
+
+  useEffect(() => {
+    if (initialOpenUpgradeModal) {
+      setModal('plan');
+      onConsumedUpgradeModal?.();
+    }
+  }, [initialOpenUpgradeModal, onConsumedUpgradeModal]);
   const [billingCycle, setBillingCycle] = useState<'monthly' | 'semester'>('monthly');
   const [checkoutLoadingPlan, setCheckoutLoadingPlan] = useState<'pro' | 'plus' | null>(null);
   const [checkoutError, setCheckoutError] = useState<string | null>(null);
@@ -520,7 +533,7 @@ export function SettingsView({
         id="subscription"
         className="rounded-md bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-4 md:p-6 flex flex-col gap-4 md:gap-5"
       >
-        <header className="flex items-center justify-between gap-3 md:gap-4 pb-2.5 md:pb-3 border-b border-light-surface-container dark:border-dark-surface-container">
+        <header className="flex flex-wrap items-center justify-between gap-2.5 md:gap-4 pb-2.5 md:pb-3 border-b border-light-surface-container dark:border-dark-surface-container">
           <div className="flex flex-col gap-0.5 min-w-0">
             <h2 className="font-headline text-headline-sm text-light-on-surface dark:text-dark-on-surface">
               Subscription &amp; allowance
@@ -529,7 +542,7 @@ export function SettingsView({
               Transparent monthly study allowances with Paystack NGN billing and semester passes.
             </p>
           </div>
-          <span className="inline-flex items-center rounded-full bg-light-secondary-container text-light-on-secondary-container px-2.5 md:px-3 py-0.5 md:py-1 font-label text-label-md shrink-0">
+          <span className="inline-flex items-center rounded-full bg-light-secondary-container text-light-on-secondary-container px-2.5 md:px-3 py-0.5 md:py-1 font-label text-label-md shrink-0 whitespace-nowrap">
             {subscription?.planStatusBadge || user.planStatus}
           </span>
         </header>
@@ -607,7 +620,7 @@ export function SettingsView({
         </div>
 
         {/* Live Allowance Breakdown Grid */}
-        <div className="grid grid-cols-2 md:grid-cols-5 gap-2.5 md:gap-3">
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5 md:gap-3">
           {[
             {
               label: 'Tutor messages',
@@ -945,7 +958,7 @@ export function SettingsView({
       {/* Plan Comparison & Paystack Checkout Modal */}
       {modal === 'plan' && (
         <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-3 sm:p-4">
-          <div className="max-w-3xl w-full max-h-[92dvh] overflow-y-auto rounded-md bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-4 sm:p-6 flex flex-col gap-4 sm:gap-5 shadow-xl">
+          <div className="max-w-4xl w-full max-h-[92dvh] overflow-y-auto rounded-md bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-4 sm:p-6 flex flex-col gap-4 sm:gap-5 shadow-xl">
             <div className="flex items-start justify-between gap-3">
               <div className="flex flex-col gap-1">
                 <h2 className="font-headline text-headline-sm sm:text-headline-md text-light-on-surface dark:text-dark-on-surface">
@@ -1050,7 +1063,7 @@ export function SettingsView({
                 </div>
               </div>
             ) : (
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
+              <div className="grid grid-cols-1 lg:grid-cols-3 gap-3.5 sm:gap-4">
                 {(['free', 'pro', 'plus'] as PlanId[]).map((pid) => {
                   const p = activePlans[pid] || DEFAULT_PLANS[pid];
                   const isCurrent =

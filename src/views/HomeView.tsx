@@ -57,6 +57,7 @@ export function HomeView({
 }: HomeViewProps) {
   const [pendingDeletes, setPendingDeletes] = useState<Record<string, PendingDeleteItem>>({});
   const [latestDeletedId, setLatestDeletedId] = useState<string | null>(null);
+  const [showHowItWorks, setShowHowItWorks] = useState(false);
   const pendingDeletesRef = useRef<Record<string, PendingDeleteItem>>({});
   const onDeleteRef = useRef(onDeleteWorkspace);
   onDeleteRef.current = onDeleteWorkspace;
@@ -253,16 +254,28 @@ export function HomeView({
   return (
     <main className="flex-1 w-full max-w-6xl mx-auto px-4 md:px-6 pt-6 pb-24 md:py-12 flex flex-col gap-7 md:gap-12">
       {/* Hero & Primary Entry Points */}
-      <section className="flex flex-col md:flex-row md:items-end justify-between gap-5 md:gap-6 pb-6 md:pb-8 border-b border-light-outline-variant dark:border-dark-outline-variant">
+      <section className="flex flex-col lg:flex-row lg:items-end justify-between gap-5 lg:gap-6 pb-6 md:pb-8 border-b border-light-outline-variant dark:border-dark-outline-variant">
         <div className="flex flex-col gap-1.5 md:gap-2 max-w-xl">
           <h1 className="font-display text-display-lg-mobile md:text-display-lg text-light-on-surface dark:text-dark-on-surface text-balance">
             {isFirstTime ? `Welcome to ApexStudy, ${firstName}` : `Welcome back, ${firstName}`}
           </h1>
           <p className="font-body text-body-md md:text-body-lg text-light-on-surface-variant dark:text-dark-on-surface-variant text-pretty">
             {isFirstTime
-              ? 'Upload lecture notes, slides, or past questions for any course—and get a structured tutor, visuals, and timed Practice Exams.'
-              : 'Resume your course conversation, or turn new lecture notes and past questions into a guided Study Space.'}
+              ? 'Type any course name, paste your syllabus, or upload PDF/Word/slide notes—and get a step-by-step AI tutor, visuals, and timed Practice Exams.'
+              : 'Resume a Study Space below, create a new course (with or without notes), or explore ready-made courses.'}
           </p>
+          {!isFirstTime && (
+            <button
+              type="button"
+              onClick={() => setShowHowItWorks((v) => !v)}
+              className="self-start mt-0.5 inline-flex items-center gap-1 font-label text-label-md text-light-primary dark:text-dark-primary hover:underline"
+            >
+              <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
+                {showHowItWorks ? 'expand_less' : 'help_outline'}
+              </span>
+              <span>{showHowItWorks ? 'Hide quick guide' : 'How ApexStudy works (3 steps)'}</span>
+            </button>
+          )}
         </div>
 
         <div className="w-full md:w-auto flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 md:gap-3 shrink-0">
@@ -309,7 +322,7 @@ export function HomeView({
                   Build a Study Space for any course in 60 seconds
                 </h3>
                 <p className="font-body text-body-sm md:text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant text-pretty">
-                  Works for any level or discipline—Sciences, Engineering, Law, Medicine, or Humanities. Drop in your notes and start learning topic by topic.
+                  Works for any level or discipline—with your lecture PDFs, pasted course topics, or just the course title alone.
                 </p>
               </div>
 
@@ -319,9 +332,9 @@ export function HomeView({
                 className="hidden md:inline-flex items-center justify-center gap-2 rounded-full border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container text-light-primary dark:text-dark-primary px-5 py-2.5 font-label text-label-lg hover:bg-light-surface-container dark:hover:bg-dark-surface-container-high shrink-0 whitespace-nowrap"
               >
                 <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
-                  upload_file
+                  auto_awesome
                 </span>
-                <span>Upload notes &amp; get started</span>
+                <span>Start a Study Space</span>
               </button>
             </div>
 
@@ -335,15 +348,15 @@ export function HomeView({
                     description
                   </span>
                   <span className="font-label text-label-lg text-light-on-surface dark:text-dark-on-surface">
-                    1. Upload your notes
+                    1. Course name or notes
                   </span>
                 </div>
                 <div className="flex flex-col md:contents">
                   <span className="md:hidden font-label text-label-md text-light-on-surface dark:text-dark-on-surface">
-                    1. Upload your notes
+                    1. Course name or notes
                   </span>
                   <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant text-pretty">
-                    PDFs, Word docs, slides, course outlines, or photos of handwritten pages.
+                    Upload PDFs, DOCX, PPTX, or photos—or just paste topics / enter your course title. No file required.
                   </p>
                 </div>
               </div>
@@ -395,6 +408,35 @@ export function HomeView({
           </div>
         </section>
       ) : (
+        <>
+          {showHowItWorks && (
+            <section className="rounded-md bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-4 md:p-5 grid grid-cols-1 md:grid-cols-3 gap-3">
+              <div className="rounded-sm bg-light-surface-container-low dark:bg-dark-surface-container p-3 flex flex-col gap-1">
+                <span className="font-label text-label-md text-light-primary dark:text-dark-primary">
+                  1. Create or pick a course
+                </span>
+                <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                  Upload PDF/DOCX/PPTX notes, paste course topics, or just type your course name—ApexStudy builds your outline.
+                </p>
+              </div>
+              <div className="rounded-sm bg-light-surface-container-low dark:bg-dark-surface-container p-3 flex flex-col gap-1">
+                <span className="font-label text-label-md text-light-primary dark:text-dark-primary">
+                  2. Learn topic by topic
+                </span>
+                <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                  Inside any Study Space, use <strong>Outline</strong> to jump topics, <strong>Materials</strong> to add notes, and ask questions anytime.
+                </p>
+              </div>
+              <div className="rounded-sm bg-light-surface-container-low dark:bg-dark-surface-container p-3 flex flex-col gap-1">
+                <span className="font-label text-label-md text-light-primary dark:text-dark-primary">
+                  3. Take a Practice Exam
+                </span>
+                <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                  Tap <strong>Practice Exam</strong> inside any course for timed MCQ or written theory tests with instant AI review.
+                </p>
+              </div>
+            </section>
+          )}
         <section className="flex flex-col gap-4 md:gap-5">
           <div className="flex items-baseline justify-between gap-2 md:gap-4">
             <h2 className="font-headline text-headline-sm md:text-headline-md text-light-on-surface dark:text-dark-on-surface">
@@ -409,7 +451,7 @@ export function HomeView({
             </button>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 md:gap-6 items-stretch">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 md:gap-6 items-stretch">
             <AnimatePresence mode="popLayout">
               {visibleWorkspaces.slice(0, 3).map((ws) => (
                 <SwipeableStudySpaceCard
@@ -423,6 +465,7 @@ export function HomeView({
             </AnimatePresence>
           </div>
         </section>
+        </>
       )}
 
       {/* Try Out Ready-Made 100-Level Courses */}
@@ -448,7 +491,7 @@ export function HomeView({
           </button>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-3 md:gap-6 items-stretch">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 md:gap-6 items-stretch">
           {featuredCourses.map((course) => (
             <button
               key={course.id}

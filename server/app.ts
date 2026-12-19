@@ -109,6 +109,39 @@ async function extractDocxText(base64Data: string): Promise<string> {
   return lines.join('\n');
 }
 
+async function extractPptxText(base64Data: string): Promise<string> {
+  const buffer = Buffer.from(base64Data, 'base64');
+  const zip = await JSZip.loadAsync(buffer);
+  const slideFiles = Object.keys(zip.files)
+    .filter((name) => /^ppt\/slides\/slide\d+\.xml$/i.test(name))
+    .sort((a, b) => {
+      const na = parseInt(a.match(/slide(\d+)\.xml/i)?.[1] || '0', 10);
+      const nb = parseInt(b.match(/slide(\d+)\.xml/i)?.[1] || '0', 10);
+      return na - nb;
+    });
+  if (slideFiles.length === 0) {
+    throw new Error('Invalid PPTX structure: no slides found.');
+  }
+  const slidesOut: string[] = [];
+  for (let i = 0; i < slideFiles.length; i++) {
+    const xml = await zip.file(slideFiles[i])!.async('string');
+    const matches = xml.match(/<a:t[^>]*>([^<]*)<\/a:t>/g);
+    if (matches && matches.length > 0) {
+      const slideText = matches
+        .map((m) => m.replace(/<a:t[^>]*>|<\/a:t>/g, ''))
+        .join(' ')
+        .replace(/&amp;/g, '&')
+        .replace(/&lt;/g, '<')
+        .replace(/&gt;/g, '>')
+        .replace(/&quot;/g, '"')
+        .replace(/\s+/g, ' ')
+        .trim();
+      if (slideText) slidesOut.push(`Slide ${i + 1}: ${slideText}`);
+    }
+  }
+  return slidesOut.join('\n');
+}
+
 validateAiEnvironmentAtStartup();
 attachUsageLedgerToTracker(getAiOrchestrator().usageTracker);
 
@@ -303,7 +336,12 @@ app.post('/api/audio/transcribe', async (req, res) => {
     return res.json(result);
   } catch (err) {
     const formatted = orchestrator.handleProviderError(err);
-    return res.status(formatted.status).json({ error: formatted.message });
+    return res.status(formatted.status).json({
+      error: formatted.message,
+      code: formatted.code,
+      category: formatted.category,
+      retryable: formatted.retryable,
+    });
   }
 });
 
@@ -326,12 +364,26 @@ app.delete('/api/workspaces/:id', handleDeleteWorkspace);
 app.post('/api/materials/extract', async (req, res) => {
   const provider = getAiProvider();
   try {
-    const { filename, mimeType, base64Data, textContent, fileRole } = req.body as {
+    const {
+      filename,
+      mimeType,
+      base64Data,
+      textContent,
+      fileRole,
+      originalFileSizeBytes,
+      clientExtracted,
+      pageCount,
+      scannedSampleImages,
+    } = req.body as {
       filename: string;
       mimeType: string;
       base64Data?: string;
       textContent?: string;
       fileRole?: 'notes' | 'outline' | 'past_questions';
+      originalFileSizeBytes?: number;
+      clientExtracted?: boolean;
+      pageCount?: number;
+      scannedSampleImages?: Array<{ mimeType: string; base64: string; pageNumber?: number }>;
     };
 
     if (!filename) {
@@ -341,9 +393,15 @@ app.post('/api/materials/extract', async (req, res) => {
     const estimatedBytes = base64Data
       ? Math.floor((base64Data.length * 3) / 4)
       : Buffer.byteLength(textContent || '', 'utf8');
+    const effectiveSizeBytes = Math.max(
+      typeof originalFileSizeBytes === 'number' && Number.isFinite(originalFileSizeBytes)
+        ? Math.floor(originalFileSizeBytes)
+        : 0,
+      estimatedBytes
+    );
     const uploadQuota = await checkQuotaAllowance(req, {
       kind: 'material_upload',
-      sizeBytes: estimatedBytes,
+      sizeBytes: effectiveSizeBytes,
     });
     if (!uploadQuota.allowed) {
       return res.status(uploadQuota.status).json({
@@ -363,14 +421,126 @@ app.post('/api/materials/extract', async (req, res) => {
     const isDocx =
       mimeType === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' ||
       lowerName.endsWith('.docx');
+    const isPptx =
+      mimeType === 'application/vnd.openxmlformats-officedocument.presentationml.presentation' ||
+      lowerName.endsWith('.pptx');
     const isPdf = mimeType === 'application/pdf' || lowerName.endsWith('.pdf');
     const isImage = mimeType.startsWith('image/');
 
-    if (!isTextLike && !isDocx && !isPdf && !isImage) {
+    const roleLabel =
+      fileRole === 'outline'
+        ? 'Official syllabus'
+        : fileRole === 'past_questions'
+          ? 'Past questions'
+          : 'Lecture notes';
+
+    if (!isTextLike && !isDocx && !isPptx && !isPdf && !isImage) {
       return res.json({
         status: 'failed',
         label: 'Unsupported file format',
-        errorMessage: 'Supported formats: PDF, DOCX, TXT, MD, PNG, JPG, or WEBP.',
+        errorMessage: 'Supported formats: PDF, DOCX, PPTX, TXT, MD, PNG, JPG, or WEBP.',
+      });
+    }
+
+    // Fast path: browser already extracted clean text locally (PDF, DOCX, PPTX, or TXT)
+    if (clientExtracted && typeof textContent === 'string' && textContent.trim().length >= 20) {
+      const cleaned = textContent.trim();
+      const wordCount = cleaned.split(/\s+/).filter(Boolean).length;
+      const unitLabel =
+        typeof pageCount === 'number' && pageCount > 0
+          ? isPptx
+            ? `${pageCount} slides`
+            : `${pageCount} pages`
+          : `${wordCount.toLocaleString()} words`;
+      return res.json({
+        status: 'extracted',
+        extractedText: cleaned.slice(0, 28000),
+        label: `Extracted · ${unitLabel} · ${roleLabel}`,
+      });
+    }
+
+    // Scanned PDF path: browser rendered key opening pages as lightweight JPEG images for OCR
+    if (isPdf && Array.isArray(scannedSampleImages) && scannedSampleImages.length > 0) {
+      const mediaQuota = await checkQuotaAllowance(req, { kind: 'media_turn' });
+      if (!mediaQuota.allowed) {
+        return res.status(mediaQuota.status).json({
+          error: mediaQuota.message,
+          code: mediaQuota.code,
+          limitType: mediaQuota.limitType,
+          usage: mediaQuota.usage,
+        });
+      }
+
+      const validSamples = scannedSampleImages
+        .filter((s) => s && typeof s.base64 === 'string' && s.base64.length > 64)
+        .slice(0, 3);
+
+      if (validSamples.length > 0) {
+        const ocrPrompt = `These are key opening / table-of-contents pages rendered from a scanned academic PDF ("${filename}", ${pageCount ? `${pageCount} pages total, ` : ''}role: ${fileRole || 'notes'}).
+If the pages are blank or completely illegible, set readable=false and give a short reason in reasonIfUnreadable.
+Otherwise set readable=true, set unitSummary (e.g. "${pageCount ? `${pageCount} scanned pages (key pages read)` : `${validSamples.length} scanned pages read`}"), and transcribe/summarize all visible headings, table of contents, topics, definitions, formulas, and questions into extractedText.`;
+
+        const ocrSchema = {
+          name: 'material_extraction',
+          strict: true,
+          schema: {
+            type: 'object',
+            properties: {
+              readable: { type: 'boolean' },
+              reasonIfUnreadable: { type: ['string', 'null'] },
+              unitSummary: { type: ['string', 'null'] },
+              extractedText: { type: 'string' },
+            },
+            required: ['readable', 'reasonIfUnreadable', 'unitSummary', 'extractedText'],
+            additionalProperties: false,
+          },
+        };
+
+        const imageParts: AIContentPart[] = validSamples.map((img) => ({
+          type: 'input_image',
+          imageUrl: `data:${img.mimeType || 'image/jpeg'};base64,${img.base64}`,
+        }));
+        imageParts.push({ type: 'input_text', text: ocrPrompt });
+
+        const aiResponse = await provider.generateResponse({
+          requestId: req.body?.requestId,
+          idempotencyKey: req.body?.idempotencyKey,
+          studentId: uploadQuota.aiOptions.studentId || req.body?.studentId,
+          studentPlan: uploadQuota.aiOptions.studentPlan,
+          ecoModeActive: uploadQuota.aiOptions.ecoModeActive,
+          allowPaidFallback: uploadQuota.aiOptions.allowPaidFallback,
+          fallbackPreferCheap: uploadQuota.aiOptions.fallbackPreferCheap,
+          workspaceId: req.body?.workspaceId,
+          endpointTag: 'materials.extract.scanned_pdf',
+          input: [{ role: 'user', content: imageParts }],
+          jsonSchema: ocrSchema,
+        });
+
+        const parsed = parseJsonResponse<{
+          readable?: boolean;
+          reasonIfUnreadable?: string | null;
+          unitSummary?: string | null;
+          extractedText?: string;
+        }>(aiResponse.text);
+
+        if (parsed.readable && parsed.extractedText?.trim()) {
+          const partialNote =
+            pageCount && pageCount > validSamples.length
+              ? `Scanned PDF (${validSamples.length} of ${pageCount} key pages read)`
+              : parsed.unitSummary || 'Scanned PDF';
+          return res.json({
+            status: 'extracted',
+            extractedText: parsed.extractedText.slice(0, 28000),
+            label: `Extracted · ${partialNote} · ${roleLabel}`,
+          });
+        }
+      }
+
+      return res.json({
+        status: 'failed',
+        label: 'Scanned PDF could not be read clearly',
+        errorMessage:
+          'This PDF appears to be a scanned image without selectable text. You can skip uploading it and paste your course topics below—ApexStudy will generate your outline for you.',
       });
     }
 
@@ -396,15 +566,9 @@ app.post('/api/materials/extract', async (req, res) => {
         });
       }
       const lineCount = raw.split('\n').filter((l) => l.trim().length > 0).length;
-      const roleLabel =
-        fileRole === 'outline'
-          ? 'Official syllabus'
-          : fileRole === 'past_questions'
-            ? 'Past questions'
-            : 'Lecture notes';
       return res.json({
         status: 'extracted',
-        extractedText: raw.slice(0, 24000),
+        extractedText: raw.slice(0, 28000),
         label: `Extracted · ${lineCount} lines · ${roleLabel}`,
       });
     }
@@ -419,40 +583,55 @@ app.post('/api/materials/extract', async (req, res) => {
           return res.json({
             status: 'failed',
             label: 'Unreadable document — no extractable text found',
-            errorMessage: 'Unreadable document — upload a clearer file or remove.',
+            errorMessage: 'No readable text found in this DOCX file. You can paste your course topics below instead.',
           });
         }
         const wordCount = text.split(/\s+/).length;
-        const roleLabel =
-          fileRole === 'outline'
-            ? 'Official syllabus'
-            : fileRole === 'past_questions'
-              ? 'Past questions'
-              : 'Lecture notes';
         return res.json({
           status: 'extracted',
-          extractedText: text.slice(0, 24000),
-          label: `Extracted · ${wordCount} words · ${roleLabel}`,
+          extractedText: text.slice(0, 28000),
+          label: `Extracted · ${wordCount.toLocaleString()} words · ${roleLabel}`,
         });
       } catch {
         return res.json({
           status: 'failed',
           label: 'Corrupted or unreadable DOCX file',
-          errorMessage: 'Unreadable document — upload a valid DOCX file or remove.',
+          errorMessage: 'Could not read this DOCX file. Try re-saving it or pasting your course topics below.',
+        });
+      }
+    }
+
+    if (isPptx) {
+      if (!base64Data) {
+        return res.status(400).json({ error: 'Missing file payload.' });
+      }
+      try {
+        const text = (await extractPptxText(base64Data)).trim();
+        if (text.length < 20) {
+          return res.json({
+            status: 'failed',
+            label: 'No readable text found in slides',
+            errorMessage: 'This PowerPoint appears image-only. Try pasting your course topics below instead.',
+          });
+        }
+        const slideCount = text.split('\n').filter((l) => l.startsWith('Slide ')).length;
+        return res.json({
+          status: 'extracted',
+          extractedText: text.slice(0, 28000),
+          label: `Extracted · ${slideCount || 'Processed'} slides · ${roleLabel}`,
+        });
+      } catch {
+        return res.json({
+          status: 'failed',
+          label: 'Corrupted or unreadable PPTX file',
+          errorMessage: 'Could not read this PowerPoint file. Try exporting as PDF or pasting your course topics below.',
         });
       }
     }
 
     if (!base64Data) {
-      return res.status(400).json({ error: 'Missing binary data for PDF/image extraction.' });
+      return res.status(400).json({ error: 'Missing file data for extraction.' });
     }
-
-    const roleLabel =
-      fileRole === 'outline'
-        ? 'Official syllabus'
-        : fileRole === 'past_questions'
-          ? 'Past questions'
-          : 'Lecture notes';
 
     if (isPdf) {
       try {
@@ -507,7 +686,7 @@ app.post('/api/materials/extract', async (req, res) => {
             outlineLines.length > 0
               ? `TABLE OF CONTENTS / BOOKMARKS:\n${outlineLines.join('\n')}\n\nEXCERPTS:\n`
               : '';
-          const fullExtracted = `${headerBlock}${combinedText}`.slice(0, 24000);
+          const fullExtracted = `${headerBlock}${combinedText}`.slice(0, 28000);
           return res.json({
             status: 'extracted',
             extractedText: fullExtracted,
@@ -515,7 +694,17 @@ app.post('/api/materials/extract', async (req, res) => {
           });
         }
       } catch {
-        // Fall through to AI file extraction for complex or scanned PDFs
+        // Fall through cleanly below
+      }
+
+      // Never pass raw application/pdf into input_image (vision models reject PDFs as images!)
+      if (!provider.extractFileWithUpload) {
+        return res.json({
+          status: 'failed',
+          label: 'Scanned or password-protected PDF',
+          errorMessage:
+            'No selectable text was found in this PDF (it may be scanned or password-protected). You can paste your course topics below and let ApexStudy generate your outline.',
+        });
       }
     }
 
@@ -590,12 +779,17 @@ Otherwise set readable=true, estimate unitSummary (e.g., "12 pages" or "15 past 
 
     return res.json({
       status: 'extracted',
-      extractedText: parsed.extractedText.slice(0, 24000),
+      extractedText: parsed.extractedText.slice(0, 28000),
       label: `Extracted · ${parsed.unitSummary || 'Processed'} · ${roleLabel}`,
     });
   } catch (err) {
     const formatted = provider.handleProviderError(err);
-    return res.status(formatted.status).json({ error: formatted.message });
+    return res.status(formatted.status).json({
+      error: formatted.message,
+      code: formatted.code,
+      category: formatted.category,
+      retryable: formatted.retryable,
+    });
   }
 });
 
@@ -625,11 +819,13 @@ app.post('/api/outlines/generate', async (req, res) => {
       .join('\n\n')
       .slice(0, 32000);
 
-    const prompt = `You are structuring a complete, realistic university course outline for "${workspaceName}" (${courseCode || 'no code'}, context: ${institutionContext || 'University 100-level'}).
+    const hasMaterials = usable.length > 0;
+    const prompt = hasMaterials
+      ? `You are structuring a clear, logical study outline for "${workspaceName}"${courseCode ? ` (${courseCode})` : ''}${institutionContext ? `, context: ${institutionContext}` : ''} based DIRECTLY on the uploaded document(s) below.
 ${
   hasOfficialOutline
-    ? 'An official course syllabus/outline was supplied. Preserve EVERY topic, unit, and chapter in its exact order without merging or skipping topics.'
-    : 'No standalone syllabus file was tagged, so infer the full, authentic university topic sequence directly from the lecture materials, chapter headings, and past questions.'
+    ? 'An official syllabus/outline was supplied. Preserve EVERY topic, unit, and chapter in its exact order without merging or skipping topics.'
+    : 'Build the topic sequence STRICTLY from the actual sections, headings, structure, and contents of the uploaded document(s). Do NOT invent generic textbook chapters or pad a focused document (such as a company proposal, policy, manual, or report) into an artificial 12-topic university syllabus!'
 }
 ${
   hasPastQuestions
@@ -637,19 +833,30 @@ ${
     : ''
 }
 
-Important sizing & scope rules:
-- Do NOT artificially compress a full course into 4–6 generic topics.
-- Extract the genuine number of distinct teachable topics supported by the materials and university curriculum (often 8 to 20+ topics for a full semester course, or fewer only if the uploaded material truly covers just a small unit).
-- Keep each topic focused enough for one clear step-by-step study lesson, ordered logically from foundations to advanced applications, with **clear non-overlapping boundaries** between adjacent topics.
+Important sizing & grounding rules:
+- Match the true nature and length of the uploaded material: a focused document (proposal, handbook, report, short handout) should typically have **4 to 8 crisp, document-faithful topics** covering its actual sections; a full-semester lecture pack or textbook should have **8 to 20+ topics**.
+- Name topics after the **actual content and terminology inside the uploaded document** (e.g., real plan tiers, sections, chapters, or concepts from the file) rather than generic abstract titles.
+- Keep each topic focused enough for one clear step-by-step study lesson, ordered logically from foundations/overview to specific details and applications, with **zero overlap** between adjacent topics.
 
-Materials:
-${materialBlock || 'No uploaded materials yet; propose a complete, realistic semester topic sequence for this exact course title and level.'}
+Uploaded materials:
+${materialBlock}
 
 Return all ordered topics with:
-- \`title\`: clear university topic title
+- \`title\`: clear, concrete topic title anchored directly in the uploaded material
+- \`summary\`: crisp 1–2 sentence scope statement naming the exact document details/sub-concepts belonging ONLY to this topic
+- \`parts\`: an ordered array of **2 to 3 concise, sequential Part titles** derived strictly from this topic's own scope in the document with ZERO overlap with later topics
+- \`sourceRef\`: exact filename and section/page reference from the uploaded material.`
+      : `You are structuring a complete, logical study outline for "${workspaceName}" (${courseCode || 'no code'}, context: ${institutionContext || 'University 100-level'}).
+
+Important sizing & scope rules:
+- Propose a realistic, well-ordered topic sequence for this exact subject and level (typically 8 to 14 topics for a full course, or fewer if the title is a focused subject).
+- Keep each topic focused enough for one clear step-by-step study lesson, ordered logically from foundations to advanced applications, with **clear non-overlapping boundaries** between adjacent topics.
+
+Return all ordered topics with:
+- \`title\`: clear topic title
 - \`summary\`: crisp 1–2 sentence scope statement naming the specific sub-concepts belonging ONLY to this topic
-- \`parts\`: an ordered array of **2 to 3 concise, sequential Part titles** (e.g. \`["Purpose & Users of Accounting", "Components & Flow of an AIS", "Manual vs. Computerised AIS & Controls"]\`) derived strictly from this topic's own scope with ZERO overlap with later topics
-- \`sourceRef\`: exact source reference.`;
+- \`parts\`: an ordered array of **2 to 3 concise, sequential Part titles** (e.g. \`["Core Definition & Purpose", "Key Components & Structure", "Worked Applications & Controls"]\`) derived strictly from this topic's own scope with ZERO overlap with later topics
+- \`sourceRef\`: concise curriculum reference.`;
 
     const outlineQuota = await checkQuotaAllowance(req, { kind: 'ai_utility' });
     if (!outlineQuota.allowed) {
@@ -730,7 +937,12 @@ Return all ordered topics with:
     });
   } catch (err) {
     const formatted = provider.handleProviderError(err);
-    return res.status(formatted.status).json({ error: formatted.message });
+    return res.status(formatted.status).json({
+      error: formatted.message,
+      code: formatted.code,
+      category: formatted.category,
+      retryable: formatted.retryable,
+    });
   }
 });
 
@@ -899,7 +1111,12 @@ Produce a clear, thorough, warm-academic full-topic lesson:
     return res.json({ lesson, usage: response.usage });
   } catch (err) {
     const formatted = provider.handleProviderError(err);
-    return res.status(formatted.status).json({ error: formatted.message });
+    return res.status(formatted.status).json({
+      error: formatted.message,
+      code: formatted.code,
+      category: formatted.category,
+      retryable: formatted.retryable,
+    });
   }
 });
 
@@ -1121,7 +1338,12 @@ Determine whether the student is:
     return res.json({ ...data, usage: resp.usage });
   } catch (err) {
     const formatted = provider.handleProviderError(err);
-    return res.status(formatted.status).json({ error: formatted.message });
+    return res.status(formatted.status).json({
+      error: formatted.message,
+      code: formatted.code,
+      category: formatted.category,
+      retryable: formatted.retryable,
+    });
   }
 });
 
@@ -1129,7 +1351,9 @@ const APEX_STATE_PREFIX = '<!--APEX_STATE:';
 
 function buildRelevantEvidence(
   materials: Array<{ filename: string; role: string; extractedText?: string; status: string }>,
-  queryText: string
+  queryText: string,
+  topicIndex = 1,
+  totalTopics = 1
 ): string {
   const usable = (materials || []).filter((m) => m.status === 'extracted' && m.extractedText);
   if (usable.length === 0) return 'No uploaded materials are attached to this workspace yet.';
@@ -1140,36 +1364,59 @@ function buildRelevantEvidence(
     .split(/\s+/)
     .filter((w) => w.length >= 4);
 
+  const perFileBudget = usable.length === 1 ? 5600 : usable.length === 2 ? 3200 : 2200;
   const chunks: string[] = [];
+
   for (const m of usable) {
-    const text = m.extractedText || '';
-    if (text.length <= 2000 || keywords.length === 0) {
-      chunks.push(`[Source: ${m.filename} (${m.role})]\n${text.slice(0, 2000)}`);
+    const text = (m.extractedText || '').trim();
+    if (text.length <= perFileBudget) {
+      chunks.push(`[Source: ${m.filename} (${m.role})]\n${text}`);
       continue;
     }
 
-    // Score paragraphs/sections so large books surface the exact relevant excerpts
-    const sections = text.split(/\n{2,}/);
+    // Split into meaningful blocks (fallback to ~700-char windows if single-newline DOCX/PDF)
+    let sections = text.split(/\n{2,}/).map((s) => s.trim()).filter(Boolean);
+    if (sections.length < 4) {
+      sections = [];
+      for (let pos = 0; pos < text.length; pos += 700) {
+        sections.push(text.slice(pos, pos + 750).trim());
+      }
+    }
+
+    const totalSections = sections.length;
+    const expectedSectionIdx = Math.min(
+      totalSections - 1,
+      Math.max(0, Math.floor(((Math.max(1, topicIndex) - 1) / Math.max(1, totalTopics)) * totalSections))
+    );
+
     const scored = sections.map((sec, idx) => {
       const lower = sec.toLowerCase();
-      let score = idx < 3 ? 1 : 0;
+      // Always give gentle weight to opening context + proportional topic position
+      let score = idx === 0 ? 4 : idx === 1 ? 2 : 0;
+      if (Math.abs(idx - expectedSectionIdx) <= 1) score += 2;
       for (const kw of keywords) {
         if (lower.includes(kw)) score += 3;
       }
       return { sec, idx, score };
     });
+
     scored.sort((a, b) => b.score - a.score || a.idx - b.idx);
-    const picked = scored
-      .slice(0, 6)
-      .sort((a, b) => a.idx - b.idx)
-      .map((s) => s.sec)
+    const chosenIndices = new Set<number>([0]);
+    for (const item of scored) {
+      if (chosenIndices.size >= 8) break;
+      chosenIndices.add(item.idx);
+    }
+
+    const picked = Array.from(chosenIndices)
+      .sort((a, b) => a - b)
+      .map((i) => sections[i])
       .join('\n\n')
-      .slice(0, 2200);
+      .slice(0, perFileBudget);
 
     chunks.push(`[Source: ${m.filename} (${m.role})]\n${picked}`);
   }
 
-  return chunks.join('\n\n---\n\n').slice(0, 4200);
+  return chunks.join('\n\n---\n\n').slice(0, 6800);
 }
 
 function getPendingPrefixHoldback(text: string, prefix: string): number {
@@ -1339,7 +1586,9 @@ const handleTutorStream = async (req: any, res: any) => {
       : '';
     const evidence = buildRelevantEvidence(
       materials || [],
-      `${topicTitle || ''} ${topicSummary || ''} ${studentMessage || ''} ${(revisionPriorities || []).join(' ')} ${revisionEvidenceHint}`
+      `${topicTitle || ''} ${topicSummary || ''} ${studentMessage || ''} ${(revisionPriorities || []).join(' ')} ${revisionEvidenceHint}`,
+      topicIndex || 1,
+      totalTopics || 1
     );
 
     if (usableMaterials.length > 0) {
@@ -1367,28 +1616,60 @@ const handleTutorStream = async (req: any, res: any) => {
           .join('\n')
       : 'First active interaction on this topic.';
 
+    const hasUploadedMaterials = usableMaterials.length > 0;
+    const isLikelyAcademicExamCourse = Boolean(
+      (courseCode && /\b[A-Z]{2,4}\s*\d{2,3}\b/i.test(courseCode)) ||
+        (institutionContext && /university|college|100|200|300|400|500|jamb|waec|semester|undergraduate|postgraduate|faculty/i.test(institutionContext)) ||
+        usableMaterials.some((m) => m.role === 'past_questions' || m.role === 'outline')
+    );
+
+    const sourceGroundingRule = hasUploadedMaterials
+      ? `SOURCE-FIRST GROUNDING RULE (CRITICAL):
+- The user uploaded real source material(s) in RETRIEVED WORKSPACE SOURCE EVIDENCE below. Teach DIRECTLY from the actual facts, sections, names, plan tiers, figures, clauses, and terminology inside those uploaded file(s) FIRST!
+- NEVER replace their actual document with generic textbook lecturing or made-up examples when real details exist in the uploaded file.
+- ${
+          isLikelyAcademicExamCourse
+            ? 'Connect the uploaded material cleanly to exam-ready clarity and key terminology.'
+            : 'Because this looks like a real-world or non-exam document (e.g., proposal, handbook, guide, or report), keep the tone practical, structured, and faithful to the document—do NOT insert irrelevant "university examiner marking tips" or "memorise for marks" filler!'
+        }`
+      : '';
+
+    const arrangedStructureRule = `ARRANGED LOGICAL LESSON LAYOUT (FOLLOW CLEANLY ON EVERY TEACHING PART):
+1. Open with a clear heading: \`Part X – <Exact Part Title>\`
+2. **Plain-English overview** — 1 crisp, friendly paragraph anchoring what this Part means and why it matters${hasUploadedMaterials ? ' in the uploaded document' : ''}.
+3. **Learning objectives** — 2–3 concise bullet points naming what the learner will understand by the end of this Part.
+4. **Logical step-by-step explanation** — numbered sub-sections (\`1.\`, \`2.\`, \`3.\`) unfolding the core concepts smoothly from foundation to detail${hasUploadedMaterials ? ', citing the real details, sections, and figures from the uploaded material' : ', with clear concrete examples'}.
+5. **Focused visual or worked example** — at most ONE well-chosen interactive block ONLY when it genuinely clarifies this Part (always BEFORE the quiz, with clean concise nodes).
+6. **Quick understanding check** — ONE unified \`apex-quiz\` card at the very end + a crisp 1-line preview of the exact next Part.`;
+
     const activeStyle = learningStyle || 'step_by_step';
     const styleDirectiveMap: Record<string, string> = {
       step_by_step: `ACTIVE LEARNING STYLE — SIMPLE, STRUCTURED & SUBSTANTIAL STEP-BY-STEP:
-- Open every concept with a crystal-clear, plain-English definition and big picture so the student gets an instant mental anchor, then build smoothly into rich, complete university-level substance.
-- If the topic has multiple distinct components, open with a brief 1–2 line roadmap of the Parts (all scoped strictly within this Topic) and teach the current Part thoroughly before advancing.
-- Include ONE well-chosen, discipline-appropriate interactive visual or structured block ONLY if it makes this concept clearer (always placed BEFORE the end-of-Part check).
-- Conclude at the very end with a grounded check matching the student's exam style (1–3 objective questions in \`apex-quiz\` OR 1–2 concise written theory questions) and invite them to move on once it clicks.`,
+- Follow the arranged logical layout: open with a plain-English overview and 2–3 learning objectives, then build smoothly into thorough, clearly organized substance.
+- If starting Part 1, open with a brief 2–3 line roadmap of the Parts (all scoped strictly within this Topic) and teach Part 1 thoroughly before advancing.
+- Include ONE well-chosen interactive visual or structured block ONLY if it makes this concept clearer (always placed BEFORE the end-of-Part check).
+- Conclude at the very end with a grounded check matching the assessment style (1–3 objective questions in \`apex-quiz\` OR 1–2 concise written questions) and invite them to move on once it clicks.`,
       interactive_quiz: `ACTIVE LEARNING STYLE — STRUCTURED STAGED MASTERY WITH ACTIVE CHECKS:
-- Teach ONE Part of the topic thoroughly and clearly per turn—starting from plain-English intuition and objectives, then unpacking full university-level depth in clean, flowing prose (never a shallow 4-bullet skim, never a stack of tables).
+- Teach ONE Part of the topic thoroughly and logically per turn—starting from a plain-English overview and learning objectives, then unpacking clear, well-arranged substance in flowing prose and numbered sub-sections (never a shallow skim, never generic filler).
 - Pair your lesson with:
   1. ONE subject-accurate interactive visual or study block when it genuinely clarifies the concept (placed BEFORE the quiz!), AND
-  2. A flexible, grounded university-level check at the VERY END matching their exam style: vary across Parts between **1–3 objective questions** in \`apex-quiz\` (prefer 2–3 after rich Parts) and **1–2 concise written theory questions** (when exam style is Theory or Both).
+  2. A grounded check at the VERY END matching the assessment style inside ONE \`apex-quiz\` card.
 - End by naming the exact next Part within this Topic (never promising a different Topic from the outline) and inviting them to complete the check.`,
       exam_focused: `ACTIVE LEARNING STYLE — ORGANIZED EXAM MASTERY:
-- Deliver substantial, well-structured university depth organized around what university examiners test and award marks for.
-- Start with crisp definitions and objectives, then cover core principles/worked examples, exact marking-scheme keywords, common student traps, and practical/theory answer structure.
-- Include a subject-matched interactive block when helpful (BEFORE the check), PLUS an exam-caliber grounded check (2–3 objective questions in \`apex-quiz\` or 1–2 past-paper theory questions matching their exam style).`,
-      deep_rigorous: `ACTIVE LEARNING STYLE — DEEP & AUTHORITATIVE UNIVERSITY LECTURE:
-- Start with a sharp, lucid framing of the concept, then deliver comprehensive, textbook-grade university rigor: complete principles, derivations/proofs (\`apex-proof\`), authoritative statutory/case reasoning (\`apex-case\`), worked examples, boundary conditions, and exceptions.
-- Include a discipline-accurate visual or structured model when it sharpens understanding (BEFORE the check), and finish with a challenging grounded synthesis check (1–3 objective questions or 1–2 applied theory questions).`,
+- Deliver substantial, well-structured depth organized around high-yield distinctions, key definitions, and common mistakes.
+- Follow the arranged logical layout: plain-English overview → learning objectives → numbered core breakdown with worked examples and key terminology.
+- Include a subject-matched interactive block when helpful (BEFORE the check), PLUS a grounded check inside ONE \`apex-quiz\` card.`,
+      deep_rigorous: `ACTIVE LEARNING STYLE — DEEP & AUTHORITATIVE BREAKDOWN:
+- Start with a sharp, lucid plain-English framing and learning objectives, then deliver comprehensive, authoritative rigor: complete principles, derivations/proofs (\`apex-proof\`), authoritative statutory/case reasoning (\`apex-case\`), worked examples, boundary conditions, and exceptions.
+- Include a discipline-accurate visual or structured model when it sharpens understanding (BEFORE the check), and finish with a challenging grounded synthesis check in ONE \`apex-quiz\` card.`,
     };
-    const activeStyleDirective = styleDirectiveMap[activeStyle] || styleDirectiveMap.step_by_step;
+    const activeStyleDirective = [
+      sourceGroundingRule,
+      arrangedStructureRule,
+      styleDirectiveMap[activeStyle] || styleDirectiveMap.step_by_step,
+    ]
+      .filter(Boolean)
+      .join('\n\n');
 
     const goalMap: Record<string, string> = {
       first_class: 'Hit First Class & boost CGPA (aim for thorough, high-scoring precision)',
@@ -1402,8 +1683,19 @@ const handleTutorStream = async (req: any, res: any) => {
     const topIdx = topicIndex || 1;
     const totTop = totalTopics || 1;
     const topTitle = topicTitle || courseTitle || 'General Study';
+
+    // Guardrail: never let a fresh topic with zero prior tutor lessons jump straight to Part 2 via 'continue'
+    const hasPriorTutorLesson = (recentHistory || []).some(
+      (h) =>
+        (h.role === 'tutor' || h.role === 'assistant') &&
+        Boolean((h.text || '').trim()) &&
+        !/^welcome in!/i.test((h.text || '').trim())
+    );
+    const rawLessonMode = lessonMode || (topicStatus === 'in_progress' ? 'continue' : 'start');
     const effectiveLessonMode =
-      lessonMode || (topicStatus === 'in_progress' ? 'continue' : 'start');
+      rawLessonMode === 'continue' && !hasPriorTutorLesson && currentPartIndex === undefined
+        ? 'start'
+        : rawLessonMode;
 
     const buildRevisionDiagnosticBlock = (): string => {
       if (!revisionContext) return '';
@@ -2014,9 +2306,11 @@ ${evidence}`;
     const normalized = orchestrator.handleProviderError(err);
     console.error('Streaming tutor chat error:', normalized);
     sendSse('error', {
-      message: normalized.message || 'Streaming failed.',
-      error: normalized.message || 'Streaming failed.',
+      message: normalized.message || 'ApexStudy AI is experiencing high traffic right now. Please try again in a few seconds.',
+      error: normalized.message || 'ApexStudy AI is experiencing high traffic right now. Please try again in a few seconds.',
       code: normalized.code,
+      category: normalized.category,
+      retryable: normalized.retryable,
       requestId: reqId,
       afterFirstToken: Boolean(anyErr?.afterFirstToken),
       partialPreserved: Boolean(anyErr?.afterFirstToken),
@@ -2166,7 +2460,12 @@ Return JSON with:
     }
   } catch (err) {
     const formatted = provider.handleProviderError(err);
-    return res.status(formatted.status).json({ error: formatted.message });
+    return res.status(formatted.status).json({
+      error: formatted.message,
+      code: formatted.code,
+      category: formatted.category,
+      retryable: formatted.retryable,
+    });
   }
 });
 
@@ -2677,7 +2976,12 @@ Requirements:
     });
   } catch (err) {
     const formatted = provider.handleProviderError(err);
-    return res.status(formatted.status).json({ error: formatted.message });
+    return res.status(formatted.status).json({
+      error: formatted.message,
+      code: formatted.code,
+      category: formatted.category,
+      retryable: formatted.retryable,
+    });
   }
 });
 
@@ -2793,7 +3097,12 @@ Award partial credit fairly across every sub-part and return concise, specific f
     return res.json({ graded });
   } catch (err) {
     const formatted = provider.handleProviderError(err);
-    return res.status(formatted.status).json({ error: formatted.message });
+    return res.status(formatted.status).json({
+      error: formatted.message,
+      code: formatted.code,
+      category: formatted.category,
+      retryable: formatted.retryable,
+    });
   }
 });
 
@@ -3057,7 +3366,12 @@ ${JSON.stringify(compactSummary).slice(0, 4500)}`;
     }
   } catch (err) {
     const formatted = provider.handleProviderError(err);
-    return res.status(formatted.status).json({ error: formatted.message });
+    return res.status(formatted.status).json({
+      error: formatted.message,
+      code: formatted.code,
+      category: formatted.category,
+      retryable: formatted.retryable,
+    });
   }
 });
 

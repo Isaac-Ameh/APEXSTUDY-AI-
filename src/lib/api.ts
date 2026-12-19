@@ -36,6 +36,33 @@ async function getAuthHeaders(): Promise<Record<string, string>> {
   }
 }
 
+export class ApiError extends Error {
+  status: number;
+  code?: string;
+  limitType?: string;
+  category?: string;
+  retryable?: boolean;
+
+  constructor(
+    message: string,
+    opts: {
+      status: number;
+      code?: string;
+      limitType?: string;
+      category?: string;
+      retryable?: boolean;
+    }
+  ) {
+    super(message);
+    this.name = 'ApiError';
+    this.status = opts.status;
+    this.code = opts.code;
+    this.limitType = opts.limitType;
+    this.category = opts.category;
+    this.retryable = opts.retryable;
+  }
+}
+
 async function postJson<T>(url: string, body: unknown): Promise<T> {
   const authHeaders = await getAuthHeaders();
   const res = await fetch(url, {
@@ -45,7 +72,19 @@ async function postJson<T>(url: string, body: unknown): Promise<T> {
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
-    throw new Error(data?.error || `Request failed (${res.status})`);
+    let fallbackMsg = `Request failed (${res.status})`;
+    if (res.status === 413) {
+      fallbackMsg = 'This file is too large to upload directly. Try upgrading your plan or pasting your course topics instead.';
+    } else if (res.status === 429 || res.status === 503) {
+      fallbackMsg = 'ApexStudy AI is experiencing high traffic right now. Please try again in a few seconds, or upgrade for priority access.';
+    }
+    throw new ApiError(data?.error || fallbackMsg, {
+      status: res.status,
+      code: typeof data?.code === 'string' ? data.code : res.status === 429 ? 'rate_limit' : undefined,
+      limitType: typeof data?.limitType === 'string' ? data.limitType : undefined,
+      category: typeof data?.category === 'string' ? data.category : undefined,
+      retryable: typeof data?.retryable === 'boolean' ? data.retryable : res.status >= 500 || res.status === 429,
+    });
   }
   return data as T;
 }
@@ -114,18 +153,35 @@ export interface StreamTutorRequest {
 }
 
 export class StreamApiError extends Error {
+  status?: number;
   code?: string;
+  limitType?: string;
+  category?: string;
+  retryable?: boolean;
   requestId?: string;
   afterFirstToken: boolean;
   partialPreserved: boolean;
 
   constructor(
     message: string,
-    opts?: { code?: string; requestId?: string; afterFirstToken?: boolean; partialPreserved?: boolean }
+    opts?: {
+      status?: number;
+      code?: string;
+      limitType?: string;
+      category?: string;
+      retryable?: boolean;
+      requestId?: string;
+      afterFirstToken?: boolean;
+      partialPreserved?: boolean;
+    }
   ) {
     super(message);
     this.name = 'StreamApiError';
+    this.status = opts?.status;
     this.code = opts?.code;
+    this.limitType = opts?.limitType;
+    this.category = opts?.category;
+    this.retryable = opts?.retryable;
     this.requestId = opts?.requestId;
     this.afterFirstToken = Boolean(opts?.afterFirstToken);
     this.partialPreserved = Boolean(opts?.partialPreserved);
@@ -161,7 +217,11 @@ export async function streamTutorApi(
   if (!res.ok) {
     const data = await res.json().catch(() => ({}));
     throw new StreamApiError(data?.error || `Stream request failed (${res.status})`, {
+      status: res.status,
       code: data?.code,
+      limitType: data?.limitType,
+      category: data?.category,
+      retryable: data?.retryable,
       requestId: data?.requestId,
       afterFirstToken: false,
       partialPreserved: false,
@@ -224,12 +284,20 @@ export async function streamTutorApi(
         }
       );
     } else if (eventName === 'error') {
-      throw new StreamApiError(typeof parsed.message === 'string' ? parsed.message : 'Streaming failed.', {
-        code: typeof parsed.code === 'string' ? parsed.code : undefined,
-        requestId: typeof parsed.requestId === 'string' ? parsed.requestId : undefined,
-        afterFirstToken: Boolean(parsed.afterFirstToken ?? emittedAnyToken),
-        partialPreserved: Boolean(parsed.partialPreserved ?? emittedAnyToken),
-      });
+      throw new StreamApiError(
+        typeof parsed.message === 'string'
+          ? parsed.message
+          : 'ApexStudy AI is experiencing high traffic right now. Please try again in a few seconds.',
+        {
+          code: typeof parsed.code === 'string' ? parsed.code : undefined,
+          limitType: typeof parsed.limitType === 'string' ? parsed.limitType : undefined,
+          category: typeof parsed.category === 'string' ? parsed.category : undefined,
+          retryable: typeof parsed.retryable === 'boolean' ? parsed.retryable : undefined,
+          requestId: typeof parsed.requestId === 'string' ? parsed.requestId : undefined,
+          afterFirstToken: Boolean(parsed.afterFirstToken ?? emittedAnyToken),
+          partialPreserved: Boolean(parsed.partialPreserved ?? emittedAnyToken),
+        }
+      );
     } else if (eventName === 'done') {
       receivedDone = true;
     }
@@ -270,6 +338,10 @@ export async function extractMaterialApi(payload: {
   base64Data?: string;
   textContent?: string;
   fileRole: 'notes' | 'outline' | 'past_questions';
+  originalFileSizeBytes?: number;
+  clientExtracted?: boolean;
+  pageCount?: number;
+  scannedSampleImages?: Array<{ mimeType: string; base64: string; pageNumber?: number }>;
 }): Promise<{
   status: 'extracted' | 'failed';
   extractedText?: string;

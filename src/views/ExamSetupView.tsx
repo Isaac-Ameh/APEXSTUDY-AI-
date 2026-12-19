@@ -9,11 +9,14 @@ import {
 } from '../types';
 import { PREPARED_COURSES } from '../data/preparedCourses';
 import { generateExamQuestionsApi } from '../lib/api';
+import { FriendlyErrorInfo, classifyAppError } from '../lib/errorHelpers';
+import { SmartErrorBanner } from '../components/SmartErrorBanner';
 
 interface ExamSetupViewProps {
   workspace: Workspace;
   defaultFormat: ExamFormat;
   onBack: () => void;
+  onOpenUpgrade?: () => void;
   onStartExam: (attempt: ExamAttempt) => void;
   onViewAttemptResults: (attempt: ExamAttempt) => void;
 }
@@ -43,6 +46,7 @@ export function ExamSetupView({
   workspace,
   defaultFormat,
   onBack,
+  onOpenUpgrade,
   onStartExam,
   onViewAttemptResults,
 }: ExamSetupViewProps) {
@@ -68,7 +72,7 @@ export function ExamSetupView({
   });
 
   const [isGenerating, setIsGenerating] = useState(false);
-  const [error, setError] = useState('');
+  const [error, setError] = useState<FriendlyErrorInfo | null>(null);
 
   const allSelected =
     workspace.topics.length > 0 && selectedTopicIds.length === workspace.topics.length;
@@ -173,7 +177,7 @@ export function ExamSetupView({
 
   const handleStartExam = async () => {
     if (selectedTopics.length === 0 || isGenerating) return;
-    setError('');
+    setError(null);
     setIsGenerating(true);
 
     try {
@@ -389,9 +393,10 @@ export function ExamSetupView({
       onStartExam(attempt);
     } catch (err) {
       setError(
-        err instanceof Error
-          ? err.message
-          : 'Could not generate assessment questions. Please check your connection and try again.'
+        classifyAppError(
+          err,
+          'Could not generate assessment questions. Please check your connection and try again.'
+        )
       );
     } finally {
       setIsGenerating(false);
@@ -844,12 +849,12 @@ export function ExamSetupView({
           </section>
 
           {error && (
-            <div
-              role="alert"
-              className="rounded-DEFAULT bg-light-error-container text-light-on-error-container px-4 py-3 font-body text-body-sm"
-            >
-              {error}
-            </div>
+            <SmartErrorBanner
+              error={error}
+              onOpenUpgrade={onOpenUpgrade}
+              onRetry={() => void handleStartExam()}
+              onDismiss={() => setError(null)}
+            />
           )}
         </div>
 

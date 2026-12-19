@@ -172,9 +172,8 @@ export class CredentialManager {
     if (anyOrgExhausted || allRateOrQuotaLimited) {
       return {
         credential: null,
-        reasonIfUnavailable: anyQuotaExhausted
-          ? 'Groq account quota is temporarily exhausted.'
-          : 'Groq rate limit is temporarily reached for this model.',
+        reasonIfUnavailable:
+          'ApexStudy AI is experiencing high traffic right now. Please wait a few seconds and try again, or upgrade for priority access.',
         unavailableCategory: anyQuotaExhausted ? 'QUOTA_EXHAUSTED' : 'RATE_LIMIT',
         earliestCooldownUntil: earliest,
       };
@@ -184,14 +183,15 @@ export class CredentialManager {
       return {
         credential: null,
         reasonIfUnavailable:
-          'All configured Groq API credentials failed authentication or access checks. Please verify your GROQ_KEYS / GROQ_API_KEYS / GROQ_API_KEY_* secrets.',
+          'ApexStudy AI service is temporarily unavailable due to a configuration issue. Please try again shortly.',
         unavailableCategory: 'AUTH_ERROR',
       };
     }
 
     return {
       credential: null,
-      reasonIfUnavailable: 'All Groq credentials are temporarily in cooldown after recent failures.',
+      reasonIfUnavailable:
+        'ApexStudy AI is experiencing high traffic right now. Please try again in a few seconds, or upgrade for priority access.',
       unavailableCategory: 'PROVIDER_OUTAGE',
       earliestCooldownUntil: earliest,
     };

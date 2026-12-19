@@ -648,11 +648,20 @@ function AuthenticatedApp() {
   };
 
   const maxWorkspacesAllowed = subscription?.maxWorkspaces ?? 2;
+  const activePlanName = subscription?.planName || 'Free';
+  const activeMaxUploadSizeMb = subscription?.maxUploadSizeMb ?? 35;
+  const [openUpgradeModalOnSettings, setOpenUpgradeModalOnSettings] = useState(false);
+
+  const handleOpenUpgrade = useCallback(() => {
+    setWorkspaceLimitNotice(null);
+    setOpenUpgradeModalOnSettings(true);
+    setView('settings');
+  }, []);
 
   const navigateWithGuard = (next: AppView) => {
     if (next === 'create-workspace' && workspaces.length >= maxWorkspacesAllowed) {
       setWorkspaceLimitNotice(
-        `You've reached your ${subscription?.planName || 'Free'} plan limit of ${maxWorkspacesAllowed} Study Spaces. Delete an old space or upgrade to Pro (10 spaces) or Plus (25 spaces) in Settings.`
+        `You've reached your ${activePlanName} plan limit of ${maxWorkspacesAllowed} Study Spaces. Delete an old space or upgrade to Pro (10 spaces) or Plus (25 spaces).`
       );
       return;
     }
@@ -866,7 +875,13 @@ function AuthenticatedApp() {
   return (
     <div className="min-h-screen flex flex-col bg-light-surface dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface font-body antialiased selection:bg-light-surface-variant selection:text-light-on-surface">
       {showSharedShellHeader && (
-        <AppHeader activeView={view} user={user} onNavigate={navigateWithGuard} />
+        <AppHeader
+          activeView={view}
+          user={user}
+          planName={activePlanName}
+          onNavigate={navigateWithGuard}
+          onOpenUpgrade={handleOpenUpgrade}
+        />
       )}
 
       {workspaceLimitNotice && showSharedShellHeader && (
@@ -878,10 +893,7 @@ function AuthenticatedApp() {
             <div className="flex items-center gap-2 shrink-0">
               <button
                 type="button"
-                onClick={() => {
-                  setWorkspaceLimitNotice(null);
-                  setView('settings');
-                }}
+                onClick={handleOpenUpgrade}
                 className="min-h-[38px] rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary px-4 py-1.5 font-label text-label-md"
               >
                 Upgrade plan
@@ -918,7 +930,10 @@ function AuthenticatedApp() {
       {view === 'create-workspace' && (
         <CreateWorkspaceView
           ownerId={user.id}
+          planName={activePlanName}
+          maxUploadSizeMb={activeMaxUploadSizeMb}
           onCancel={() => setView('home')}
+          onOpenUpgrade={handleOpenUpgrade}
           onCreated={handleCreatedWorkspace}
         />
       )}
@@ -936,6 +951,9 @@ function AuthenticatedApp() {
             })
           }
           studentId={user.id}
+          planName={activePlanName}
+          maxUploadSizeMb={activeMaxUploadSizeMb}
+          onOpenUpgrade={handleOpenUpgrade}
           pendingRevisionPriorities={pendingRevisionPriorities}
           onConsumePendingRevision={() => setPendingRevisionPriorities(null)}
           onBack={() => setView('home')}
@@ -950,6 +968,7 @@ function AuthenticatedApp() {
           workspace={activeWorkspace}
           defaultFormat={user.settings.defaultExamFormat}
           onBack={() => setView('learning')}
+          onOpenUpgrade={handleOpenUpgrade}
           onStartExam={handleStartExam}
           onViewAttemptResults={(att) => {
             setActiveAttemptId(att.id);
@@ -1015,6 +1034,8 @@ function AuthenticatedApp() {
           }}
           onUpdateUser={handleUpdateUser}
           onReplayOnboarding={() => setView('onboarding')}
+          initialOpenUpgradeModal={openUpgradeModalOnSettings}
+          onConsumedUpgradeModal={() => setOpenUpgradeModalOnSettings(false)}
           onSignOut={handleSignOut}
           onDeleteAccount={handleDeleteAccount}
         />

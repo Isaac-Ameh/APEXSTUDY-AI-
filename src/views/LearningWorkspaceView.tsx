@@ -12,11 +12,14 @@ import {
   Workspace,
 } from '../types';
 import { extractMaterialApi, generateOutlineApi, StreamTutorRequest, streamTutorApi } from '../lib/api';
+import { isSupportedMaterialFile, prepareMaterialForUpload } from '../lib/documentExtractor';
+import { FriendlyErrorInfo, classifyAppError } from '../lib/errorHelpers';
 import { prepareImageUpload } from '../lib/imageUtils';
 import { useVoiceDictation } from '../lib/useVoiceDictation';
 import { getLearningStyleLabel, LEARNING_STYLE_OPTIONS } from '../lib/onboarding';
 import { DiagramCard } from '../components/DiagramCard';
 import { MarkdownRenderer } from '../components/MarkdownRenderer';
+import { SmartErrorBanner } from '../components/SmartErrorBanner';
 
 interface LearningWorkspaceViewProps {
   workspace: Workspace;
@@ -25,6 +28,9 @@ interface LearningWorkspaceViewProps {
   studyGoal?: StudyGoal;
   onChangeLearningStyle?: (style: LearningStyle) => void;
   studentId?: string;
+  planName?: string;
+  maxUploadSizeMb?: number;
+  onOpenUpgrade?: () => void;
   pendingRevisionPriorities?: string[] | null;
   onConsumePendingRevision?: () => void;
   onBack: () => void;
@@ -95,6 +101,7 @@ interface MessageRowProps {
   onOpenOutlineDrawer: () => void;
   onRequestHint: () => void;
   onOpenExamSetup: () => void;
+  onOpenUpgrade?: () => void;
   onContinueMessage: (msgId: string) => void;
   onRetryMessage: (msgId: string) => void;
   onEditAndResendUserMessage: (msgId: string, newText: string) => void;
@@ -115,6 +122,7 @@ const ConversationMessageRow = memo(function ConversationMessageRow({
   onOpenOutlineDrawer,
   onRequestHint,
   onOpenExamSetup,
+  onOpenUpgrade,
   onContinueMessage,
   onRetryMessage,
   onEditAndResendUserMessage,
@@ -453,32 +461,16 @@ const ConversationMessageRow = memo(function ConversationMessageRow({
         )}
 
         {status === 'error' && (
-          <div
-            role="alert"
-            className="rounded-DEFAULT bg-light-error-container text-light-on-error-container px-4 py-3 font-body text-body-sm flex flex-wrap items-center justify-between gap-2.5 sm:gap-3"
-          >
-            <span className="min-w-0">{msg.errorText || 'The response was interrupted before finishing.'}</span>
-            <div className="flex items-center gap-3 shrink-0">
-              {content.length > 0 && (
-                <button
-                  type="button"
-                  disabled={isStreaming}
-                  onClick={() => onContinueMessage(msg.id)}
-                  className="font-label text-label-md underline shrink-0 disabled:opacity-50"
-                >
-                  Continue
-                </button>
-              )}
-              <button
-                type="button"
-                disabled={isStreaming}
-                onClick={() => onRetryMessage(msg.id)}
-                className="font-label text-label-md underline shrink-0 disabled:opacity-50"
-              >
-                {content.length > 0 ? 'Regenerate' : 'Retry'}
-              </button>
-            </div>
-          </div>
+          <SmartErrorBanner
+            error={msg.errorText || 'The response was interrupted before finishing.'}
+            onOpenUpgrade={onOpenUpgrade}
+            onRetry={!isStreaming ? () => onRetryMessage(msg.id) : undefined}
+            secondaryAction={
+              content.length > 0 && !isStreaming
+                ? { label: 'Continue response', onClick: () => onContinueMessage(msg.id) }
+                : undefined
+            }
+          />
         )}
 
         {status === 'complete' && (
@@ -1043,6 +1035,9 @@ export function LearningWorkspaceView({
   studyGoal,
   onChangeLearningStyle,
   studentId,
+  planName = 'Free',
+  maxUploadSizeMb = 35,
+  onOpenUpgrade,
   pendingRevisionPriorities,
   onConsumePendingRevision,
   onBack,
@@ -1054,9 +1049,17 @@ export function LearningWorkspaceView({
   const [isStreaming, setIsStreaming] = useState(false);
   const [isRefreshingOutline, setIsRefreshingOutline] = useState(false);
   const [outlineRefreshError, setOutlineRefreshError] = useState('');
-  const [aiError, setAiError] = useState('');
+  const [aiError, setAiError] = useState<FriendlyErrorInfo | null>(null);
+  const [materialDrawerError, setMaterialDrawerError] = useState<FriendlyErrorInfo | null>(null);
   const [userScrolledUp, setUserScrolledUp] = useState(false);
   const [showReturnBanner, setShowReturnBanner] = useState(false);
+  const [showQuickTip, setShowQuickTip] = useState(() => {
+    try {
+      return window.localStorage.getItem('apexstudy_dismissed_workspace_tip') !== '1';
+    } catch {
+      return true;
+    }
+  });
 
   const [isEditingTitle, setIsEditingTitle] = useState(false);
   const [titleDraft, setTitleDraft] = useState(workspace.title);
@@ -1080,7 +1083,7 @@ export function LearningWorkspaceView({
       setComposerText((prev) => (prev ? `${prev} ${transcript}` : transcript));
     },
     onError: (message) => {
-      setAiError(message);
+      setAiError(classifyAppError(message));
     },
   });
 
@@ -1196,7 +1199,7 @@ export function LearningWorkspaceView({
       const controller = new AbortController();
       abortControllerRef.current = controller;
 
-      setAiError('');
+      setAiError(null);
       setIsStreaming(true);
       setShowReturnBanner(false);
       userScrolledUpRef.current = false;
@@ -1572,7 +1575,8 @@ export function LearningWorkspaceView({
         }
         const isAbort =
           controller.signal.aborted || (err instanceof Error && err.name === 'AbortError');
-        const errorMessage = err instanceof Error ? err.message : 'Unable to reach tutor.';
+        const classified = classifyAppError(err, 'ApexStudy AI is experiencing high traffic right now. Please try again in a few seconds.');
+        const errorMessage = classified.message;
         applyWorkspaceUpdate((latest) => ({
           ...latest,
           lastActivityLabel: 'Just now',
@@ -1690,9 +1694,20 @@ export function LearningWorkspaceView({
       if (!topic || isStreaming) return;
       setActiveDrawer('none');
 
+      const hasTaughtTopic = latest.messages.some(
+        (m) =>
+          m.topicId === topic.id &&
+          m.role === 'tutor' &&
+          m.kind !== 'orientation' &&
+          Boolean((m.text || '').trim() || m.lesson)
+      );
+
       const resolvedMode: LessonActionMode =
-        explicitMode ||
-        (topic.status === 'not_started' ? 'start' : 'continue');
+        explicitMode === 'quiz' || explicitMode === 'restart'
+          ? explicitMode
+          : !hasTaughtTopic
+            ? 'start'
+            : explicitMode || (topic.status === 'not_started' ? 'start' : 'continue');
 
       const studentPromptByMode: Record<LessonActionMode, string> = {
         start: `Let's start Topic ${topicIdx + 1}: ${topic.title}.`,
@@ -1984,7 +1999,7 @@ export function LearningWorkspaceView({
   const handleClearChatFresh = useCallback(() => {
     abortControllerRef.current?.abort();
     setConfirmClearChat(false);
-    setAiError('');
+    setAiError(null);
     setComposerText('');
     setAttachedImage(null);
     setActiveDrawer('none');
@@ -2033,7 +2048,7 @@ export function LearningWorkspaceView({
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
-    setAiError('');
+    setAiError(null);
     try {
       const prepared = await prepareImageUpload(file);
       setAttachedImage({
@@ -2044,13 +2059,44 @@ export function LearningWorkspaceView({
         sizeLabel: prepared.sizeLabel,
       });
     } catch (err) {
-      setAiError(err instanceof Error ? err.message : 'Could not prepare this image. Try PNG or JPG.');
+      setAiError(classifyAppError(err, 'Could not prepare this image. Try PNG or JPG.'));
     }
   };
 
   const handleMaterialUploadInDrawer = async (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    setMaterialDrawerError(null);
+
+    if (!isSupportedMaterialFile(file)) {
+      setMaterialDrawerError({
+        kind: 'upload_error',
+        title: 'Unsupported file type',
+        message: 'Upload PDF, DOCX, PPTX, TXT, MD, or clear photos (PNG, JPG, WEBP).',
+        showUpgradeCta: false,
+        upgradeLabel: 'Upgrade Plan',
+        canRetry: false,
+      });
+      e.target.value = '';
+      return;
+    }
+
+    const maxBytes = Math.max(5, maxUploadSizeMb) * 1024 * 1024;
+    if (file.size > maxBytes) {
+      const sizeMb = (file.size / (1024 * 1024)).toFixed(1);
+      setMaterialDrawerError({
+        kind: 'plan_limit',
+        title: `File exceeds your ${planName} limit (${maxUploadSizeMb} MB)`,
+        message: `"${file.name}" is ${sizeMb} MB. Upgrade to Pro (70 MB) or Plus (175 MB) to upload larger course files.`,
+        showUpgradeCta: maxUploadSizeMb < 175,
+        upgradeLabel: 'Upgrade Plan',
+        canRetry: false,
+        code: 'upload_limit_exceeded',
+      });
+      e.target.value = '';
+      return;
+    }
+
     const matId = `mat-${Date.now()}`;
     const pending = {
       id: matId,
@@ -2059,43 +2105,43 @@ export function LearningWorkspaceView({
       sizeBytes: file.size,
       role: 'notes' as const,
       status: 'processing' as const,
-      label: 'Processing uploaded material...',
+      label: 'Reading file in browser...',
     };
     applyWorkspaceUpdate((latest) => ({
       ...latest,
       materials: [...latest.materials, pending],
     }));
     try {
-      const lower = file.name.toLowerCase();
-      const isText = file.type.startsWith('text/') || lower.endsWith('.txt') || lower.endsWith('.md');
-      const isImage =
-        file.type.startsWith('image/') || /\.(png|jpe?g|webp|gif|bmp|avif)$/.test(lower);
-
-      let mimeType = file.type || 'application/pdf';
-      let textContent: string | undefined;
-      let base64Data: string | undefined;
-      if (isText) {
-        textContent = await file.text();
-      } else if (isImage) {
-        const prepared = await prepareImageUpload(file);
-        mimeType = prepared.mimeType;
-        base64Data = prepared.base64;
-      } else {
-        base64Data = await readFileAsBase64(file);
-      }
+      const prepared = await prepareMaterialForUpload(file, (progressText) => {
+        applyWorkspaceUpdate((latest) => ({
+          ...latest,
+          materials: latest.materials.map((m) =>
+            m.id === matId && m.status === 'processing' ? { ...m, label: progressText } : m
+          ),
+        }));
+      });
 
       const res = await extractMaterialApi({
-        filename: file.name,
-        mimeType,
-        textContent,
-        base64Data,
+        filename: prepared.filename,
+        mimeType: prepared.mimeType,
+        textContent: prepared.textContent,
+        base64Data: prepared.base64Data,
         fileRole: 'notes',
+        originalFileSizeBytes: prepared.originalFileSizeBytes,
+        clientExtracted: prepared.clientExtracted,
+        pageCount: prepared.pageCount,
+        scannedSampleImages: prepared.scannedSampleImages,
       });
       applyWorkspaceUpdate((latest) => ({
         ...latest,
         materials: latest.materials.map((m) => (m.id === matId ? { ...pending, ...res } : m)),
       }));
+      if (res.status === 'failed') {
+        setMaterialDrawerError(classifyAppError(res.errorMessage || res.label));
+      }
     } catch (err) {
+      const classified = classifyAppError(err, 'Failed to extract uploaded file.');
+      setMaterialDrawerError(classified);
       applyWorkspaceUpdate((latest) => ({
         ...latest,
         materials: latest.materials.map((m) =>
@@ -2103,7 +2149,8 @@ export function LearningWorkspaceView({
             ? {
                 ...pending,
                 status: 'failed',
-                label: err instanceof Error ? err.message : 'Failed to extract',
+                label: classified.title,
+                errorMessage: classified.message,
               }
             : m
         ),
@@ -2578,12 +2625,12 @@ export function LearningWorkspaceView({
                 <>
                   <div className="flex items-center justify-between gap-3">
                     <p className="font-body text-body-sm text-light-on-surface-variant">
-                      Source files used to ground lessons and practice questions.
+                      PDF, DOCX, PPTX, TXT, or photos (up to {maxUploadSizeMb} MB on {planName}).
                     </p>
                     <input
                       ref={materialInputRef}
                       type="file"
-                      accept=".pdf,.docx,.txt,.md,.png,.jpg,.jpeg,.webp"
+                      accept=".pdf,.docx,.pptx,.txt,.md,.csv,.png,.jpg,.jpeg,.webp"
                       onChange={handleMaterialUploadInDrawer}
                       className="hidden"
                     />
@@ -2595,6 +2642,14 @@ export function LearningWorkspaceView({
                       + Add file
                     </button>
                   </div>
+                  {materialDrawerError && (
+                    <SmartErrorBanner
+                      error={materialDrawerError}
+                      onOpenUpgrade={onOpenUpgrade}
+                      onDismiss={() => setMaterialDrawerError(null)}
+                      compact
+                    />
+                  )}
                   <div className="flex flex-col gap-2.5">
                     {workspace.materials.length === 0 ? (
                       <p className="font-body text-body-sm text-light-on-surface-variant py-6 text-center">
@@ -2973,6 +3028,7 @@ export function LearningWorkspaceView({
             onOpenOutlineDrawer={handleOpenOutlineDrawer}
             onRequestHint={handleRequestHint}
             onOpenExamSetup={onOpenExamSetup}
+            onOpenUpgrade={onOpenUpgrade}
             onContinueMessage={handleContinueMessage}
             onRetryMessage={handleRetryMessage}
             onEditAndResendUserMessage={handleEditAndResendUserMessage}
@@ -2998,16 +3054,43 @@ export function LearningWorkspaceView({
           </article>
         )}
 
-        {aiError && (
-          <div
-            role="alert"
-            className="rounded-DEFAULT bg-light-error-container text-light-on-error-container px-4 py-3 font-body text-body-sm flex flex-wrap items-center justify-between gap-2.5 sm:gap-3"
-          >
-            <span className="min-w-0">{aiError}</span>
-            <button type="button" onClick={() => setAiError('')} className="font-label text-label-md underline shrink-0">
-              Dismiss
+        {showQuickTip && (
+          <div className="rounded-md bg-light-surface-container-low dark:bg-dark-surface-container border border-light-outline-variant/60 dark:border-dark-outline-variant/60 px-3.5 py-2.5 flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2 min-w-0 font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+              <span className="material-symbols-outlined text-[17px] text-light-primary dark:text-dark-primary shrink-0" aria-hidden="true">
+                tips_and_updates
+              </span>
+              <span>
+                <strong className="font-medium text-light-on-surface dark:text-dark-on-surface">Quick guide:</strong>{' '}
+                Use <strong className="font-medium">Outline</strong> to jump topics,{' '}
+                <strong className="font-medium">Materials</strong> to add notes anytime, and{' '}
+                <strong className="font-medium">Practice Exam</strong> when ready to test yourself.
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setShowQuickTip(false);
+                try {
+                  window.localStorage.setItem('apexstudy_dismissed_workspace_tip', '1');
+                } catch {
+                  // ignore
+                }
+              }}
+              aria-label="Dismiss quick guide"
+              className="font-label text-label-sm text-light-primary dark:text-dark-primary shrink-0 hover:underline"
+            >
+              Got it
             </button>
           </div>
+        )}
+
+        {aiError && (
+          <SmartErrorBanner
+            error={aiError}
+            onOpenUpgrade={onOpenUpgrade}
+            onDismiss={() => setAiError(null)}
+          />
         )}
 
         <div ref={bottomRef} />

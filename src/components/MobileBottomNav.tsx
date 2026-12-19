@@ -19,7 +19,7 @@ export function MobileBottomNav({ activeView, onNavigate }: MobileBottomNavProps
       aria-label="Mobile primary navigation"
       className="md:hidden fixed bottom-0 inset-x-0 z-30 pb-[env(safe-area-inset-bottom)] bg-light-surface-container-lowest dark:bg-dark-surface-container-low border-t border-light-outline-variant dark:border-dark-outline-variant"
     >
-      <div className="grid grid-cols-3 h-16">
+      <div className="grid grid-cols-4 h-16">
         <button
           type="button"
           onClick={() => onNavigate('home')}
@@ -33,7 +33,7 @@ export function MobileBottomNav({ activeView, onNavigate }: MobileBottomNavProps
           >
             home
           </span>
-          <span className="font-label text-label-md">Home</span>
+          <span className="font-label text-[11px]">Home</span>
         </button>
 
         <button
@@ -49,7 +49,7 @@ export function MobileBottomNav({ activeView, onNavigate }: MobileBottomNavProps
           >
             folder_open
           </span>
-          <span className="font-label text-label-md">Study Spaces</span>
+          <span className="font-label text-[11px]">Spaces</span>
         </button>
 
         <button
@@ -65,7 +65,23 @@ export function MobileBottomNav({ activeView, onNavigate }: MobileBottomNavProps
           >
             explore
           </span>
-          <span className="font-label text-label-md">Explore</span>
+          <span className="font-label text-[11px]">Explore</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => onNavigate('settings')}
+          aria-current={activeView === 'settings' ? 'page' : undefined}
+          className={itemClass(activeView === 'settings')}
+        >
+          <span
+            className="material-symbols-outlined text-[22px]"
+            style={iconStyle(activeView === 'settings')}
+            aria-hidden="true"
+          >
+            tune
+          </span>
+          <span className="font-label text-[11px]">Plans</span>
         </button>
       </div>
     </nav>

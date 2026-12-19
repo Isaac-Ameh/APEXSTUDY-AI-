@@ -1,959 +1,1213 @@
-import { ChangeEvent, useRef, useState } from 'react';
+import { ChangeEvent, DragEvent, useRef, useState } from 'react';
 import { AssessmentPreference, OutlineTopic, UploadedMaterial, Workspace } from '../types';
 import { extractMaterialApi, generateOutlineApi } from '../lib/api';
-import { prepareImageUpload } from '../lib/imageUtils';
+import { isSupportedMaterialFile, prepareMaterialForUpload } from '../lib/documentExtractor';
+import { FriendlyErrorInfo, classifyAppError } from '../lib/errorHelpers';
+import { SmartErrorBanner } from '../components/SmartErrorBanner';
+
+type MaterialRole = UploadedMaterial['role'];
 
 interface CreateWorkspaceViewProps {
   ownerId: string;
+  planName?: string;
+  maxUploadSizeMb?: number;
   onCancel: () => void;
+  onOpenUpgrade?: () => void;
   onCreated: (workspace: Workspace) => void;
 }
 
-const MAX_FILE_SIZE_BYTES = 35 * 1024 * 1024; // 35 MB
+const ROLE_OPTIONS: Array<{ value: MaterialRole; label: string }> = [
+  { value: 'notes', label: 'Lecture notes / textbook' },
+  { value: 'outline', label: 'Official syllabus / outline' },
+  { value: 'past_questions', label: 'Past exam questions' },
+];
 
-const SAMPLE_PHY_MATERIALS: UploadedMaterial[] = [
+const EXAM_STYLE_OPTIONS: Array<{
+  value: AssessmentPreference;
+  label: string;
+  hint: string;
+}> = [
   {
-    id: 'mat-phy-1',
-    filename: 'PHY101_Mechanics_and_Thermal_Physics.pdf',
-    mimeType: 'application/pdf',
-    sizeBytes: 2420000,
-    role: 'notes',
-    status: 'extracted',
-    label: 'Extracted · 10 chapters · Lecture notes',
-    extractedText:
-      'PHY 101 Mechanics, Thermal Physics & Properties of Matter: Ch.1 Units & Dimensional Analysis; Ch.2 Vectors & Relative Velocity; Ch.3 Rectilinear Kinematics (SUVAT); Ch.4 Projectile Motion; Ch.5 Newton Laws & Friction; Ch.6 Work, Energy & Power; Ch.7 Linear Momentum & Collisions; Ch.8 Circular Motion & Gravitation; Ch.9 Elasticity (Young Modulus) & Hydrostatics; Ch.10 Thermal Expansion, Heat Transfer & Carnot Thermodynamics.',
+    value: 'both',
+    label: 'Objective + Theory',
+    hint: 'Balanced MCQs, derivations, and short written checks',
   },
   {
-    id: 'mat-phy-2',
-    filename: 'PHY101_Past_Questions_2021_2024.pdf',
-    mimeType: 'application/pdf',
-    sizeBytes: 680000,
-    role: 'past_questions',
-    status: 'extracted',
-    label: 'Extracted · 45 past questions',
-    extractedText:
-      'Past paper problems: Compute Carnot engine work output between 227 C and 127 C; calculate rate of thermal conduction through glass window; derive projectile horizontal range; compute total hydrostatic pressure at 5m ocean depth; verify dimensions of Young modulus and universal gravitational constant G.',
+    value: 'objective',
+    label: 'Objective / MCQ / CBT',
+    hint: 'Fast concepts, formula traps, and CBT-style multiple choice',
+  },
+  {
+    value: 'theory',
+    label: 'Written Theory & Proofs',
+    hint: 'Full definitions, structured explanations, and worked proofs',
   },
 ];
 
-const SAMPLE_PHY_TOPICS: OutlineTopic[] = [
-  {
-    id: 'phy-t1',
-    order: 1,
-    title: 'Units, Measurements & Dimensional Analysis',
-    summary: 'SI base units, [M][L][T] dimensional homogeneity, and experimental error bounds.',
-    sourceRef: 'PHY101_Mechanics_and_Thermal_Physics.pdf',
-    status: 'not_started',
-  },
-  {
-    id: 'phy-t2',
-    order: 2,
-    title: 'Scalars, Vectors & Relative Velocity',
-    summary: 'Component resolution, resultant magnitude/direction, and relative motion problems.',
-    sourceRef: 'PHY101_Mechanics_and_Thermal_Physics.pdf',
-    status: 'not_started',
-  },
-  {
-    id: 'phy-t3',
-    order: 3,
-    title: 'Rectilinear Kinematics & Motion Graphs',
-    summary: 'Uniformly accelerated motion (SUVAT), velocity-time graphs, and free fall.',
-    sourceRef: 'PHY101_Mechanics_and_Thermal_Physics.pdf',
-    status: 'not_started',
-  },
-  {
-    id: 'phy-t4',
-    order: 4,
-    title: 'Projectile Motion (Horizontal & Angled Launches)',
-    summary: 'Time of flight, maximum height, horizontal range, and trajectory equations.',
-    sourceRef: 'PHY101_Mechanics_and_Thermal_Physics.pdf',
-    status: 'not_started',
-  },
-  {
-    id: 'phy-t5',
-    order: 5,
-    title: 'Newton’s Laws, Friction & Inclined Planes',
-    summary: 'Free-body diagrams, static/kinetic friction, pulleys, and connected bodies.',
-    sourceRef: 'PHY101_Mechanics_and_Thermal_Physics.pdf',
-    status: 'not_started',
-  },
-  {
-    id: 'phy-t6',
-    order: 6,
-    title: 'Work, Energy, Power & Mechanical Conservation',
-    summary: 'Work-energy theorem, conservative forces, elastic potential energy, and efficiency.',
-    sourceRef: 'PHY101_Mechanics_and_Thermal_Physics.pdf',
-    status: 'not_started',
-  },
-  {
-    id: 'phy-t7',
-    order: 7,
-    title: 'Linear Momentum, Impulse & Collisions',
-    summary: 'Conservation of linear momentum, elastic vs. inelastic collisions, and restitution.',
-    sourceRef: 'PHY101_Mechanics_and_Thermal_Physics.pdf',
-    status: 'not_started',
-  },
-  {
-    id: 'phy-t8',
-    order: 8,
-    title: 'Circular Motion & Universal Gravitation',
-    summary: 'Centripetal force, Kepler’s laws, orbital speed, and escape velocity.',
-    sourceRef: 'PHY101_Mechanics_and_Thermal_Physics.pdf',
-    status: 'not_started',
-  },
-  {
-    id: 'phy-t9',
-    order: 9,
-    title: 'Elasticity (Young’s Modulus) & Hydrostatic Pressure',
-    summary: 'Tensile stress/strain, Hooke’s law, fluid pressure P = P₀ + ρgh, and upthrust.',
-    sourceRef: 'PHY101_Past_Questions_2021_2024.pdf',
-    status: 'not_started',
-  },
-  {
-    id: 'phy-t10',
-    order: 10,
-    title: 'Thermal Physics, Heat Transfer & Carnot Cycles',
-    summary: 'Thermal conduction (kAΔT/L), radiation (εσAT⁴), first law, and Carnot efficiency.',
-    sourceRef: 'PHY101_Past_Questions_2021_2024.pdf',
-    status: 'not_started',
-  },
-];
-
-function readFileAsBase64(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => {
-      const result = String(reader.result || '');
-      const commaIdx = result.indexOf(',');
-      resolve(commaIdx >= 0 ? result.slice(commaIdx + 1) : result);
-    };
-    reader.onerror = () => reject(new Error('Failed to read file.'));
-    reader.readAsDataURL(file);
-  });
+function formatBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
-function readFileAsText(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(String(reader.result || ''));
-    reader.onerror = () => reject(new Error('Failed to read text file.'));
-    reader.readAsText(file);
-  });
-}
-
-export function CreateWorkspaceView({ ownerId, onCancel, onCreated }: CreateWorkspaceViewProps) {
-  const [workspaceName, setWorkspaceName] = useState('');
+export function CreateWorkspaceView({
+  ownerId,
+  planName = 'Free',
+  maxUploadSizeMb = 35,
+  onCancel,
+  onOpenUpgrade,
+  onCreated,
+}: CreateWorkspaceViewProps) {
+  const [title, setTitle] = useState('');
   const [courseCode, setCourseCode] = useState('');
   const [institutionContext, setInstitutionContext] = useState('');
-  const [customInstructions, setCustomInstructions] = useState('');
   const [examStyle, setExamStyle] = useState<AssessmentPreference>('both');
+  const [customInstructions, setCustomInstructions] = useState('');
+  const [showAdvancedDetails, setShowAdvancedDetails] = useState(false);
 
+  // Step 2 input mode: upload files OR paste course content / syllabus directly
+  const [contentMode, setContentMode] = useState<'upload' | 'paste'>('upload');
+  const [pastedCourseContent, setPastedCourseContent] = useState('');
   const [materials, setMaterials] = useState<UploadedMaterial[]>([]);
-  const [uploadRole, setUploadRole] = useState<'notes' | 'outline' | 'past_questions'>('notes');
-  const [replaceTargetId, setReplaceTargetId] = useState<string | null>(null);
+  const [uploadBannerError, setUploadBannerError] = useState<FriendlyErrorInfo | null>(null);
+  const [isDragging, setIsDragging] = useState(false);
 
+  // Step 3 outline state
   const [topics, setTopics] = useState<OutlineTopic[]>([]);
   const [outlineOrigin, setOutlineOrigin] = useState<'provided' | 'inferred'>('inferred');
+  const [isGeneratingOutline, setIsGeneratingOutline] = useState(false);
+  const [outlineError, setOutlineError] = useState<FriendlyErrorInfo | null>(null);
+
   const [editingTopicId, setEditingTopicId] = useState<string | null>(null);
-  const [editingTopicTitle, setEditingTopicTitle] = useState('');
+  const [editingTitle, setEditingTitle] = useState('');
+  const [editingSummary, setEditingSummary] = useState('');
   const [newTopicTitle, setNewTopicTitle] = useState('');
   const [showAddTopic, setShowAddTopic] = useState(false);
 
-  const isBlankForm =
-    !workspaceName.trim() &&
-    !courseCode.trim() &&
-    !institutionContext.trim() &&
-    materials.length === 0 &&
-    topics.length === 0;
-
-  const handleLoadSample = () => {
-    setErrorMsg('');
-    setWorkspaceName('PHY 101 — Mechanics & Thermal Physics');
-    setCourseCode('PHY 101');
-    setInstitutionContext('100-level Physical Sciences · First Semester');
-    setCustomInstructions('');
-    setMaterials(SAMPLE_PHY_MATERIALS);
-    setTopics(SAMPLE_PHY_TOPICS);
-    setOutlineOrigin('inferred');
-  };
-
-  const handleClearForm = () => {
-    setErrorMsg('');
-    setWorkspaceName('');
-    setCourseCode('');
-    setInstitutionContext('');
-    setCustomInstructions('');
-    setMaterials([]);
-    setTopics([]);
-    setOutlineOrigin('inferred');
-  };
-
-  const [isGeneratingOutline, setIsGeneratingOutline] = useState(false);
-  const [dragIdx, setDragIdx] = useState<number | null>(null);
-  const [errorMsg, setErrorMsg] = useState('');
-
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const replaceInputRef = useRef<HTMLInputElement | null>(null);
+  const replacingIdRef = useRef<string | null>(null);
+  const pasteTextareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const outlineSectionRef = useRef<HTMLElement | null>(null);
 
-  const processSelectedFiles = async (files: FileList | null, targetReplaceId: string | null) => {
-    if (!files || files.length === 0) return;
-    setErrorMsg('');
+  const maxUploadBytes = Math.max(5, maxUploadSizeMb) * 1024 * 1024;
+  const anyProcessing = materials.some((m) => m.status === 'processing');
+  const extractedCount = materials.filter((m) => m.status === 'extracted').length;
+  const hasPastedContent = pastedCourseContent.trim().length >= 15;
+  const step1Done = title.trim().length >= 2;
+  const step2Done = extractedCount > 0 || hasPastedContent;
+  const step3Done = topics.length > 0;
 
-    const fileList = Array.from(files);
-    for (const file of fileList) {
-      const matId = targetReplaceId || `mat-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
-      if (file.size > MAX_FILE_SIZE_BYTES) {
-        const failedMat: UploadedMaterial = {
-          id: matId,
-          filename: file.name,
-          mimeType: file.type || 'application/octet-stream',
-          sizeBytes: file.size,
-          role: uploadRole,
-          status: 'failed',
-          label: 'File exceeds 35 MB limit — upload a smaller file or remove',
-          errorMessage: 'Maximum file size is 35 MB.',
-        };
-        setMaterials((prev) =>
-          targetReplaceId ? prev.map((m) => (m.id === targetReplaceId ? failedMat : m)) : [...prev, failedMat]
-        );
-        continue;
-      }
+  const switchToPasteFallback = () => {
+    setContentMode('paste');
+    setUploadBannerError(null);
+    setTimeout(() => {
+      pasteTextareaRef.current?.focus();
+      pasteTextareaRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }, 60);
+  };
 
-      const pendingMat: UploadedMaterial = {
-        id: matId,
-        filename: file.name,
-        mimeType: file.type || 'application/octet-stream',
-        sizeBytes: file.size,
-        role: uploadRole,
-        status: 'processing',
-        label: 'Processing and extracting concepts...',
-      };
+  const processSingleFile = async (file: File, existingId?: string) => {
+    setUploadBannerError(null);
+    const id = existingId || `mat-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    const lowerName = file.name.toLowerCase();
+    const inferredRole: MaterialRole =
+      lowerName.includes('outline') || lowerName.includes('syllabus') || lowerName.includes('curriculum')
+        ? 'outline'
+        : lowerName.includes('past') || lowerName.includes('exam') || lowerName.includes('pq')
+          ? 'past_questions'
+          : 'notes';
+
+    if (!isSupportedMaterialFile(file)) {
+      setUploadBannerError({
+        kind: 'upload_error',
+        title: 'Unsupported file type',
+        message: `"${file.name}" isn't supported yet. Upload PDF, DOCX, PPTX, TXT, MD, or clear photos—or paste your course topics directly below.`,
+        showUpgradeCta: false,
+        upgradeLabel: 'Upgrade Plan',
+        canRetry: false,
+      });
+      return;
+    }
+
+    if (file.size > maxUploadBytes) {
+      const sizeLabel = formatBytes(file.size);
+      const nextTierHint =
+        maxUploadSizeMb <= 35
+          ? 'Upgrade to Pro (70 MB) or Plus (175 MB) for larger textbooks'
+          : maxUploadSizeMb <= 70
+            ? 'Upgrade to Plus (175 MB) for massive textbooks'
+            : 'Split the file into smaller chapters';
+
+      setUploadBannerError({
+        kind: 'plan_limit',
+        title: `File exceeds your ${planName} limit (${maxUploadSizeMb} MB)`,
+        message: `"${file.name}" is ${sizeLabel}. ${nextTierHint}—or skip uploading and paste your course topics directly so ApexStudy can generate your outline.`,
+        showUpgradeCta: maxUploadSizeMb < 175,
+        upgradeLabel: 'Upgrade Plan',
+        canRetry: false,
+        code: 'upload_limit_exceeded',
+      });
+      return;
+    }
+
+    const pendingItem: UploadedMaterial = {
+      id,
+      filename: file.name,
+      mimeType: file.type || 'application/octet-stream',
+      sizeBytes: file.size,
+      role: inferredRole,
+      status: 'processing',
+      label:
+        file.size > 60 * 1024 * 1024
+          ? 'Large file detected — extracting key sections in browser...'
+          : 'Reading file in browser...',
+    };
+
+    setMaterials((prev) =>
+      existingId ? prev.map((m) => (m.id === existingId ? pendingItem : m)) : [...prev, pendingItem]
+    );
+
+    const updateProgressLabel = (progressText: string) => {
+      setMaterials((prev) =>
+        prev.map((m) => (m.id === id && m.status === 'processing' ? { ...m, label: progressText } : m))
+      );
+    };
+
+    try {
+      const prepared = await prepareMaterialForUpload(file, updateProgressLabel);
+      updateProgressLabel('Finalizing extracted content...');
+
+      const result = await extractMaterialApi({
+        filename: prepared.filename,
+        mimeType: prepared.mimeType,
+        textContent: prepared.textContent,
+        base64Data: prepared.base64Data,
+        fileRole: inferredRole,
+        originalFileSizeBytes: prepared.originalFileSizeBytes,
+        clientExtracted: prepared.clientExtracted,
+        pageCount: prepared.pageCount,
+        scannedSampleImages: prepared.scannedSampleImages,
+      });
 
       setMaterials((prev) =>
-        targetReplaceId ? prev.map((m) => (m.id === targetReplaceId ? pendingMat : m)) : [...prev, pendingMat]
+        prev.map((m) =>
+          m.id === id
+            ? {
+                ...m,
+                status: result.status,
+                label: result.label,
+                extractedText: result.extractedText,
+                errorMessage: result.errorMessage,
+              }
+            : m
+        )
       );
 
-      try {
-        const lower = file.name.toLowerCase();
-        const isText =
-          file.type.startsWith('text/') ||
-          lower.endsWith('.txt') ||
-          lower.endsWith('.md') ||
-          lower.endsWith('.csv');
-        const isImage =
-          file.type.startsWith('image/') ||
-          /\.(png|jpe?g|webp|gif|bmp|avif)$/.test(lower);
-
-        let mimeType =
-          file.type || (lower.endsWith('.pdf') ? 'application/pdf' : 'application/octet-stream');
-        let textContent: string | undefined;
-        let base64Data: string | undefined;
-
-        if (isText) {
-          textContent = await readFileAsText(file);
-        } else if (isImage) {
-          const prepared = await prepareImageUpload(file);
-          mimeType = prepared.mimeType;
-          base64Data = prepared.base64;
-        } else {
-          base64Data = await readFileAsBase64(file);
-        }
-
-        const result = await extractMaterialApi({
-          filename: file.name,
-          mimeType,
-          textContent,
-          base64Data,
-          fileRole: uploadRole,
+      if (result.status === 'failed') {
+        setUploadBannerError({
+          kind: 'upload_error',
+          title: `Could not read "${file.name}"`,
+          message:
+            result.errorMessage ||
+            'No readable text was found in this file. No worries—you can paste your course topics below or generate an outline from your course title alone.',
+          showUpgradeCta: false,
+          upgradeLabel: 'Upgrade Plan',
+          canRetry: false,
         });
-
-        setMaterials((prev) =>
-          prev.map((m) =>
-            m.id === matId
-              ? {
-                  ...m,
-                  status: result.status,
-                  label: result.label,
-                  extractedText: result.extractedText,
-                  errorMessage: result.errorMessage,
-                }
-              : m
-          )
-        );
-      } catch (err) {
-        const msg = err instanceof Error ? err.message : 'Extraction failed.';
-        setMaterials((prev) =>
-          prev.map((m) =>
-            m.id === matId
-              ? {
-                  ...m,
-                  status: 'failed',
-                  label: msg,
-                  errorMessage: msg,
-                }
-              : m
-          )
-        );
       }
+    } catch (err) {
+      const classified = classifyAppError(err, 'Could not extract this file.');
+      setUploadBannerError(classified);
+      setMaterials((prev) =>
+        prev.map((m) =>
+          m.id === id
+            ? {
+                ...m,
+                status: 'failed',
+                label: classified.title,
+                errorMessage: classified.message,
+              }
+            : m
+        )
+      );
     }
-    setReplaceTargetId(null);
   };
 
-  const handleFileChange = (e: ChangeEvent<HTMLInputElement>) => {
-    void processSelectedFiles(e.target.files, replaceTargetId);
+  const handleFilesSelected = (files: FileList | null) => {
+    if (!files) return;
+    Array.from(files).forEach((file) => {
+      void processSingleFile(file);
+    });
+  };
+
+  const handleDrop = (e: DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    setIsDragging(false);
+    handleFilesSelected(e.dataTransfer.files);
+  };
+
+  const handleReplaceFile = (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (file && replacingIdRef.current) {
+      void processSingleFile(file, replacingIdRef.current);
+    }
+    replacingIdRef.current = null;
     e.target.value = '';
   };
 
-  const handleRegenerateOutline = async () => {
-    if (!workspaceName.trim()) {
-      setErrorMsg('Enter a study space name before generating an outline.');
+  const handleRoleChange = (id: string, role: MaterialRole) => {
+    setMaterials((prev) =>
+      prev.map((m) => {
+        if (m.id !== id) return m;
+        const roleTag =
+          role === 'outline'
+            ? 'Official syllabus'
+            : role === 'past_questions'
+              ? 'Past questions'
+              : 'Lecture notes';
+        const base = m.label.split(' · ').slice(0, 2).join(' · ');
+        return {
+          ...m,
+          role,
+          label: m.status === 'extracted' && base ? `${base} · ${roleTag}` : m.label,
+        };
+      })
+    );
+  };
+
+  const handleRemoveMaterial = (id: string) => {
+    setMaterials((prev) => prev.filter((m) => m.id !== id));
+  };
+
+  const buildEffectiveMaterialsForAi = (): UploadedMaterial[] => {
+    const extracted = materials.filter((m) => m.status === 'extracted' && m.extractedText);
+    const pasted = pastedCourseContent.trim();
+    if (pasted.length >= 10) {
+      return [
+        {
+          id: 'mat-pasted-syllabus',
+          filename: 'Pasted course outline / topics.txt',
+          mimeType: 'text/plain',
+          sizeBytes: pasted.length,
+          role: 'outline',
+          status: 'extracted',
+          label: `Pasted course content · ${pasted.split(/\n+/).filter(Boolean).length} lines`,
+          extractedText: pasted.slice(0, 24000),
+        },
+        ...extracted,
+      ];
+    }
+    return extracted;
+  };
+
+  const handleGenerateOutline = async () => {
+    if (!title.trim()) {
+      setOutlineError({
+        kind: 'general',
+        title: 'Enter a course name first',
+        message: 'Add your course name in Step 1 (for example, "Introduction to Financial Accounting" or "Engineering Calculus") so ApexStudy can build your outline.',
+        showUpgradeCta: false,
+        upgradeLabel: 'Upgrade Plan',
+        canRetry: false,
+      });
       return;
     }
-    setErrorMsg('');
+    if (anyProcessing) {
+      setOutlineError({
+        kind: 'general',
+        title: 'Still reading your file',
+        message: 'Wait a moment for your uploaded material to finish extracting, then generate your outline.',
+        showUpgradeCta: false,
+        upgradeLabel: 'Upgrade Plan',
+        canRetry: false,
+      });
+      return;
+    }
+
+    setOutlineError(null);
     setIsGeneratingOutline(true);
     try {
+      const effectiveMaterials = buildEffectiveMaterialsForAi();
       const res = await generateOutlineApi({
-        workspaceName: workspaceName.trim(),
-        courseCode: courseCode.trim(),
-        institutionContext: institutionContext.trim(),
-        materials,
+        workspaceName: title.trim(),
+        courseCode: courseCode.trim() || undefined,
+        institutionContext: institutionContext.trim() || undefined,
+        materials: effectiveMaterials,
       });
+
+      const generated: OutlineTopic[] = res.topics.map((t, idx) => ({
+        id: `topic-${Date.now()}-${idx}`,
+        order: idx + 1,
+        title: t.title,
+        summary: t.summary,
+        parts: Array.isArray(t.parts) && t.parts.length > 0 ? t.parts : undefined,
+        sourceRef: t.sourceRef,
+        status: idx === 0 ? 'in_progress' : 'not_started',
+      }));
+
+      setTopics(generated);
       setOutlineOrigin(res.origin);
-      setTopics(
-        res.topics.map((t, i) => ({
-          id: `topic-${Date.now()}-${i}`,
-          order: i + 1,
-          title: t.title,
-          summary: t.summary,
-          parts: Array.isArray(t.parts) && t.parts.length > 0 ? t.parts : undefined,
-          sourceRef: t.sourceRef,
-          status: 'not_started',
-        }))
-      );
+      setTimeout(() => {
+        outlineSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }, 100);
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Could not generate outline.');
+      setOutlineError(classifyAppError(err, 'Could not generate course outline. Please try again.'));
     } finally {
       setIsGeneratingOutline(false);
     }
   };
 
-  const moveTopic = (fromIdx: number, toIdx: number) => {
-    if (toIdx < 0 || toIdx >= topics.length || fromIdx === toIdx) return;
-    const next = [...topics];
-    const [moved] = next.splice(fromIdx, 1);
-    next.splice(toIdx, 0, moved);
-    setTopics(next.map((t, idx) => ({ ...t, order: idx + 1 })));
+  const handleMoveTopic = (idx: number, direction: -1 | 1) => {
+    const target = idx + direction;
+    if (target < 0 || target >= topics.length) return;
+    setTopics((prev) => {
+      const next = [...prev];
+      const [moved] = next.splice(idx, 1);
+      next.splice(target, 0, moved);
+      return next.map((t, i) => ({ ...t, order: i + 1 }));
+    });
   };
 
-  const handleConfirm = () => {
-    setErrorMsg('');
-    if (!workspaceName.trim()) {
-      setErrorMsg('Study space name is required.');
+  const handleStartEditTopic = (topic: OutlineTopic) => {
+    setEditingTopicId(topic.id);
+    setEditingTitle(topic.title);
+    setEditingSummary(topic.summary);
+  };
+
+  const handleSaveEditTopic = () => {
+    if (!editingTopicId || !editingTitle.trim()) return;
+    setTopics((prev) =>
+      prev.map((t) =>
+        t.id === editingTopicId
+          ? { ...t, title: editingTitle.trim(), summary: editingSummary.trim() }
+          : t
+      )
+    );
+    setEditingTopicId(null);
+  };
+
+  const handleDeleteTopic = (id: string) => {
+    setTopics((prev) => prev.filter((t) => t.id !== id).map((t, i) => ({ ...t, order: i + 1 })));
+  };
+
+  const handleAddTopic = () => {
+    if (!newTopicTitle.trim()) return;
+    setTopics((prev) => [
+      ...prev,
+      {
+        id: `topic-custom-${Date.now()}`,
+        order: prev.length + 1,
+        title: newTopicTitle.trim(),
+        summary: 'Custom topic added by student.',
+        sourceRef: 'Custom topic',
+        status: prev.length === 0 ? 'in_progress' : 'not_started',
+      },
+    ]);
+    setNewTopicTitle('');
+    setShowAddTopic(false);
+  };
+
+  const handleCreateWorkspace = () => {
+    if (!title.trim()) {
+      setOutlineError({
+        kind: 'general',
+        title: 'Course name required',
+        message: 'Enter a course name in Step 1 before starting.',
+        showUpgradeCta: false,
+        upgradeLabel: 'Upgrade Plan',
+        canRetry: false,
+      });
       return;
     }
     if (topics.length === 0) {
-      setErrorMsg('Generate an outline with AI or add at least one topic before starting.');
+      void handleGenerateOutline();
       return;
     }
 
-    const usableCount = materials.filter((m) => m.status === 'extracted').length;
-    const firstTopic = topics[0];
-    const newWs: Workspace = {
+    const nowIso = new Date().toISOString();
+    const effectiveMaterials = buildEffectiveMaterialsForAi();
+    const normalizedTopics: OutlineTopic[] = topics.map((t, idx) => ({
+      ...t,
+      order: idx + 1,
+      status: 'not_started',
+    }));
+
+    const ws: Workspace = {
       id: `ws-${Date.now()}`,
       ownerId,
-      title: workspaceName.trim(),
-      courseCode: courseCode.trim() || workspaceName.trim().slice(0, 8).toUpperCase(),
-      institutionContext: institutionContext.trim(),
+      title: title.trim(),
+      courseCode: courseCode.trim() || '',
+      institutionContext: institutionContext.trim() || '',
       sourceType: 'personal',
       examStyle,
-      customInstructions: customInstructions.trim(),
-      statusBadge: 'Outline ready',
+      customInstructions: customInstructions.trim() || undefined,
+      statusBadge: effectiveMaterials.length > 0 ? 'Personal notes' : 'Outline ready',
       lastActivityLabel: 'Just now',
-      updatedAt: new Date().toISOString(),
-      summaryPreview: `Outline confirmed · Ready to begin Topic 1: ${firstTopic.title}`,
+      updatedAt: nowIso,
+      summaryPreview: `Topic 1: ${normalizedTopics[0].title}`,
       outlineConfirmed: true,
       outlineOrigin,
       currentTopicIndex: 0,
       pendingCheckQuestions: [],
-      learningState: {
-        conceptsTaught: [],
-        demonstratedUnderstanding: [],
-        misconceptions: [],
-        conceptsRequiringRevision: [],
-        lastActiveTopicId: firstTopic.id,
-        sessionCount: 1,
-        lastUpdatedAt: new Date().toISOString(),
-      },
-      materials,
-      topics: topics.map((t, i) => ({ ...t, order: i + 1 })),
+      materials: effectiveMaterials,
+      topics: normalizedTopics,
       messages: [
         {
-          id: `msg-init-${Date.now()}`,
+          id: `msg-welcome-${Date.now()}`,
           role: 'tutor',
           kind: 'orientation',
-          timestamp: new Date().toISOString(),
-          topicId: firstTopic.id,
-          text:
-            usableCount > 0
-              ? `Welcome in! I've pulled together your ${courseCode.trim() || workspaceName.trim()} materials and mapped out a topic sequence below. We'll take things one concept at a time—feel free to jump in with questions anytime, or start Topic 1 whenever you're ready.`
-              : `Welcome in! I've mapped out a starting sequence for ${courseCode.trim() || workspaceName.trim()} below. We'll work through it step by step—you can ask questions anytime, or start Topic 1 whenever you're ready.`,
+          timestamp: nowIso,
+          text: `Welcome in! I've mapped out a starting sequence for ${courseCode.trim() || title.trim()} below. We'll work through it step by step—you can ask questions anytime, or start Topic 1 whenever you're ready.`,
         },
       ],
       examAttempts: [],
     };
-    onCreated(newWs);
+
+    onCreated(ws);
   };
 
   return (
-    <div className="min-h-screen flex flex-col bg-light-surface dark:bg-dark-surface">
-      {/* Task Flow Header */}
-      <header className="sticky top-0 z-30 bg-light-surface dark:bg-dark-surface border-b border-light-outline-variant dark:border-dark-outline-variant">
-        <div className="max-w-4xl mx-auto px-3 md:px-6 h-14 md:h-16 flex items-center justify-between gap-2 md:gap-4">
-          <div className="flex items-center gap-1.5 md:gap-3 min-w-0">
+    <div className="min-h-screen bg-light-surface dark:bg-dark-surface flex flex-col overflow-x-clip">
+      {/* Focused Header */}
+      <header className="sticky top-0 z-30 h-14 sm:h-16 bg-light-surface/95 dark:bg-dark-surface/95 backdrop-blur-md border-b border-light-outline-variant/60 dark:border-dark-outline-variant/60">
+        <div className="h-full max-w-3xl mx-auto px-3 sm:px-4 md:px-6 flex items-center justify-between gap-2 sm:gap-3">
+          <div className="flex items-center gap-2 sm:gap-3 min-w-0">
             <button
               type="button"
               onClick={onCancel}
-              aria-label="Back to Home"
-              className="inline-flex items-center justify-center w-10 h-10 rounded-full text-light-on-surface-variant dark:text-dark-on-surface-variant transition-colors duration-state-change ease-state-change hover:bg-light-surface-container dark:hover:bg-dark-surface-container focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary shrink-0"
+              aria-label="Go back"
+              className="w-9 h-9 rounded-full inline-flex items-center justify-center text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container dark:hover:bg-dark-surface-container shrink-0"
             >
-              <span className="material-symbols-outlined text-[20px]" aria-hidden="true">
-                arrow_back
-              </span>
+              <span className="material-symbols-outlined text-[20px]">arrow_back</span>
             </button>
-            <h1 className="font-headline text-headline-sm text-light-on-surface dark:text-dark-on-surface truncate">
-              Create Study Space
-            </h1>
+            <div className="flex flex-col min-w-0">
+              <span className="font-headline text-title-md sm:text-headline-sm text-light-on-surface dark:text-dark-on-surface truncate">
+                New Study Space
+              </span>
+              <span className="font-body text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant truncate hidden sm:block">
+                3 quick steps — works with or without uploaded files
+              </span>
+            </div>
           </div>
-          <span className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant shrink-0">
-            {topics.length > 0
-              ? `${topics.length} ${topics.length === 1 ? 'topic' : 'topics'} ready`
-              : 'New Study Space'}
-          </span>
+          <button
+            type="button"
+            onClick={onCancel}
+            className="min-h-[36px] px-2 font-label text-label-md sm:text-label-lg text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface shrink-0"
+          >
+            Cancel
+          </button>
         </div>
       </header>
 
-      {/* Focused Single-Column Setup & Outline Review */}
-      <main className="flex-1 w-full max-w-[780px] mx-auto px-4 md:px-6 pt-6 pb-32 md:py-10 flex flex-col gap-7 md:gap-10">
-        {errorMsg && (
-          <div
-            role="alert"
-            className="rounded-DEFAULT bg-light-error-container text-light-on-error-container px-4 py-3 font-body text-body-md flex items-center gap-2"
-          >
-            <span className="material-symbols-outlined text-[20px]" aria-hidden="true">
-              error
-            </span>
-            <span>{errorMsg}</span>
-          </div>
-        )}
+      <main className="flex-1 w-full max-w-3xl mx-auto px-3 sm:px-4 md:px-6 py-4 sm:py-6 md:py-8 pb-36 sm:pb-28 flex flex-col gap-5 sm:gap-7">
+        {/* Visual 3-Step Progress Strip */}
+        <nav
+          aria-label="Study Space creation steps"
+          className="grid grid-cols-3 gap-1.5 sm:gap-2 rounded-md bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant/60 dark:border-dark-outline-variant/60 p-1.5 sm:p-2"
+        >
+          {[
+            { num: 1, shortLabel: 'Details', label: 'Course info', done: step1Done, active: !step1Done },
+            { num: 2, shortLabel: 'Material', label: 'Your material', done: step2Done, active: step1Done && !step3Done },
+            { num: 3, shortLabel: 'Outline', label: 'Review outline', done: step3Done, active: step1Done && step3Done },
+          ].map((step) => (
+            <div
+              key={step.num}
+              className={`rounded-sm px-2 sm:px-2.5 py-2 flex flex-col sm:flex-row items-center justify-center sm:justify-start gap-1 sm:gap-2 text-center sm:text-left min-w-0 transition-colors ${
+                step.done
+                  ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+                  : step.active
+                    ? 'bg-light-surface-container-lowest dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface shadow-xs'
+                    : 'text-light-on-surface-variant dark:text-dark-on-surface-variant'
+              }`}
+            >
+              <span
+                className={`w-5 h-5 rounded-full text-[11px] font-label inline-flex items-center justify-center shrink-0 ${
+                  step.done
+                    ? 'bg-emerald-600 text-white'
+                    : step.active
+                      ? 'bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary'
+                      : 'bg-light-surface-container-high dark:bg-dark-surface-container-high'
+                }`}
+              >
+                {step.done ? '✓' : step.num}
+              </span>
+              <span className="sm:hidden font-label text-[11px] leading-tight truncate max-w-full">
+                {step.shortLabel}
+              </span>
+              <span className="hidden sm:inline font-label text-label-md truncate">
+                {step.label}
+              </span>
+            </div>
+          ))}
+        </nav>
 
-        {/* Course Identity */}
-        <section className="flex flex-col gap-4 md:gap-5">
-          <header className="flex flex-wrap items-baseline justify-between gap-2 md:gap-3">
-            <div className="flex flex-col gap-1">
-              <h2 className="font-headline text-headline-sm md:text-headline-md text-light-on-surface dark:text-dark-on-surface">
-                Course details
+        {/* STEP 1: Course Details */}
+        <section className="rounded-md bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-4 md:p-5 flex flex-col gap-4">
+          <div className="flex items-start gap-2.5">
+            <span className="w-6 h-6 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary text-[12px] font-label inline-flex items-center justify-center shrink-0 mt-0.5">
+              1
+            </span>
+            <div className="flex flex-col min-w-0">
+              <h2 className="font-headline text-title-lg sm:text-headline-sm text-light-on-surface dark:text-dark-on-surface">
+                Course or topic details
               </h2>
-              <p className="font-body text-body-sm md:text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                Only the study space name is required. Add institution or exam details if they apply to you.
+              <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                Tell ApexStudy what you're studying and how you'd like to be tested.
               </p>
             </div>
-            <button
-              type="button"
-              onClick={isBlankForm ? handleLoadSample : handleClearForm}
-              className="inline-flex items-center min-h-[40px] font-label text-label-md text-light-primary dark:text-dark-primary hover:underline"
-            >
-              {isBlankForm ? 'Load PHY 101 sample' : 'Clear form'}
-            </button>
-          </header>
+          </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-            <label className="sm:col-span-2 flex flex-col gap-1.5">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+            <label className="sm:col-span-2 flex flex-col gap-1.5 min-w-0">
               <span className="font-label text-label-md text-light-on-surface dark:text-dark-on-surface">
-                Study space name
+                Course or study title <span className="text-light-error">*</span>
               </span>
               <input
                 type="text"
-                value={workspaceName}
-                onChange={(e) => setWorkspaceName(e.target.value)}
-                placeholder="e.g. CHM 101 — General Chemistry I"
-                className="w-full rounded-DEFAULT border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container px-4 py-2.5 font-body text-body-md text-light-on-surface dark:text-dark-on-surface focus:border-light-primary focus:ring-1 focus:ring-light-primary focus:outline-none"
+                value={title}
+                onChange={(e) => {
+                  setTitle(e.target.value);
+                  if (outlineError) setOutlineError(null);
+                }}
+                placeholder="e.g. Introduction to Financial Accounting"
+                className="w-full min-w-0 rounded-sm border border-light-outline dark:border-dark-outline bg-light-surface dark:bg-dark-surface px-3.5 py-2.5 font-body text-body-md text-light-on-surface dark:text-dark-on-surface placeholder:text-light-on-surface-variant/60 focus:outline-none focus:ring-2 focus:ring-light-primary"
               />
             </label>
 
-            <label className="sm:col-span-1 flex flex-col gap-1.5">
+            <label className="flex flex-col gap-1.5 min-w-0">
               <span className="font-label text-label-md text-light-on-surface dark:text-dark-on-surface">
-                Course code (optional)
+                Course code <span className="text-light-on-surface-variant font-normal">(optional)</span>
               </span>
               <input
                 type="text"
                 value={courseCode}
                 onChange={(e) => setCourseCode(e.target.value)}
-                placeholder="e.g. CHM 101"
-                className="w-full rounded-DEFAULT border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container px-4 py-2.5 font-mono text-mono-md text-light-on-surface dark:text-dark-on-surface focus:border-light-primary focus:ring-1 focus:ring-light-primary focus:outline-none"
+                placeholder="e.g. ACC 101"
+                className="w-full min-w-0 rounded-sm border border-light-outline dark:border-dark-outline bg-light-surface dark:bg-dark-surface px-3.5 py-2.5 font-body text-body-md text-light-on-surface dark:text-dark-on-surface placeholder:text-light-on-surface-variant/60 focus:outline-none focus:ring-2 focus:ring-light-primary"
               />
             </label>
           </div>
 
-          <label className="flex flex-col gap-1.5">
+          {/* Exam Style */}
+          <div className="flex flex-col gap-2">
             <span className="font-label text-label-md text-light-on-surface dark:text-dark-on-surface">
-              Institution or syllabus context (optional)
+              How will you be tested?
             </span>
-            <input
-              type="text"
-              value={institutionContext}
-              onChange={(e) => setInstitutionContext(e.target.value)}
-              placeholder="e.g. 100-level Physical Sciences, Semester 1"
-              className="w-full rounded-DEFAULT border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container px-4 py-2.5 font-body text-body-md text-light-on-surface dark:text-dark-on-surface placeholder:text-light-outline focus:border-light-primary focus:ring-1 focus:ring-light-primary focus:outline-none"
-            />
-          </label>
-
-          <label className="flex flex-col gap-1.5">
-            <span className="font-label text-label-md text-light-on-surface dark:text-dark-on-surface">
-              Custom learning instructions (optional)
-            </span>
-            <input
-              type="text"
-              value={customInstructions}
-              onChange={(e) => setCustomInstructions(e.target.value)}
-              placeholder="e.g. Emphasize step-by-step derivations and past-question style checks"
-              className="w-full rounded-DEFAULT border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container px-4 py-2.5 font-body text-body-md text-light-on-surface dark:text-dark-on-surface placeholder:text-light-outline focus:border-light-primary focus:ring-1 focus:ring-light-primary focus:outline-none"
-            />
-          </label>
-        </section>
-
-        {/* Examination Format */}
-        <section className="flex flex-col gap-3">
-          <div className="flex flex-col gap-1">
-            <h2 className="font-headline text-headline-sm text-light-on-surface dark:text-dark-on-surface">
-              Assessment &amp; exam style
-            </h2>
-            <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-              Guides your end-of-topic understanding checks. You can change this later.
-            </p>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2.5" role="radiogroup" aria-label="Examination format">
-            {(
-              [
-                { value: 'theory', label: 'Theory' },
-                { value: 'objective', label: 'Objective' },
-                { value: 'both', label: 'Both (Theory & Objective)' },
-                { value: 'unsure', label: 'Not sure yet' },
-              ] as const
-            ).map((opt) => {
-              const selected = examStyle === opt.value;
-              return (
-                <button
-                  key={opt.value}
-                  type="button"
-                  role="radio"
-                  aria-checked={selected}
-                  onClick={() => setExamStyle(opt.value)}
-                  className={
-                    selected
-                      ? 'rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary px-4 py-2 font-label text-label-lg whitespace-nowrap'
-                      : 'rounded-full border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface px-4 py-2 font-label text-label-lg transition-colors duration-state-change ease-state-change hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container-high whitespace-nowrap'
-                  }
-                >
-                  {opt.label}
-                </button>
-              );
-            })}
-          </div>
-        </section>
-
-        {/* Course Materials & Extraction Status */}
-        <section className="flex flex-col gap-3 md:gap-4">
-          <div className="flex flex-wrap items-center justify-between gap-3 md:gap-4">
-            <div className="flex flex-col gap-0.5">
-              <h2 className="font-headline text-headline-sm text-light-on-surface dark:text-dark-on-surface">
-                Course materials
-              </h2>
-              <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                PDF, DOCX, TXT, MD, or clear photos of handwritten notes (max 35 MB per file).
-              </p>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+              {EXAM_STYLE_OPTIONS.map((opt) => {
+                const selected = examStyle === opt.value;
+                return (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    onClick={() => setExamStyle(opt.value)}
+                    className={`rounded-sm border p-3 text-left transition-colors flex flex-col gap-0.5 min-w-0 ${
+                      selected
+                        ? 'border-light-primary dark:border-dark-primary bg-light-primary/8 dark:bg-dark-primary/15'
+                        : 'border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface hover:bg-light-surface-container-low'
+                    }`}
+                  >
+                    <span className="font-label text-label-md text-light-on-surface dark:text-dark-on-surface">
+                      {opt.label}
+                    </span>
+                    <span className="font-body text-[11px] leading-snug text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                      {opt.hint}
+                    </span>
+                  </button>
+                );
+              })}
             </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <select
-                aria-label="Material type for upload"
-                value={uploadRole}
-                onChange={(e) => setUploadRole(e.target.value as 'notes' | 'outline' | 'past_questions')}
-                className="rounded-full border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container px-3 md:px-3.5 py-1.5 md:py-2 font-label text-label-md text-light-on-surface dark:text-dark-on-surface focus:border-light-primary focus:ring-light-primary"
+          </div>
+
+          {/* Collapsible Optional Extras */}
+          <div>
+            <button
+              type="button"
+              onClick={() => setShowAdvancedDetails((v) => !v)}
+              className="inline-flex items-center gap-1 font-label text-label-md text-light-primary dark:text-dark-primary hover:underline text-left"
+            >
+              <span className="material-symbols-outlined text-[16px] shrink-0" aria-hidden="true">
+                {showAdvancedDetails ? 'expand_less' : 'tune'}
+              </span>
+              <span>
+                {showAdvancedDetails
+                  ? 'Hide optional tutor & institution settings'
+                  : 'Add institution or tutor preference (optional)'}
+              </span>
+            </button>
+            {showAdvancedDetails && (
+              <div className="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-3 pt-3 border-t border-light-outline-variant/60 dark:border-dark-outline-variant/60">
+                <label className="flex flex-col gap-1.5 min-w-0">
+                  <span className="font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                    Institution / exam board
+                  </span>
+                  <input
+                    type="text"
+                    value={institutionContext}
+                    onChange={(e) => setInstitutionContext(e.target.value)}
+                    placeholder="e.g. UNIBEN 100L, JAMB, WAEC, A-Level"
+                    className="w-full min-w-0 rounded-sm border border-light-outline dark:border-dark-outline bg-light-surface dark:bg-dark-surface px-3 py-2 font-body text-body-sm text-light-on-surface dark:text-dark-on-surface focus:outline-none focus:ring-2 focus:ring-light-primary"
+                  />
+                </label>
+                <label className="flex flex-col gap-1.5 min-w-0">
+                  <span className="font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                    Tutor style note
+                  </span>
+                  <input
+                    type="text"
+                    value={customInstructions}
+                    onChange={(e) => setCustomInstructions(e.target.value)}
+                    placeholder="e.g. Explain simply with everyday examples"
+                    className="w-full min-w-0 rounded-sm border border-light-outline dark:border-dark-outline bg-light-surface dark:bg-dark-surface px-3 py-2 font-body text-body-sm text-light-on-surface dark:text-dark-on-surface focus:outline-none focus:ring-2 focus:ring-light-primary"
+                  />
+                </label>
+              </div>
+            )}
+          </div>
+        </section>
+
+        {/* STEP 2: Upload Material OR Tell Us About Your Material (Optional) */}
+        <section className="rounded-md bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-4 md:p-5 flex flex-col gap-4">
+          <div className="flex items-start justify-between gap-3">
+            <div className="flex items-start gap-2.5 min-w-0">
+              <span className="w-6 h-6 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary text-[12px] font-label inline-flex items-center justify-center shrink-0 mt-0.5">
+                2
+              </span>
+              <div className="flex flex-col min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <h2 className="font-headline text-title-lg sm:text-headline-sm text-light-on-surface dark:text-dark-on-surface">
+                    Your study material
+                  </h2>
+                  <span className="rounded-full bg-light-surface-container dark:bg-dark-surface-container px-2.5 py-0.5 font-label text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                    Optional
+                  </span>
+                </div>
+                <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                  Upload PDFs, Word docs, slides, or photos—or tell us about your material / topics directly. You can also skip straight to Step 3.
+                </p>
+              </div>
+            </div>
+          </div>
+
+          {/* Mode Tabs: Upload Files vs Tell Us About Your Material */}
+          <div className="grid grid-cols-2 gap-1.5 sm:gap-2 rounded-sm bg-light-surface-container-low dark:bg-dark-surface-container p-1">
+            <button
+              type="button"
+              onClick={() => setContentMode('upload')}
+              className={`min-h-[42px] rounded-sm px-2 sm:px-3 py-2 font-label text-xs sm:text-label-md inline-flex items-center justify-center gap-1.5 transition-colors min-w-0 ${
+                contentMode === 'upload'
+                  ? 'bg-light-surface-container-lowest dark:bg-dark-surface-container-low text-light-on-surface dark:text-dark-on-surface shadow-xs'
+                  : 'text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface'
+              }`}
+            >
+              <span className="material-symbols-outlined text-[17px] sm:text-[18px] shrink-0" aria-hidden="true">
+                upload_file
+              </span>
+              <span className="truncate">Upload files{extractedCount > 0 ? ` (${extractedCount})` : ''}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setContentMode('paste')}
+              className={`min-h-[42px] rounded-sm px-2 sm:px-3 py-2 font-label text-xs sm:text-label-md inline-flex items-center justify-center gap-1.5 transition-colors min-w-0 ${
+                contentMode === 'paste'
+                  ? 'bg-light-surface-container-lowest dark:bg-dark-surface-container-low text-light-on-surface dark:text-dark-on-surface shadow-xs'
+                  : 'text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface'
+              }`}
+            >
+              <span className="material-symbols-outlined text-[17px] sm:text-[18px] shrink-0" aria-hidden="true">
+                edit_note
+              </span>
+              <span className="sm:hidden truncate">Describe / paste{hasPastedContent ? ' ✓' : ''}</span>
+              <span className="hidden sm:inline truncate">Tell us about your material{hasPastedContent ? ' ✓' : ''}</span>
+            </button>
+          </div>
+
+          {uploadBannerError && (
+            <SmartErrorBanner
+              error={uploadBannerError}
+              onOpenUpgrade={onOpenUpgrade}
+              onDismiss={() => setUploadBannerError(null)}
+              secondaryAction={
+                contentMode === 'upload'
+                  ? { label: 'Tell us about your material instead', onClick: switchToPasteFallback }
+                  : undefined
+              }
+            />
+          )}
+
+          {contentMode === 'upload' ? (
+            <div className="flex flex-col gap-3">
+              <div
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  setIsDragging(true);
+                }}
+                onDragLeave={() => setIsDragging(false)}
+                onDrop={handleDrop}
+                onClick={() => fileInputRef.current?.click()}
+                role="button"
+                tabIndex={0}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') fileInputRef.current?.click();
+                }}
+                className={`rounded-md border border-dashed p-5 sm:p-6 md:p-7 flex flex-col items-center justify-center text-center gap-2 cursor-pointer transition-colors ${
+                  isDragging
+                    ? 'border-light-primary bg-light-surface-container'
+                    : 'border-light-outline dark:border-dark-outline bg-light-surface dark:bg-dark-surface hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container'
+                }`}
               >
-                <option value="notes">Lecture notes</option>
-                <option value="outline">Official syllabus</option>
-                <option value="past_questions">Past questions</option>
-              </select>
+                <span className="material-symbols-outlined text-[28px] text-light-primary dark:text-dark-primary">
+                  upload_file
+                </span>
+                <p className="font-body text-body-md text-light-on-surface dark:text-dark-on-surface">
+                  Drop your files here, or{' '}
+                  <span className="text-light-primary dark:text-dark-primary font-medium underline underline-offset-2">
+                    browse device
+                  </span>
+                </p>
+                <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant text-pretty">
+                  PDF, DOCX, PPTX, TXT, MD, or clear photos · Up to{' '}
+                  <strong className="font-medium text-light-on-surface dark:text-dark-on-surface">
+                    {maxUploadSizeMb} MB
+                  </strong>{' '}
+                  per file on {planName}.
+                </p>
+                {onOpenUpgrade && maxUploadSizeMb < 175 && (
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onOpenUpgrade();
+                    }}
+                    className="mt-0.5 font-label text-[12px] text-light-primary dark:text-dark-primary hover:underline"
+                  >
+                    Need bigger files (70 MB – 175 MB)? Upgrade plan →
+                  </button>
+                )}
+              </div>
+
               <input
                 ref={fileInputRef}
                 type="file"
                 multiple
-                accept=".pdf,.docx,.txt,.md,.csv,.png,.jpg,.jpeg,.webp"
-                onChange={handleFileChange}
+                accept=".pdf,.docx,.pptx,.txt,.md,.csv,image/*"
+                onChange={(e) => {
+                  handleFilesSelected(e.target.files);
+                  e.target.value = '';
+                }}
                 className="hidden"
               />
-              <button
-                type="button"
-                onClick={() => {
-                  setReplaceTargetId(null);
-                  fileInputRef.current?.click();
-                }}
-                className="inline-flex items-center justify-center gap-1.5 md:gap-2 rounded-full border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface px-3.5 md:px-4 py-1.5 md:py-2 font-label text-label-md md:text-label-lg transition-colors duration-state-change ease-state-change hover:bg-light-surface-container-low whitespace-nowrap"
-              >
-                <span className="material-symbols-outlined text-[16px] md:text-[18px] text-light-primary dark:text-dark-primary" aria-hidden="true">
-                  upload_file
-                </span>
-                <span>Add files</span>
-              </button>
-            </div>
-          </div>
+              <input
+                ref={replaceInputRef}
+                type="file"
+                accept=".pdf,.docx,.pptx,.txt,.md,.csv,image/*"
+                onChange={handleReplaceFile}
+                className="hidden"
+              />
 
-          {materials.length === 0 ? (
-            <div className="rounded-md bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-dashed border-light-outline-variant dark:border-dark-outline-variant p-5 md:p-6 text-center flex flex-col items-center gap-2">
-              <p className="font-body text-body-sm md:text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                No files attached yet. Upload lecture notes, a syllabus, or past questions—or generate an outline directly from your course title.
-              </p>
-            </div>
-          ) : (
-            <div className="rounded-md bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant divide-y divide-light-surface-container dark:divide-dark-surface-container overflow-hidden">
-              {materials.map((mat) => {
-                if (mat.status === 'failed') {
-                  return (
+              {/* Reassurance bar for users without files or oversized files */}
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 rounded-sm bg-light-surface-container-low dark:bg-dark-surface-container px-3.5 py-2.5 text-body-sm">
+                <span className="text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                  Don't have a file, or is your material too big?
+                </span>
+                <button
+                  type="button"
+                  onClick={switchToPasteFallback}
+                  className="self-start sm:self-auto font-label text-label-md text-light-primary dark:text-dark-primary hover:underline text-left shrink-0"
+                >
+                  Tell us about your material instead →
+                </button>
+              </div>
+
+              {/* Uploaded Files List */}
+              {materials.length > 0 && (
+                <div className="flex flex-col gap-2">
+                  {materials.map((mat) => (
                     <div
                       key={mat.id}
-                      className="px-4 md:px-5 py-3 md:py-3.5 bg-light-error-container flex items-center justify-between gap-2.5 md:gap-4"
+                      className={`rounded-sm border p-3 sm:p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-3 ${
+                        mat.status === 'failed'
+                          ? 'border-light-error/60 bg-light-error-container/30'
+                          : 'border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface'
+                      }`}
                     >
-                      <div className="flex items-center gap-2.5 md:gap-3 min-w-0">
-                        <span className="material-symbols-outlined text-[18px] md:text-[20px] text-light-on-error-container shrink-0" aria-hidden="true">
-                          error
+                      <div className="flex items-start gap-2.5 min-w-0 flex-1">
+                        <span
+                          className={`material-symbols-outlined text-[20px] shrink-0 mt-0.5 ${
+                            mat.status === 'failed'
+                              ? 'text-light-error'
+                              : mat.status === 'extracted'
+                                ? 'text-emerald-600 dark:text-emerald-400'
+                                : 'text-light-primary dark:text-dark-primary animate-pulse'
+                          }`}
+                        >
+                          {mat.status === 'failed'
+                            ? 'error'
+                            : mat.status === 'extracted'
+                              ? 'check_circle'
+                              : 'hourglass_top'}
                         </span>
-                        <div className="flex flex-col min-w-0">
-                          <span className="font-body text-body-md text-light-on-error-container truncate">
-                            {mat.filename}
-                          </span>
-                          <span className="font-body text-body-sm text-light-on-error-container">
-                            {mat.errorMessage || mat.label}
+                        <div className="flex flex-col min-w-0 flex-1">
+                          <div className="flex flex-wrap items-baseline gap-x-2 min-w-0">
+                            <span className="font-body text-body-md font-medium text-light-on-surface dark:text-dark-on-surface break-words sm:truncate max-w-full">
+                              {mat.filename}
+                            </span>
+                            <span className="font-normal text-[12px] text-light-on-surface-variant shrink-0">
+                              ({formatBytes(mat.sizeBytes)})
+                            </span>
+                          </div>
+                          <span
+                            className={`font-body text-body-sm break-words ${
+                              mat.status === 'failed'
+                                ? 'text-light-error'
+                                : 'text-light-on-surface-variant dark:text-dark-on-surface-variant'
+                            }`}
+                          >
+                            {mat.label}
                           </span>
                         </div>
                       </div>
-                      <div className="flex items-center gap-1.5 md:gap-2 shrink-0">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setReplaceTargetId(mat.id);
-                            fileInputRef.current?.click();
-                          }}
-                          className="rounded-full bg-light-surface-container-lowest text-light-on-error-container px-2.5 md:px-3 py-1 font-label text-label-md hover:bg-light-surface-container-low"
-                        >
-                          Replace
-                        </button>
-                        <button
-                          type="button"
-                          aria-label={`Remove ${mat.filename}`}
-                          onClick={() => setMaterials((prev) => prev.filter((m) => m.id !== mat.id))}
-                          className="text-light-on-error-container p-1 rounded-full hover:bg-white/30"
-                        >
-                          <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
-                            close
-                          </span>
-                        </button>
-                      </div>
-                    </div>
-                  );
-                }
 
-                return (
-                  <div key={mat.id} className="px-4 md:px-5 py-3 md:py-3.5 flex items-center justify-between gap-3 md:gap-4">
-                    <div className="flex items-center gap-2.5 md:gap-3 min-w-0">
-                      <span
-                        className={`material-symbols-outlined text-[18px] md:text-[20px] shrink-0 ${
-                          mat.status === 'processing'
-                            ? 'text-light-secondary animate-spin'
-                            : 'text-light-primary dark:text-dark-primary'
-                        }`}
-                        aria-hidden="true"
-                      >
-                        {mat.status === 'processing' ? 'progress_activity' : 'check_circle'}
-                      </span>
-                      <div className="flex flex-col min-w-0">
-                        <span className="font-body text-body-md text-light-on-surface dark:text-dark-on-surface truncate">
-                          {mat.filename}
-                        </span>
-                        <span className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">
-                          {mat.label}
-                        </span>
+                      <div className="flex items-center justify-between sm:justify-end gap-2 shrink-0 w-full sm:w-auto pt-1 sm:pt-0 border-t sm:border-t-0 border-light-outline-variant/40 dark:border-dark-outline-variant/40">
+                        {mat.status === 'extracted' && (
+                          <select
+                            aria-label="Material role"
+                            value={mat.role}
+                            onChange={(e) => handleRoleChange(mat.id, e.target.value as MaterialRole)}
+                            className="flex-1 sm:flex-initial min-w-0 rounded-sm border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container px-2.5 py-1.5 font-label text-label-md text-light-on-surface dark:text-dark-on-surface"
+                          >
+                            {ROLE_OPTIONS.map((opt) => (
+                              <option key={opt.value} value={opt.value}>
+                                {opt.label}
+                              </option>
+                            ))}
+                          </select>
+                        )}
+                        {mat.status === 'failed' && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              replacingIdRef.current = mat.id;
+                              replaceInputRef.current?.click();
+                            }}
+                            className="rounded-full border border-light-outline px-3 py-1 font-label text-label-md text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container"
+                          >
+                            Replace
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveMaterial(mat.id)}
+                          aria-label={`Remove ${mat.filename}`}
+                          className="w-8 h-8 rounded-full inline-flex items-center justify-center text-light-on-surface-variant hover:bg-light-surface-container shrink-0"
+                        >
+                          <span className="material-symbols-outlined text-[18px]">close</span>
+                        </button>
                       </div>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => setMaterials((prev) => prev.filter((m) => m.id !== mat.id))}
-                      aria-label={`Remove ${mat.filename}`}
-                      className="text-light-on-surface-variant hover:text-light-on-surface p-1.5 rounded-full hover:bg-light-surface-container shrink-0"
-                    >
-                      <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
-                        close
-                      </span>
-                    </button>
-                  </div>
-                );
-              })}
+                  ))}
+                </div>
+              )}
+            </div>
+          ) : (
+            <div className="flex flex-col gap-2.5">
+              <label className="flex flex-col gap-1.5">
+                <span className="font-label text-label-md text-light-on-surface dark:text-dark-on-surface">
+                  Tell us about your material, topics, or syllabus
+                </span>
+                <textarea
+                  ref={pasteTextareaRef}
+                  rows={6}
+                  value={pastedCourseContent}
+                  onChange={(e) => setPastedCourseContent(e.target.value)}
+                  placeholder={`Describe what your material covers, or paste your topics / syllabus:\n\nExample:\nWeek 1: Introduction to Accounting & Accounting Equation\nWeek 2: Double-Entry Bookkeeping & Ledgers\nWeek 3: Trial Balance & Error Correction\nWeek 4: Income Statement & Balance Sheet\n\n(Or leave this blank — ApexStudy will generate a clear outline from your title alone!)`}
+                  className="w-full rounded-sm border border-light-outline dark:border-dark-outline bg-light-surface dark:bg-dark-surface px-3.5 py-2.5 font-body text-body-md text-light-on-surface dark:text-dark-on-surface placeholder:text-light-on-surface-variant/60 focus:outline-none focus:ring-2 focus:ring-light-primary resize-y"
+                />
+              </label>
+              <div className="flex flex-wrap items-center justify-between gap-2 text-[12px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                <span>
+                  {hasPastedContent
+                    ? 'Ready! ApexStudy will build your outline directly from what you shared.'
+                    : 'Tip: Describe what you are studying or paste topics from WhatsApp, your handbook, or course portal.'}
+                </span>
+                {pastedCourseContent.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setPastedCourseContent('')}
+                    className="font-label text-light-primary dark:text-dark-primary hover:underline shrink-0"
+                  >
+                    Clear
+                  </button>
+                )}
+              </div>
             </div>
           )}
         </section>
 
-        {/* Proposed Outline Review */}
-        <section className="flex flex-col gap-3 md:gap-4">
-          <div className="flex flex-wrap items-center justify-between gap-2 md:gap-3">
-            <div className="flex flex-wrap items-center gap-2 md:gap-3">
-              <h2 className="font-headline text-headline-sm md:text-headline-md text-light-on-surface dark:text-dark-on-surface">
-                Course outline{topics.length > 0 ? ` (${topics.length} ${topics.length === 1 ? 'topic' : 'topics'})` : ''}
-              </h2>
-              {topics.length > 0 && (
-                <span
-                  role="status"
-                  className={
-                    outlineOrigin === 'provided'
-                      ? 'inline-flex items-center gap-1.5 rounded-full bg-light-surface-variant text-light-on-surface px-2.5 md:px-3 py-0.5 md:py-1 font-label text-label-md'
-                      : 'inline-flex items-center gap-1.5 rounded-full bg-light-secondary-container text-light-on-secondary-container px-2.5 md:px-3 py-0.5 md:py-1 font-label text-label-md'
-                  }
-                >
-                  {outlineOrigin === 'provided' ? 'From uploaded syllabus' : 'AI extracted from materials'}
-                </span>
-              )}
+        {/* STEP 3: Generate & Review Course Outline */}
+        <section
+          ref={outlineSectionRef}
+          className="rounded-md bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-4 md:p-5 flex flex-col gap-4"
+        >
+          <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+            <div className="flex items-start gap-2.5 min-w-0">
+              <span className="w-6 h-6 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary text-[12px] font-label inline-flex items-center justify-center shrink-0 mt-0.5">
+                3
+              </span>
+              <div className="flex flex-col min-w-0">
+                <h2 className="font-headline text-title-lg sm:text-headline-sm text-light-on-surface dark:text-dark-on-surface">
+                  Review your study outline
+                </h2>
+                <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                  {topics.length > 0
+                    ? outlineOrigin === 'provided'
+                      ? 'Built from your uploaded/pasted material — edit, add, or reorder any topic.'
+                      : 'Generated by ApexStudy AI — edit, add, or reorder topics before starting.'
+                    : 'Generate an AI study roadmap you can review and customize before learning starts.'}
+                </p>
+              </div>
             </div>
 
-            <div className="flex flex-wrap items-center gap-3 sm:gap-4">
+            {topics.length > 0 && (
               <button
                 type="button"
-                disabled={isGeneratingOutline}
-                onClick={handleRegenerateOutline}
-                className="inline-flex items-center gap-1.5 min-h-[40px] font-label text-label-md text-light-on-surface-variant hover:text-light-primary disabled:opacity-50"
+                disabled={isGeneratingOutline || anyProcessing}
+                onClick={() => void handleGenerateOutline()}
+                className="self-start sm:self-auto inline-flex items-center justify-center gap-1.5 rounded-full border border-light-outline-variant dark:border-dark-outline-variant px-3.5 py-2 sm:py-1.5 font-label text-label-md text-light-primary dark:text-dark-primary hover:bg-light-surface-container-low disabled:opacity-50 shrink-0"
               >
-                <span className="material-symbols-outlined text-[17px]" aria-hidden="true">
+                <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
                   auto_awesome
                 </span>
-                <span>
-                  {isGeneratingOutline
-                    ? 'Building outline...'
-                    : topics.length > 0
-                      ? 'Regenerate outline with AI'
-                      : 'Generate outline with AI'}
-                </span>
+                <span>{isGeneratingOutline ? 'Regenerating...' : 'Regenerate with AI'}</span>
               </button>
-              <button
-                type="button"
-                onClick={() => setShowAddTopic((prev) => !prev)}
-                className="inline-flex items-center gap-1.5 min-h-[40px] font-label text-label-lg text-light-primary dark:text-dark-primary hover:underline"
-              >
-                <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
-                  add
-                </span>
-                <span>Add topic</span>
-              </button>
-            </div>
+            )}
           </div>
 
-          <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant text-pretty">
-            {outlineOrigin === 'provided'
-              ? 'An official syllabus was detected and preserved across all units. Reorder, rename, or remove topics below.'
-              : 'AI maps the full sequence of topics directly from your uploaded outline, lecture notes, and past questions without arbitrary caps. Reorder or customize anything before starting.'}
-          </p>
-
-          {showAddTopic && (
-            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 rounded-md bg-light-surface-container-low dark:bg-dark-surface-container p-3 border border-light-outline-variant dark:border-dark-outline-variant">
-              <input
-                type="text"
-                value={newTopicTitle}
-                onChange={(e) => setNewTopicTitle(e.target.value)}
-                placeholder="Enter new topic title..."
-                className="flex-1 min-w-0 rounded-DEFAULT border border-light-outline-variant bg-light-surface-container-lowest px-3.5 py-2 font-body text-body-md text-light-on-surface focus:border-light-primary focus:ring-1 focus:ring-light-primary focus:outline-none"
-              />
-              <button
-                type="button"
-                onClick={() => {
-                  if (!newTopicTitle.trim()) return;
-                  setTopics((prev) => [
-                    ...prev,
-                    {
-                      id: `topic-${Date.now()}`,
-                      order: prev.length + 1,
-                      title: newTopicTitle.trim(),
-                      summary: 'Custom topic added to study outline.',
-                      status: 'not_started',
-                    },
-                  ]);
-                  setNewTopicTitle('');
-                  setShowAddTopic(false);
-                }}
-                className="min-h-[42px] rounded-full bg-light-primary text-light-on-primary px-5 py-2 font-label text-label-md hover:bg-light-primary-container shrink-0"
-              >
-                Add
-              </button>
-            </div>
+          {outlineError && (
+            <SmartErrorBanner
+              error={outlineError}
+              onOpenUpgrade={onOpenUpgrade}
+              onRetry={() => void handleGenerateOutline()}
+              onDismiss={() => setOutlineError(null)}
+            />
           )}
 
           {topics.length === 0 ? (
-            <div className="rounded-md bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-dashed border-light-outline-variant dark:border-dark-outline-variant p-6 text-center flex flex-col items-center gap-3">
-              <p className="font-body text-body-sm md:text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant max-w-lg text-pretty">
-                Enter your study space name above (and upload lecture notes or a syllabus if you have them), then generate a structured topic sequence with AI—or add topics manually.
-              </p>
-              <div className="flex flex-wrap items-center justify-center gap-2.5">
+            <div className="rounded-md border border-light-primary/25 bg-light-primary/[0.04] dark:bg-dark-primary/[0.08] p-4 sm:p-5 md:p-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
+              <div className="flex flex-col gap-1 min-w-0">
+                <span className="font-label text-label-lg text-light-on-surface dark:text-dark-on-surface">
+                  Ready to generate your topic roadmap?
+                </span>
+                <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                  {step2Done
+                    ? 'ApexStudy will organize your material into clear, step-by-step lessons.'
+                    : 'Even without uploaded files, ApexStudy will create a complete outline from your title.'}
+                </p>
+              </div>
+              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 shrink-0 w-full md:w-auto">
                 <button
                   type="button"
-                  disabled={isGeneratingOutline}
-                  onClick={handleRegenerateOutline}
-                  className="inline-flex items-center gap-1.5 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary px-4 py-2 font-label text-label-md hover:bg-light-primary-container disabled:opacity-50"
+                  disabled={isGeneratingOutline || anyProcessing || !title.trim()}
+                  onClick={() => void handleGenerateOutline()}
+                  className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary px-5 py-2.5 font-label text-label-md sm:text-label-lg hover:opacity-95 disabled:opacity-45 whitespace-nowrap"
                 >
-                  <span className="material-symbols-outlined text-[17px]" aria-hidden="true">
+                  <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
                     auto_awesome
                   </span>
-                  <span>{isGeneratingOutline ? 'Building outline...' : 'Generate outline with AI'}</span>
+                  <span>{isGeneratingOutline ? 'Generating outline...' : 'Generate outline with AI'}</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => setShowAddTopic(true)}
-                  className="inline-flex items-center gap-1.5 rounded-full border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface px-4 py-2 font-label text-label-md hover:bg-light-surface-container-low"
+                  className="w-full sm:w-auto rounded-full border border-light-outline-variant dark:border-dark-outline-variant px-4 py-2.5 sm:py-2 font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-low whitespace-nowrap"
                 >
-                  <span className="material-symbols-outlined text-[17px]" aria-hidden="true">
-                    add
-                  </span>
-                  <span>Add topic manually</span>
+                  + Add manually
                 </button>
               </div>
             </div>
           ) : (
-            <ol className="rounded-md bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant divide-y divide-light-surface-container dark:divide-dark-surface-container">
-            {topics.map((topic, idx) => (
-              <li
-                key={topic.id}
-                draggable
-                onDragStart={() => setDragIdx(idx)}
-                onDragOver={(e) => e.preventDefault()}
-                onDrop={() => {
-                  if (dragIdx !== null) moveTopic(dragIdx, idx);
-                  setDragIdx(null);
-                }}
-                className="px-4 md:px-5 py-3 md:py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 md:gap-4"
-              >
-                <div className="flex items-start sm:items-center gap-2.5 md:gap-3.5 min-w-0 flex-1">
-                  <span
-                    className="hidden md:inline-block material-symbols-outlined text-[18px] text-light-outline cursor-grab shrink-0"
-                    aria-hidden="true"
-                  >
-                    drag_indicator
-                  </span>
-                  <span className="font-mono text-mono-sm text-light-primary dark:text-dark-primary tabular-nums shrink-0 mt-0.5 sm:mt-0">
-                    {String(idx + 1).padStart(2, '0')}
-                  </span>
-
+            <div className="flex flex-col gap-2">
+              {topics.map((topic, idx) => (
+                <div
+                  key={topic.id}
+                  className="rounded-sm bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant p-3 sm:p-3.5 flex flex-col gap-2"
+                >
                   {editingTopicId === topic.id ? (
-                    <div className="flex items-center gap-2 flex-1 min-w-0">
+                    <div className="flex flex-col gap-2.5">
                       <input
                         type="text"
-                        value={editingTopicTitle}
-                        onChange={(e) => setEditingTopicTitle(e.target.value)}
-                        className="flex-1 min-w-0 rounded-sm border border-light-primary bg-light-surface px-2.5 py-1.5 font-body text-body-md text-light-on-surface focus:outline-none"
+                        value={editingTitle}
+                        onChange={(e) => setEditingTitle(e.target.value)}
+                        className="w-full rounded-sm border border-light-outline bg-light-surface-container-lowest dark:bg-dark-surface-container px-3 py-2 font-body text-body-md text-light-on-surface dark:text-dark-on-surface"
                       />
-                      <button
-                        type="button"
-                        onClick={() => {
-                          if (editingTopicTitle.trim()) {
-                            setTopics((prev) =>
-                              prev.map((t) => (t.id === topic.id ? { ...t, title: editingTopicTitle.trim() } : t))
-                            );
-                          }
-                          setEditingTopicId(null);
-                        }}
-                        className="min-h-[38px] font-label text-label-md text-light-primary px-2.5 py-1 shrink-0"
-                      >
-                        Save
-                      </button>
+                      <input
+                        type="text"
+                        value={editingSummary}
+                        onChange={(e) => setEditingSummary(e.target.value)}
+                        placeholder="Short topic summary"
+                        className="w-full rounded-sm border border-light-outline bg-light-surface-container-lowest dark:bg-dark-surface-container px-3 py-2 font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant"
+                      />
+                      <div className="flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={handleSaveEditTopic}
+                          className="rounded-full bg-light-primary text-light-on-primary px-4 py-1.5 font-label text-label-md"
+                        >
+                          Save
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setEditingTopicId(null)}
+                          className="rounded-full px-3 py-1.5 font-label text-label-md text-light-on-surface-variant"
+                        >
+                          Cancel
+                        </button>
+                      </div>
                     </div>
                   ) : (
-                    <span className="font-body text-body-md text-light-on-surface dark:text-dark-on-surface line-clamp-2 sm:truncate">
-                      {topic.title}
-                    </span>
+                    <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-2.5 sm:gap-3">
+                      <div className="flex items-start gap-2.5 sm:gap-3 min-w-0 flex-1">
+                        <span className="font-mono text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant mt-0.5 shrink-0">
+                          {String(idx + 1).padStart(2, '0')}
+                        </span>
+                        <div className="flex flex-col min-w-0 flex-1">
+                          <span className="font-body text-body-md font-medium text-light-on-surface dark:text-dark-on-surface break-words">
+                            {topic.title}
+                          </span>
+                          <span className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant break-words">
+                            {topic.summary}
+                          </span>
+                        </div>
+                      </div>
+                      <div className="flex items-center justify-end gap-1 shrink-0 pt-1.5 sm:pt-0 border-t sm:border-t-0 border-light-outline-variant/40 dark:border-dark-outline-variant/40">
+                        <button
+                          type="button"
+                          onClick={() => handleMoveTopic(idx, -1)}
+                          disabled={idx === 0}
+                          aria-label="Move topic up"
+                          className="w-8 h-8 sm:w-7 sm:h-7 rounded-full inline-flex items-center justify-center text-light-on-surface-variant hover:bg-light-surface-container disabled:opacity-30"
+                        >
+                          <span className="material-symbols-outlined text-[16px]">arrow_upward</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleMoveTopic(idx, 1)}
+                          disabled={idx === topics.length - 1}
+                          aria-label="Move topic down"
+                          className="w-8 h-8 sm:w-7 sm:h-7 rounded-full inline-flex items-center justify-center text-light-on-surface-variant hover:bg-light-surface-container disabled:opacity-30"
+                        >
+                          <span className="material-symbols-outlined text-[16px]">arrow_downward</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleStartEditTopic(topic)}
+                          aria-label="Edit topic"
+                          className="w-8 h-8 sm:w-7 sm:h-7 rounded-full inline-flex items-center justify-center text-light-on-surface-variant hover:bg-light-surface-container"
+                        >
+                          <span className="material-symbols-outlined text-[16px]">edit</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteTopic(topic.id)}
+                          aria-label="Delete topic"
+                          className="w-8 h-8 sm:w-7 sm:h-7 rounded-full inline-flex items-center justify-center text-light-on-surface-variant hover:text-light-error hover:bg-light-surface-container"
+                        >
+                          <span className="material-symbols-outlined text-[16px]">delete</span>
+                        </button>
+                      </div>
+                    </div>
                   )}
                 </div>
-
-                <div className="flex items-center justify-end gap-1 shrink-0 pl-7 sm:pl-0">
-                  <button
-                    type="button"
-                    disabled={idx === 0}
-                    onClick={() => moveTopic(idx, idx - 1)}
-                    aria-label={`Move topic ${idx + 1} up`}
-                    className="inline-flex items-center justify-center w-9 h-9 text-light-on-surface-variant hover:text-light-on-surface rounded-full hover:bg-light-surface-container disabled:opacity-30"
-                  >
-                    <span className="material-symbols-outlined text-[17px]" aria-hidden="true">
-                      arrow_upward
-                    </span>
-                  </button>
-                  <button
-                    type="button"
-                    disabled={idx === topics.length - 1}
-                    onClick={() => moveTopic(idx, idx + 1)}
-                    aria-label={`Move topic ${idx + 1} down`}
-                    className="inline-flex items-center justify-center w-9 h-9 text-light-on-surface-variant hover:text-light-on-surface rounded-full hover:bg-light-surface-container disabled:opacity-30"
-                  >
-                    <span className="material-symbols-outlined text-[17px]" aria-hidden="true">
-                      arrow_downward
-                    </span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setEditingTopicId(topic.id);
-                      setEditingTopicTitle(topic.title);
-                    }}
-                    aria-label={`Edit topic ${idx + 1}`}
-                    className="inline-flex items-center justify-center w-9 h-9 text-light-on-surface-variant hover:text-light-on-surface rounded-full hover:bg-light-surface-container"
-                  >
-                    <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
-                      edit
-                    </span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setTopics((prev) =>
-                        prev.filter((t) => t.id !== topic.id).map((t, i) => ({ ...t, order: i + 1 }))
-                      )
-                    }
-                    aria-label={`Remove topic ${idx + 1}`}
-                    className="inline-flex items-center justify-center w-9 h-9 text-light-on-surface-variant hover:text-light-error rounded-full hover:bg-light-surface-container"
-                  >
-                    <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
-                      delete_outline
-                    </span>
-                  </button>
-                </div>
-              </li>
-            ))}
-          </ol>
+              ))}
+            </div>
           )}
+
+          {showAddTopic ? (
+            <div className="flex flex-col sm:flex-row sm:items-center gap-2">
+              <input
+                type="text"
+                value={newTopicTitle}
+                onChange={(e) => setNewTopicTitle(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') handleAddTopic();
+                }}
+                placeholder="Enter topic title..."
+                className="w-full sm:flex-1 min-w-0 rounded-sm border border-light-outline bg-light-surface dark:bg-dark-surface px-3 py-2 font-body text-body-md text-light-on-surface dark:text-dark-on-surface"
+              />
+              <div className="flex items-center justify-end gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={handleAddTopic}
+                  className="rounded-full bg-light-primary text-light-on-primary px-4 py-2 font-label text-label-md"
+                >
+                  Add
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowAddTopic(false);
+                    setNewTopicTitle('');
+                  }}
+                  className="rounded-full px-3 py-2 font-label text-label-md text-light-on-surface-variant"
+                >
+                  Cancel
+                </button>
+              </div>
+            </div>
+          ) : topics.length > 0 ? (
+            <button
+              type="button"
+              onClick={() => setShowAddTopic(true)}
+              className="self-start inline-flex items-center gap-1 font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface"
+            >
+              <span className="material-symbols-outlined text-[16px]">add</span>
+              <span>Add another topic</span>
+            </button>
+          ) : null}
         </section>
-
-        {/* Bottom Action Row (fixed bar on mobile, static row on md+) */}
-        <div className="fixed bottom-0 inset-x-0 z-30 bg-light-surface-container-lowest dark:bg-dark-surface-container-low border-t border-light-outline-variant dark:border-dark-outline-variant px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] md:static md:bg-transparent md:dark:bg-transparent md:border-t-0 md:px-0 md:pt-4 md:pb-0 flex items-center justify-between gap-4">
-          <button
-            type="button"
-            onClick={onCancel}
-            className="hidden md:inline-flex rounded-full border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface px-5 py-2.5 font-label text-label-lg hover:bg-light-surface-container-low"
-          >
-            Cancel
-          </button>
-
-          <button
-            type="button"
-            onClick={handleConfirm}
-            className="w-full md:w-auto inline-flex items-center justify-center gap-2 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary px-6 py-3 md:py-2.5 font-label text-label-lg transition-colors duration-state-change ease-state-change hover:bg-light-primary-container focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary focus-visible:ring-offset-2 focus-visible:ring-offset-light-surface"
-          >
-            <span>Confirm outline &amp; start learning</span>
-            <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
-              arrow_forward
-            </span>
-          </button>
-        </div>
       </main>
+
+      {/* Context-Aware Sticky Bottom Bar */}
+      <footer className="fixed bottom-0 inset-x-0 z-30 bg-light-surface/95 dark:bg-dark-surface/95 backdrop-blur-md border-t border-light-outline-variant/60 dark:border-dark-outline-variant/60 pb-[env(safe-area-inset-bottom)]">
+        <div className="max-w-3xl mx-auto px-3 sm:px-4 md:px-6 py-2.5 sm:py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 sm:gap-3">
+          <span className="font-body text-xs sm:text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant truncate text-center sm:text-left">
+            {anyProcessing
+              ? 'Extracting uploaded material...'
+              : topics.length > 0
+                ? `${topics.length} topic${topics.length === 1 ? '' : 's'} ready · review or start now`
+                : title.trim()
+                  ? 'Next: Generate your AI outline to review'
+                  : 'Enter a course or study title in Step 1'}
+          </span>
+
+          {topics.length === 0 ? (
+            <button
+              type="button"
+              disabled={!title.trim() || anyProcessing || isGeneratingOutline}
+              onClick={() => void handleGenerateOutline()}
+              className="w-full sm:w-auto shrink-0 inline-flex items-center justify-center gap-1.5 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary px-5 py-2.5 font-label text-label-md sm:text-label-lg hover:opacity-95 disabled:opacity-45 whitespace-nowrap"
+            >
+              <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
+                auto_awesome
+              </span>
+              <span>{isGeneratingOutline ? 'Generating outline...' : 'Generate outline with AI'}</span>
+            </button>
+          ) : (
+            <button
+              type="button"
+              disabled={!title.trim() || anyProcessing}
+              onClick={handleCreateWorkspace}
+              className="w-full sm:w-auto shrink-0 inline-flex items-center justify-center gap-1.5 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary px-5 sm:px-6 py-2.5 font-label text-label-md sm:text-label-lg hover:opacity-95 disabled:opacity-45 whitespace-nowrap"
+            >
+              <span>Confirm outline &amp; start learning</span>
+              <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
+                arrow_forward
+              </span>
+            </button>
+          )}
+        </div>
+      </footer>
     </div>
   );
 }

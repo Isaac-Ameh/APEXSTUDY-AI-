@@ -1216,7 +1216,7 @@ export function InteractiveVisualCard({ payload }: { payload: VisualPayload }) {
               >
                 <div className="flex items-center justify-between gap-2">
                   <span className="font-mono text-mono-sm text-light-primary dark:text-dark-primary">
-                    0{idx + 1}
+                    {String(idx + 1).padStart(2, '0')}
                   </span>
                   {branch.details && branch.details.length > 0 && (
                     <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">

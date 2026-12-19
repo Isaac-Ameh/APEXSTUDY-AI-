@@ -411,7 +411,7 @@ export class GroqProvider implements AIProvider {
         status: 429,
         code: 'tpm_limit_exceeded',
         category: 'RATE_LIMIT',
-        message: 'Prompt exceeded Groq per-minute token limit for this model tier; failing over cleanly.',
+        message: 'ApexStudy AI is experiencing high demand right now. Please try again in a few seconds, or upgrade for priority access.',
         retryable: false,
         shouldRotateCredential: false,
         sharedOrgExhausted: false,
@@ -432,7 +432,7 @@ export class GroqProvider implements AIProvider {
         status: 429,
         code: 'rate_limit',
         category: 'RATE_LIMIT',
-        message: 'Groq is currently rate-limiting requests. Please wait a moment and try again.',
+        message: 'ApexStudy AI is experiencing high traffic right now. Please wait a few seconds and try again, or upgrade for priority access.',
         retryable: true,
         shouldRotateCredential: true,
         sharedOrgExhausted: orgExhausted,
@@ -449,10 +449,10 @@ export class GroqProvider implements AIProvider {
       lower.includes('exceeded your current quota')
     ) {
       return {
-        status: 402,
+        status: 429,
         code: 'quota_exhausted',
         category: 'QUOTA_EXHAUSTED',
-        message: 'Groq account capacity or quota is exhausted.',
+        message: 'ApexStudy AI is currently at peak capacity. Please try again in a moment, or upgrade for priority access.',
         retryable: false,
         shouldRotateCredential: true,
         sharedOrgExhausted: false,
@@ -471,7 +471,7 @@ export class GroqProvider implements AIProvider {
         status: 400,
         code: 'token_limit',
         category: 'TOKEN_LIMIT',
-        message: 'This prompt exceeded the model context length. Try focusing on a smaller excerpt or shorter question.',
+        message: 'This request is a bit too long to process at once. Try focusing on a smaller excerpt or a shorter question.',
         retryable: false,
         shouldRotateCredential: false,
         sharedOrgExhausted: false,
@@ -493,7 +493,7 @@ export class GroqProvider implements AIProvider {
         status: 504,
         code: 'network_timeout',
         category: 'NETWORK_TIMEOUT',
-        message: 'Network connection was interrupted while communicating with Groq. Please try again.',
+        message: 'Connection was briefly interrupted while reaching ApexStudy AI. Please try again.',
         retryable: true,
         shouldRotateCredential: false,
         sharedOrgExhausted: false,
@@ -513,7 +513,7 @@ export class GroqProvider implements AIProvider {
         status: explicitStatus && explicitStatus >= 500 && explicitStatus < 600 ? explicitStatus : 503,
         code: `provider_outage_${status}`,
         category: 'PROVIDER_OUTAGE',
-        message: 'Groq is experiencing a temporary service interruption. Please try again shortly.',
+        message: 'ApexStudy AI is experiencing heavy traffic right now. Please try again in a few seconds, or upgrade for priority access.',
         retryable: true,
         shouldRotateCredential: false,
         sharedOrgExhausted: false,
@@ -524,7 +524,10 @@ export class GroqProvider implements AIProvider {
       status: status >= 400 && status < 600 ? status : 500,
       code: rawCode || 'provider_error',
       category: 'UNKNOWN',
-      message: rawMsg || 'Unexpected error communicating with Groq.',
+      message:
+        rawMsg && !/groq/i.test(rawMsg)
+          ? rawMsg
+          : 'ApexStudy AI ran into a temporary hiccup. Please try again in a few seconds.',
       retryable: status >= 500,
       shouldRotateCredential: false,
       sharedOrgExhausted: false,
@@ -540,7 +543,7 @@ export class GroqProvider implements AIProvider {
       rawText = '';
     }
 
-    let message = `Groq API error (${response.status})`;
+    let message = `AI service error (${response.status})`;
     let code = `http_${response.status}`;
     try {
       const parsed = JSON.parse(rawText) as {
@@ -574,7 +577,7 @@ export class GroqProvider implements AIProvider {
         status: 503,
         code: 'circuit_open',
         category: 'PROVIDER_OUTAGE',
-        message: 'Groq circuit breaker is temporarily open after repeated outages. Please try again in a moment.',
+        message: 'ApexStudy AI is experiencing heavy traffic right now. Please try again in a few seconds, or upgrade for priority access.',
         retryable: true,
       });
       throw Object.assign(new Error(err.message), err);
@@ -814,7 +817,7 @@ export class GroqProvider implements AIProvider {
         status: 503,
         code: 'circuit_open',
         category: 'PROVIDER_OUTAGE',
-        message: 'Groq circuit breaker is temporarily open after repeated outages. Please try again shortly.',
+        message: 'ApexStudy AI is experiencing heavy traffic right now. Please try again in a few seconds, or upgrade for priority access.',
         retryable: true,
       });
       throw Object.assign(new Error(err.message), err);
@@ -845,7 +848,9 @@ export class GroqProvider implements AIProvider {
                   : 503,
           code: (selection.unavailableCategory || 'PROVIDER_OUTAGE').toLowerCase(),
           category: selection.unavailableCategory || 'PROVIDER_OUTAGE',
-          message: selection.reasonIfUnavailable || 'No eligible Groq credential available.',
+          message:
+            selection.reasonIfUnavailable ||
+            'ApexStudy AI is experiencing high traffic right now. Please try again in a few seconds, or upgrade for priority access.',
           retryable: selection.unavailableCategory !== 'MISSING_CONFIG' && selection.unavailableCategory !== 'AUTH_ERROR',
           retryAfterMs: selection.earliestCooldownUntil ? Math.max(0, selection.earliestCooldownUntil - Date.now()) : undefined,
         });
@@ -949,7 +954,7 @@ export class GroqProvider implements AIProvider {
         }
 
         if (!res.body) {
-          throw Object.assign(new Error('Streaming response body unavailable from Groq.'), {
+          throw Object.assign(new Error('ApexStudy AI stream was interrupted. Please try again.'), {
             status: 502,
             code: 'incomplete_stream',
             category: 'INCOMPLETE_STREAM',
@@ -986,7 +991,7 @@ export class GroqProvider implements AIProvider {
 
           if (parsed.error && typeof parsed.error === 'object') {
             const errObj = parsed.error as { message?: string; code?: string };
-            throw Object.assign(new Error(errObj.message || 'Groq stream error.'), {
+            throw Object.assign(new Error(errObj.message || 'ApexStudy AI stream was interrupted.'), {
               status: 502,
               code: errObj.code || 'stream_error',
             });
@@ -1145,7 +1150,11 @@ export class GroqProvider implements AIProvider {
 
     const finalErr =
       lastError ||
-      this.handleProviderError({ status: 500, code: 'provider_error', message: 'Groq streaming failed.' });
+      this.handleProviderError({
+        status: 503,
+        code: 'provider_error',
+        message: 'ApexStudy AI is experiencing high traffic right now. Please try again in a few seconds, or upgrade for priority access.',
+      });
 
     const lastCredentialId = Array.from(triedCredentialIds).pop() || 'none';
     throw Object.assign(new Error(finalErr.message), finalErr, {
@@ -1205,7 +1214,9 @@ export class GroqProvider implements AIProvider {
           status: selection.unavailableCategory === 'RATE_LIMIT' ? 429 : 503,
           code: (selection.unavailableCategory || 'PROVIDER_OUTAGE').toLowerCase(),
           category: selection.unavailableCategory || 'PROVIDER_OUTAGE',
-          message: selection.reasonIfUnavailable || 'No eligible Groq credential available for transcription.',
+          message:
+            selection.reasonIfUnavailable ||
+            'Voice transcription is experiencing high traffic right now. Please try again in a few seconds.',
           retryable: false,
         });
         break;

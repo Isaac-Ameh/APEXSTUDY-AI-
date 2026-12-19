@@ -426,7 +426,7 @@ export async function checkQuotaAllowance(req: Request, action: QuotaAction): Pr
         status: 413,
         code: 'upload_limit_exceeded',
         limitType: 'upload_size',
-        message: `File exceeds your ${plan.name} plan upload limit (${plan.maxUploadSizeMb} MB). Upgrade to Pro (50 MB) or Plus (100 MB) in Settings → Subscription.`,
+        message: `This file exceeds your ${plan.name} plan upload limit (${plan.maxUploadSizeMb} MB). Upgrade to Pro (70 MB) or Plus (175 MB), or paste your course topics directly to build your outline.`,
         usage,
       };
     }
