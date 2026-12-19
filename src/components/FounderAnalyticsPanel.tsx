@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
+  fetchFounderFeedbackApi,
   fetchFounderUsageDashboardApi,
+  FounderFeedbackInbox,
   FounderUsageDashboard,
 } from '../lib/api';
 
@@ -39,6 +41,8 @@ function formatTimeShort(iso: string): string {
 
 export function FounderAnalyticsPanel({ founderEmail }: FounderAnalyticsPanelProps) {
   const [data, setData] = useState<FounderUsageDashboard | null>(null);
+  const [feedbackInbox, setFeedbackInbox] = useState<FounderFeedbackInbox | null>(null);
+  const [feedbackFilter, setFeedbackFilter] = useState<'all' | 'issues' | 'positive'>('all');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -46,8 +50,14 @@ export function FounderAnalyticsPanel({ founderEmail }: FounderAnalyticsPanelPro
     setLoading(true);
     setError(null);
     try {
-      const result = await fetchFounderUsageDashboardApi();
-      setData(result);
+      const [usageResult, feedbackResult] = await Promise.all([
+        fetchFounderUsageDashboardApi(),
+        fetchFounderFeedbackApi().catch(() => null),
+      ]);
+      setData(usageResult);
+      if (feedbackResult) {
+        setFeedbackInbox(feedbackResult);
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to load founder analytics.');
     } finally {
@@ -479,6 +489,131 @@ export function FounderAnalyticsPanel({ founderEmail }: FounderAnalyticsPanelPro
               </div>
             )}
           </div>
+
+          {/* Student Feedback Inbox */}
+          {feedbackInbox && (
+            <div className="flex flex-col gap-3 pt-2 border-t border-light-outline-variant/70 dark:border-dark-outline-variant/70">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                <div className="flex flex-col gap-0.5">
+                  <h3 className="font-label text-label-lg text-light-on-surface dark:text-dark-on-surface">
+                    Student Feedback Inbox
+                  </h3>
+                  <p className="font-body text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                    {feedbackInbox.summary.totalCount} response
+                    {feedbackInbox.summary.totalCount === 1 ? '' : 's'}
+                    {feedbackInbox.summary.averageRating !== null
+                      ? ` · Avg ${feedbackInbox.summary.averageRating}/5`
+                      : ''}
+                    {` · ${feedbackInbox.summary.issueCount} bug / low-rating`}
+                    {' · '}
+                    {feedbackInbox.resendConfigured
+                      ? `Email alerts active (${feedbackInbox.feedbackToEmail})`
+                      : 'Add RESEND_API_KEY in Secrets to email alerts'}
+                  </p>
+                </div>
+
+                <div className="flex items-center gap-1 p-1 rounded-DEFAULT bg-light-surface-container-low dark:bg-dark-surface-container self-start sm:self-auto">
+                  {(
+                    [
+                      { id: 'all', label: 'All' },
+                      { id: 'issues', label: 'Bugs & 1–3★' },
+                      { id: 'positive', label: '4–5★' },
+                    ] as const
+                  ).map((tab) => (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      onClick={() => setFeedbackFilter(tab.id)}
+                      className={`px-3 py-1.5 rounded-sm font-label text-xs transition-colors whitespace-nowrap ${
+                        feedbackFilter === tab.id
+                          ? 'bg-light-surface-container-lowest dark:bg-dark-surface-container-low text-light-on-surface dark:text-dark-on-surface shadow-xs'
+                          : 'text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface'
+                      }`}
+                    >
+                      {tab.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {(() => {
+                const filtered = feedbackInbox.items.filter((item) => {
+                  if (feedbackFilter === 'issues') {
+                    return item.rating <= 3 || item.tags.includes('Found a bug');
+                  }
+                  if (feedbackFilter === 'positive') {
+                    return item.rating >= 4 && !item.tags.includes('Found a bug');
+                  }
+                  return true;
+                });
+
+                if (filtered.length === 0) {
+                  return (
+                    <div className="rounded-DEFAULT bg-light-surface-container-low dark:bg-dark-surface-container p-4 text-center font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                      No student feedback matches this filter yet.
+                    </div>
+                  );
+                }
+
+                return (
+                  <div className="rounded-DEFAULT border border-light-outline-variant dark:border-dark-outline-variant divide-y divide-light-outline-variant/60 dark:divide-dark-outline-variant/60">
+                    {filtered.slice(0, 20).map((item) => (
+                      <article key={item.id} className="p-3.5 flex flex-col gap-1.5">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex flex-wrap items-center gap-1.5 text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                            <span className="font-label text-label-md text-[#C87D32] dark:text-[#E59B4C] tabular-nums">
+                              {'★'.repeat(item.rating)}
+                              {'☆'.repeat(Math.max(0, 5 - item.rating))} {item.rating}/5
+                            </span>
+                            <span aria-hidden="true">·</span>
+                            <span className="font-label text-light-on-surface dark:text-dark-on-surface">
+                              {item.studentName}
+                            </span>
+                            <span aria-hidden="true">·</span>
+                            <span className="uppercase">{item.planId}</span>
+                            {item.courseTitle && (
+                              <>
+                                <span aria-hidden="true">·</span>
+                                <span className="truncate max-w-[180px]">{item.courseTitle}</span>
+                              </>
+                            )}
+                          </div>
+                          <span className="font-body text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant whitespace-nowrap">
+                            {formatTimeShort(item.createdAt)} · {item.deviceType}
+                          </span>
+                        </div>
+
+                        {item.tags.length > 0 && (
+                          <p className="font-label text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                            {item.tags.join(' · ')}
+                          </p>
+                        )}
+
+                        {item.comment && (
+                          <p className="font-body text-body-sm text-light-on-surface dark:text-dark-on-surface text-pretty">
+                            {item.comment}
+                          </p>
+                        )}
+
+                        {item.studentEmail && (
+                          <div className="flex items-center gap-3 pt-0.5 text-xs">
+                            <a
+                              href={`mailto:${encodeURIComponent(item.studentEmail)}?subject=${encodeURIComponent(
+                                'Thanks for your ApexStudy AI feedback'
+                              )}`}
+                              className="font-label text-light-primary dark:text-dark-primary hover:underline"
+                            >
+                              Reply to {item.studentEmail}
+                            </a>
+                          </div>
+                        )}
+                      </article>
+                    ))}
+                  </div>
+                );
+              })()}
+            </div>
+          )}
         </>
       )}
     </section>

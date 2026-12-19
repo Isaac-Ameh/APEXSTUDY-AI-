@@ -194,5 +194,29 @@ create policy "Users can update own workspaces" on public.user_workspaces for up
 drop policy if exists "Users can delete own workspaces" on public.user_workspaces;
 create policy "Users can delete own workspaces" on public.user_workspaces for delete using (auth.uid() = user_id);
 
+-- 9. Student Feedback (Inbox for founder analytics & email alerts)
+create table if not exists public.user_feedback (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid references public.user_profiles(id) on delete set null,
+  clerk_user_id text,
+  student_name text,
+  student_email text,
+  plan_id text default 'free' not null,
+  rating integer not null check (rating >= 1 and rating <= 5),
+  tags text[] default '{}' not null,
+  comment text default '' not null,
+  trigger_source text not null default 'manual_settings',
+  course_title text,
+  workspace_id text,
+  device_type text default 'desktop',
+  email_sent boolean default false not null,
+  created_at timestamp with time zone default timezone('utc'::text, now()) not null
+);
+
+create index if not exists idx_user_feedback_created_at on public.user_feedback (created_at desc);
+create index if not exists idx_user_feedback_rating on public.user_feedback (rating, created_at desc);
+
+alter table public.user_feedback enable row level security;
+
 -- Refresh Supabase PostgREST schema cache immediately
 notify pgrst, 'reload schema';

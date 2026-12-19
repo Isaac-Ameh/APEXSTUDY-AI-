@@ -37,6 +37,11 @@ interface LearningWorkspaceViewProps {
   onUpdateWorkspace: (updated: Workspace) => void;
   onDeleteWorkspace?: (workspaceId: string) => void;
   onOpenExamSetup: () => void;
+  onFeedbackMilestone?: (ctx: {
+    triggerSource: 'lesson_complete' | 'ai_session';
+    courseTitle: string;
+    workspaceId: string;
+  }) => void;
 }
 
 function readFileAsBase64(file: File): Promise<string> {
@@ -1044,7 +1049,9 @@ export function LearningWorkspaceView({
   onUpdateWorkspace,
   onDeleteWorkspace,
   onOpenExamSetup,
+  onFeedbackMilestone,
 }: LearningWorkspaceViewProps) {
+  const completedAiRepliesRef = useRef(0);
   const [composerText, setComposerText] = useState('');
   const [isStreaming, setIsStreaming] = useState(false);
   const [isRefreshingOutline, setIsRefreshingOutline] = useState(false);
@@ -1382,6 +1389,7 @@ export function LearningWorkspaceView({
         }
 
         // Finalize cleanly after full SSE completion
+        let lessonTopicAdvanced = false;
         applyWorkspaceUpdate((latest) => {
           const finalTopicIdx =
             streamStateMeta.advanceToNextTopic && targetTopicIdx + 1 < latest.topics.length
@@ -1399,6 +1407,7 @@ export function LearningWorkspaceView({
                 : undefined;
 
             if (finalTopicIdx !== targetTopicIdx) {
+              lessonTopicAdvanced = true;
               if (idx === targetTopicIdx) {
                 return {
                   ...t,
@@ -1568,6 +1577,26 @@ export function LearningWorkspaceView({
             messages: nextMessages,
           };
         });
+
+        completedAiRepliesRef.current += 1;
+        const lessonMilestoneHit = Boolean(
+          streamStateMeta.topicCompleted ||
+            streamStateMeta.evaluationPassed ||
+            lessonTopicAdvanced
+        );
+        if (lessonMilestoneHit) {
+          onFeedbackMilestone?.({
+            triggerSource: 'lesson_complete',
+            courseTitle: workspaceRef.current.title,
+            workspaceId: workspaceRef.current.id,
+          });
+        } else if (completedAiRepliesRef.current >= 3) {
+          onFeedbackMilestone?.({
+            triggerSource: 'ai_session',
+            courseTitle: workspaceRef.current.title,
+            workspaceId: workspaceRef.current.id,
+          });
+        }
       } catch (err) {
         if (rafId !== null) {
           window.cancelAnimationFrame(rafId);

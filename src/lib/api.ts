@@ -705,4 +705,66 @@ export async function fetchFounderUsageDashboardApi(): Promise<FounderUsageDashb
   return data as FounderUsageDashboard;
 }
 
+export type FeedbackTriggerSource =
+  | 'lesson_complete'
+  | 'exam_results'
+  | 'ai_session'
+  | 'manual_settings';
+
+export interface FounderFeedbackItem {
+  id: string;
+  studentName: string;
+  studentEmail: string;
+  planId: 'free' | 'pro' | 'plus';
+  rating: number;
+  tags: string[];
+  comment: string;
+  triggerSource: FeedbackTriggerSource;
+  courseTitle: string;
+  workspaceId: string;
+  deviceType: 'mobile' | 'desktop';
+  emailSent: boolean;
+  createdAt: string;
+}
+
+export interface FounderFeedbackInbox {
+  ok: boolean;
+  source: 'supabase' | 'memory';
+  resendConfigured: boolean;
+  feedbackToEmail: string;
+  summary: {
+    totalCount: number;
+    averageRating: number | null;
+    issueCount: number;
+  };
+  items: FounderFeedbackItem[];
+}
+
+export async function submitFeedbackApi(payload: {
+  rating: number;
+  tags: string[];
+  comment: string;
+  triggerSource: FeedbackTriggerSource;
+  courseTitle?: string;
+  workspaceId?: string;
+  deviceType: 'mobile' | 'desktop';
+  studentName?: string;
+}): Promise<{ ok: boolean; id: string; emailSent: boolean; storage: 'supabase' | 'memory' }> {
+  return postJson('/api/feedback', payload);
+}
+
+export async function fetchFounderFeedbackApi(): Promise<FounderFeedbackInbox> {
+  const authHeaders = await getAuthHeaders();
+  const res = await fetch('/api/admin/feedback', {
+    method: 'GET',
+    headers: authHeaders,
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(data?.error || `Failed to load student feedback (${res.status})`);
+  }
+  return data as FounderFeedbackInbox;
+}
+
+
 

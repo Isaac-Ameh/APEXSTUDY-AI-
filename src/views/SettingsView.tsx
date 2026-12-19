@@ -37,6 +37,7 @@ interface SettingsViewProps {
   ) => void;
   onUpdateUser: (updated: UserAccount) => void;
   onReplayOnboarding?: () => void;
+  onOpenFeedback?: () => void;
   initialOpenUpgradeModal?: boolean;
   onConsumedUpgradeModal?: () => void;
   onSignOut: () => void;
@@ -145,6 +146,7 @@ export function SettingsView({
   onSubscriptionUpdated,
   onUpdateUser,
   onReplayOnboarding,
+  onOpenFeedback,
   initialOpenUpgradeModal,
   onConsumedUpgradeModal,
   onSignOut,
@@ -833,20 +835,34 @@ export function SettingsView({
           </div>
         </div>
 
-        <a
-          href={APEXSTUDY_SUPPORT_WHATSAPP_URL}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="w-full md:w-auto min-h-[44px] inline-flex items-center justify-center gap-2 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary px-5 py-2.5 font-label text-label-lg hover:bg-light-primary-container transition-colors shrink-0 whitespace-nowrap"
-        >
-          <span className="material-symbols-outlined text-[19px]" aria-hidden="true">
-            forum
-          </span>
-          <span>ApexStudy AI Support</span>
-          <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
-            open_in_new
-          </span>
-        </a>
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 shrink-0 w-full md:w-auto">
+          {onOpenFeedback && (
+            <button
+              type="button"
+              onClick={onOpenFeedback}
+              className="w-full sm:w-auto min-h-[44px] inline-flex items-center justify-center gap-2 rounded-full border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface px-4 py-2.5 font-label text-label-lg hover:bg-light-surface-container dark:hover:bg-dark-surface-container-high transition-colors shrink-0 whitespace-nowrap"
+            >
+              <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
+                rate_review
+              </span>
+              <span>Share feedback</span>
+            </button>
+          )}
+          <a
+            href={APEXSTUDY_SUPPORT_WHATSAPP_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="w-full sm:w-auto min-h-[44px] inline-flex items-center justify-center gap-2 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary px-5 py-2.5 font-label text-label-lg hover:bg-light-primary-container transition-colors shrink-0 whitespace-nowrap"
+          >
+            <span className="material-symbols-outlined text-[19px]" aria-hidden="true">
+              forum
+            </span>
+            <span>ApexStudy AI Support</span>
+            <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
+              open_in_new
+            </span>
+          </a>
+        </div>
       </section>
 
       {/* 4b. Private Founder Analytics & Key Health (Strictly gated to founder email + server Clerk verification) */}

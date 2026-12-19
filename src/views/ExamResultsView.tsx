@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { AIReviewReport, ExamAttempt, Workspace } from '../types';
 import { generateAIReviewApi } from '../lib/api';
 
@@ -9,6 +9,11 @@ interface ExamResultsViewProps {
   onUpdateAttempt: (updated: ExamAttempt) => void;
   onStartTargetedRevision: (attempt: ExamAttempt, priorities: string[]) => Promise<void>;
   onRetakeExam: () => void;
+  onFeedbackMilestone?: (ctx: {
+    triggerSource: 'exam_results';
+    courseTitle: string;
+    workspaceId: string;
+  }) => void;
 }
 
 function formatDuration(seconds: number): string {
@@ -31,10 +36,23 @@ export function ExamResultsView({
   onUpdateAttempt,
   onStartTargetedRevision,
   onRetakeExam,
+  onFeedbackMilestone,
 }: ExamResultsViewProps) {
   const [isGeneratingReview, setIsGeneratingReview] = useState(false);
   const [isStartingRevision, setIsStartingRevision] = useState(false);
   const [error, setError] = useState('');
+
+  useEffect(() => {
+    if (!onFeedbackMilestone) return;
+    const timer = window.setTimeout(() => {
+      onFeedbackMilestone({
+        triggerSource: 'exam_results',
+        courseTitle: workspace.title,
+        workspaceId: workspace.id,
+      });
+    }, 2500);
+    return () => window.clearTimeout(timer);
+  }, [attempt.id, onFeedbackMilestone, workspace.id, workspace.title]);
 
   const hasActiveRevision = Boolean(
     workspace.activeRevisionSession &&

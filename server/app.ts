@@ -39,6 +39,7 @@ import { isSupabaseConfigured, hasSupabaseServiceRole, supabaseAdmin } from './s
 import { verifyFounderRequest } from './clerkAuth.js';
 import { isPaystackConfigured } from './paystack.js';
 import { USD_TO_NGN_RATE } from './subscriptionEngine.js';
+import { handleGetAdminFeedback, handleSubmitFeedback } from './feedbackRouter.js';
 import { clerkMiddleware } from '@clerk/express';
 
 function sanitizeClerkKey(raw: string | undefined, expectedPrefixes: string[]): string | null {
@@ -600,6 +601,10 @@ app.get('/api/workspaces', handleListWorkspaces);
 app.put('/api/workspaces', handleSyncAllWorkspaces);
 app.put('/api/workspaces/:id', handleUpsertWorkspace);
 app.delete('/api/workspaces/:id', handleDeleteWorkspace);
+
+// Student Feedback Submission & Private Founder Feedback Inbox
+app.post('/api/feedback', handleSubmitFeedback);
+app.get('/api/admin/feedback', handleGetAdminFeedback);
 
 // 1. Extract & validate uploaded material
 app.post('/api/materials/extract', async (req, res) => {

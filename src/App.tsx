@@ -53,6 +53,12 @@ import { ExamActiveView } from './views/ExamActiveView';
 import { ExamResultsView } from './views/ExamResultsView';
 import { TargetedRevisionView } from './views/TargetedRevisionView';
 import { SettingsView } from './views/SettingsView';
+import { FeedbackPromptCard, FeedbackPromptContext } from './components/FeedbackPromptCard';
+import {
+  canAutoPromptFeedback,
+  markFeedbackDismissed,
+  markFeedbackSubmitted,
+} from './lib/feedbackPrompt';
 
 function buildPreparedCourseWorkspace(
   course: PreparedCourse,
@@ -156,6 +162,7 @@ function AuthenticatedApp() {
   const getTokenRef = useRef(getToken);
   getTokenRef.current = getToken;
 
+  const [feedbackPrompt, setFeedbackPrompt] = useState<FeedbackPromptContext | null>(null);
   const syncTimersRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
   const pendingWorkspacesRef = useRef<Map<string, Workspace>>(new Map());
 
@@ -960,6 +967,11 @@ function AuthenticatedApp() {
           onUpdateWorkspace={handleUpdateWorkspace}
           onDeleteWorkspace={handleDeleteWorkspace}
           onOpenExamSetup={() => setView('exam-setup')}
+          onFeedbackMilestone={(ctx) => {
+            if (!user || feedbackPrompt) return;
+            if (!canAutoPromptFeedback(user.id)) return;
+            setFeedbackPrompt(ctx);
+          }}
         />
       )}
 
@@ -996,6 +1008,11 @@ function AuthenticatedApp() {
           onUpdateAttempt={handleSaveAttempt}
           onStartTargetedRevision={handleStartTargetedRevision}
           onRetakeExam={() => setView('exam-setup')}
+          onFeedbackMilestone={(ctx) => {
+            if (!user || feedbackPrompt) return;
+            if (!canAutoPromptFeedback(user.id)) return;
+            setFeedbackPrompt(ctx);
+          }}
         />
       )}
 
@@ -1034,10 +1051,34 @@ function AuthenticatedApp() {
           }}
           onUpdateUser={handleUpdateUser}
           onReplayOnboarding={() => setView('onboarding')}
+          onOpenFeedback={() =>
+            setFeedbackPrompt({
+              triggerSource: 'manual_settings',
+              courseTitle: activeWorkspace?.title,
+              workspaceId: activeWorkspace?.id,
+              manual: true,
+            })
+          }
           initialOpenUpgradeModal={openUpgradeModalOnSettings}
           onConsumedUpgradeModal={() => setOpenUpgradeModalOnSettings(false)}
           onSignOut={handleSignOut}
           onDeleteAccount={handleDeleteAccount}
+        />
+      )}
+
+      {feedbackPrompt && view !== 'exam-active' && (
+        <FeedbackPromptCard
+          context={feedbackPrompt}
+          studentName={user.fullName}
+          onDismiss={() => {
+            if (!feedbackPrompt.manual) {
+              markFeedbackDismissed(user.id);
+            }
+            setFeedbackPrompt(null);
+          }}
+          onSubmitted={() => {
+            markFeedbackSubmitted(user.id);
+          }}
         />
       )}
 
