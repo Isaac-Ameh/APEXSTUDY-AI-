@@ -95,3 +95,58 @@ export async function lookupSupabaseProfileId(clerkUserId: string): Promise<{
 
   return { profileId: data?.id || null, schemaMissing: false };
 }
+
+const DEFAULT_FOUNDER_EMAILS = ['mularn622@gmail.com'];
+
+export function getFounderAdminEmails(): string[] {
+  const configured = (process.env.FOUNDER_ADMIN_EMAILS || '')
+    .split(/[\s,;]+/)
+    .map((e) => e.trim().toLowerCase())
+    .filter(Boolean);
+  return Array.from(new Set([...DEFAULT_FOUNDER_EMAILS, ...configured]));
+}
+
+export function isFounderEmail(email?: string | null): boolean {
+  if (!email) return false;
+  const normalized = email.trim().toLowerCase();
+  return getFounderAdminEmails().includes(normalized);
+}
+
+export async function verifyFounderRequest(
+  req: Request
+): Promise<
+  | { ok: true; email: string; clerkUserId: string }
+  | { ok: false; status: 401 | 403; error: string }
+> {
+  if (!isClerkBackendEnabled()) {
+    return {
+      ok: false,
+      status: 403,
+      error: 'Founder analytics requires Clerk authentication to be configured on the server.',
+    };
+  }
+
+  const clerkUserId = await resolveVerifiedClerkUserId(req);
+  if (!clerkUserId) {
+    return {
+      ok: false,
+      status: 401,
+      error: 'Authentication required.',
+    };
+  }
+
+  const verifiedEmail = await resolveVerifiedClerkEmail(clerkUserId);
+  if (!verifiedEmail || !isFounderEmail(verifiedEmail)) {
+    return {
+      ok: false,
+      status: 403,
+      error: 'Forbidden: founder access required.',
+    };
+  }
+
+  return {
+    ok: true,
+    email: verifiedEmail,
+    clerkUserId,
+  };
+}

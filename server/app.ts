@@ -36,6 +36,9 @@ import {
   handleUpsertWorkspace,
 } from './workspaceRouter.js';
 import { isSupabaseConfigured, hasSupabaseServiceRole, supabaseAdmin } from './supabaseClient.js';
+import { verifyFounderRequest } from './clerkAuth.js';
+import { isPaystackConfigured } from './paystack.js';
+import { USD_TO_NGN_RATE } from './subscriptionEngine.js';
 import { clerkMiddleware } from '@clerk/express';
 
 function sanitizeClerkKey(raw: string | undefined, expectedPrefixes: string[]): string | null {
@@ -235,6 +238,9 @@ app.get('/api/health', async (_req, res) => {
     health: report.primary.health,
     groqKeyCount,
     groqKeysAvailable,
+    groqFreeKeyCount: report.freeGroqKeyCount,
+    groqPaidKeyCount: report.paidGroqKeyCount,
+    paidRoutingMode: report.paidRoutingMode,
     geminiConfigured: report.geminiConfigured,
     independentFallbackConfigured: report.independentFallbackConfigured,
     clerkConfigured: isClerkBackendConfigured,
@@ -244,12 +250,6 @@ app.get('/api/health', async (_req, res) => {
     supabaseTablesReady,
     supabaseStatusMessage,
   });
-});
-
-// Production provider, credential pool, rate-limit & usage monitoring endpoint (zero secrets)
-app.get('/api/ai/health', (_req, res) => {
-  const orchestrator = getAiOrchestrator();
-  res.json(orchestrator.getHealthReport());
 });
 
 if (isClerkBackendConfigured && clerkPublishableKey && clerkSecretKey) {
@@ -292,6 +292,247 @@ if (isClerkBackendConfigured && clerkPublishableKey && clerkSecretKey) {
     '[auth] Clerk backend verification disabled: set valid CLERK_PUBLISHABLE_KEY (or VITE_CLERK_PUBLISHABLE_KEY) and CLERK_SECRET_KEY in environment secrets.'
   );
 }
+
+// Private founder-only AI provider, credential pool & live usage health endpoint
+app.get('/api/ai/health', async (req, res) => {
+  const founderCheck = await verifyFounderRequest(req);
+  if (!founderCheck.ok) {
+    return res.status(founderCheck.status).json({ error: founderCheck.error });
+  }
+  const orchestrator = getAiOrchestrator();
+  return res.json(orchestrator.getHealthReport());
+});
+
+// Private founder-only Usage, Key Health & Paystack Revenue Analytics Dashboard
+app.get('/api/admin/usage-dashboard', async (req, res) => {
+  const founderCheck = await verifyFounderRequest(req);
+  if (!founderCheck.ok) {
+    return res.status(founderCheck.status).json({ error: founderCheck.error });
+  }
+
+  const orchestrator = getAiOrchestrator();
+  const healthReport = orchestrator.getHealthReport();
+  const paystackSecret = (process.env.PAYSTACK_SECRET_KEY || '').trim();
+  const paystackMode: 'live' | 'test' | 'unconfigured' = !isPaystackConfigured()
+    ? 'unconfigured'
+    : paystackSecret.startsWith('sk_live_')
+      ? 'live'
+      : 'test';
+
+  const thirtyDaysAgoIso = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
+
+  let dataSource: 'supabase_30d' | 'memory_session' = 'memory_session';
+  let totalUsers = 0;
+  let activeSubscribers = { free: 0, pro: 0, plus: 0 };
+  let revenue30dNgn = 0;
+  let successfulPayments30d = 0;
+
+  let usage30d = {
+    totalRequests: healthReport.usageSummary.totalRequests,
+    totalTokens:
+      healthReport.usageSummary.totalInputTokens + healthReport.usageSummary.totalOutputTokens,
+    estimatedCostUsd: healthReport.usageSummary.totalEstimatedCostUsd,
+    estimatedCostNgn: healthReport.usageSummary.totalEstimatedCostNgn,
+    byPlan: healthReport.usageSummary.byPlan,
+    byProvider: healthReport.usageSummary.byProvider,
+  };
+
+  let recentRecords: Array<{
+    timestamp: string;
+    endpointTag: string;
+    planId: string;
+    provider: string;
+    model: string;
+    totalTokens: number;
+    estimatedCostUsd: number;
+    estimatedCostNgn: number;
+    durationMs: number;
+    status: string;
+    credentialId?: string;
+  }> = healthReport.recentUsage.slice(0, 20).map((r) => ({
+    timestamp: r.timestamp,
+    endpointTag: r.endpointTag,
+    planId: r.studentPlan || 'free',
+    provider: r.provider,
+    model: r.model,
+    totalTokens: r.totalTokens || r.inputTokens + r.outputTokens,
+    estimatedCostUsd: r.estimatedCostUsd,
+    estimatedCostNgn: r.estimatedCostNgn ?? Number((r.estimatedCostUsd * USD_TO_NGN_RATE).toFixed(4)),
+    durationMs: r.durationMs,
+    status: r.status,
+    credentialId: r.credentialId,
+  }));
+
+  if (isSupabaseConfigured()) {
+    try {
+      const [profilesRes, subsRes, paymentsRes, usageRes] = await Promise.all([
+        supabaseAdmin.from('user_profiles').select('id', { count: 'exact', head: true }),
+        supabaseAdmin
+          .from('user_subscriptions')
+          .select('plan_id, status')
+          .eq('status', 'active'),
+        supabaseAdmin
+          .from('payment_transactions')
+          .select('amount_ngn, status')
+          .eq('status', 'success')
+          .gte('created_at', thirtyDaysAgoIso),
+        supabaseAdmin
+          .from('ai_usage_records')
+          .select(
+            'timestamp, endpoint_tag, plan_id, provider, model, total_tokens, input_tokens, output_tokens, estimated_cost_usd, estimated_cost_ngn, duration_ms, status'
+          )
+          .gte('timestamp', thirtyDaysAgoIso)
+          .order('timestamp', { ascending: false })
+          .limit(2000),
+      ]);
+
+      if (!profilesRes.error && typeof profilesRes.count === 'number') {
+        totalUsers = profilesRes.count;
+      }
+
+      if (!subsRes.error && Array.isArray(subsRes.data)) {
+        for (const row of subsRes.data) {
+          const pid: 'free' | 'pro' | 'plus' =
+            row.plan_id === 'pro' ? 'pro' : row.plan_id === 'plus' ? 'plus' : 'free';
+          activeSubscribers[pid] += 1;
+        }
+      }
+
+      if (!paymentsRes.error && Array.isArray(paymentsRes.data)) {
+        successfulPayments30d = paymentsRes.data.length;
+        for (const p of paymentsRes.data) {
+          revenue30dNgn += Number(p.amount_ngn || 0);
+        }
+      }
+
+      if (!usageRes.error && Array.isArray(usageRes.data)) {
+        dataSource = 'supabase_30d';
+        const byPlan = {
+          free: { requests: 0, tokens: 0, estimatedCostUsd: 0, estimatedCostNgn: 0 },
+          pro: { requests: 0, tokens: 0, estimatedCostUsd: 0, estimatedCostNgn: 0 },
+          plus: { requests: 0, tokens: 0, estimatedCostUsd: 0, estimatedCostNgn: 0 },
+        };
+        const byProvider: Record<
+          string,
+          { requests: number; tokens: number; estimatedCostUsd: number; estimatedCostNgn: number }
+        > = {};
+
+        let totalTokens = 0;
+        let totalCostUsd = 0;
+        let totalCostNgn = 0;
+
+        for (const row of usageRes.data) {
+          const tokens =
+            Number(row.total_tokens || 0) ||
+            Number(row.input_tokens || 0) + Number(row.output_tokens || 0);
+          const costUsd = Number(row.estimated_cost_usd || 0);
+          const costNgn =
+            Number(row.estimated_cost_ngn || 0) || Number((costUsd * USD_TO_NGN_RATE).toFixed(4));
+          totalTokens += tokens;
+          totalCostUsd += costUsd;
+          totalCostNgn += costNgn;
+
+          const planKey: 'free' | 'pro' | 'plus' =
+            row.plan_id === 'pro' || row.plan_id === 'plus' ? row.plan_id : 'free';
+          byPlan[planKey].requests += 1;
+          byPlan[planKey].tokens += tokens;
+          byPlan[planKey].estimatedCostUsd += costUsd;
+          byPlan[planKey].estimatedCostNgn += costNgn;
+
+          const provKey = String(row.provider || 'unknown');
+          if (!byProvider[provKey]) {
+            byProvider[provKey] = { requests: 0, tokens: 0, estimatedCostUsd: 0, estimatedCostNgn: 0 };
+          }
+          byProvider[provKey].requests += 1;
+          byProvider[provKey].tokens += tokens;
+          byProvider[provKey].estimatedCostUsd += costUsd;
+          byProvider[provKey].estimatedCostNgn += costNgn;
+        }
+
+        for (const bucket of Object.values(byPlan)) {
+          bucket.estimatedCostUsd = Number(bucket.estimatedCostUsd.toFixed(6));
+          bucket.estimatedCostNgn = Number(bucket.estimatedCostNgn.toFixed(2));
+        }
+        for (const bucket of Object.values(byProvider)) {
+          bucket.estimatedCostUsd = Number(bucket.estimatedCostUsd.toFixed(6));
+          bucket.estimatedCostNgn = Number(bucket.estimatedCostNgn.toFixed(2));
+        }
+
+        usage30d = {
+          totalRequests: usageRes.data.length,
+          totalTokens,
+          estimatedCostUsd: Number(totalCostUsd.toFixed(6)),
+          estimatedCostNgn: Number(totalCostNgn.toFixed(2)),
+          byPlan,
+          byProvider,
+        };
+
+        if (usageRes.data.length > 0) {
+          recentRecords = usageRes.data.slice(0, 20).map((row) => {
+            const costUsd = Number(row.estimated_cost_usd || 0);
+            const costNgn =
+              Number(row.estimated_cost_ngn || 0) || Number((costUsd * USD_TO_NGN_RATE).toFixed(4));
+            return {
+              timestamp: String(row.timestamp || new Date().toISOString()),
+              endpointTag: String(row.endpoint_tag || 'ai.request'),
+              planId: String(row.plan_id || 'free'),
+              provider: String(row.provider || 'groq'),
+              model: String(row.model || ''),
+              totalTokens:
+                Number(row.total_tokens || 0) ||
+                Number(row.input_tokens || 0) + Number(row.output_tokens || 0),
+              estimatedCostUsd: costUsd,
+              estimatedCostNgn: costNgn,
+              durationMs: Number(row.duration_ms || 0),
+              status: String(row.status || 'completed'),
+            };
+          });
+        }
+      }
+    } catch (err) {
+      console.warn(
+        '[Admin Dashboard] Supabase query failed, falling back to live memory tracker:',
+        err instanceof Error ? err.message : String(err)
+      );
+    }
+  }
+
+  const netMarginNgn = Number((revenue30dNgn - usage30d.estimatedCostNgn).toFixed(2));
+  const netMarginPct =
+    revenue30dNgn > 0 ? Number(((netMarginNgn / revenue30dNgn) * 100).toFixed(1)) : null;
+
+  return res.json({
+    ok: true,
+    generatedAt: new Date().toISOString(),
+    founderEmail: founderCheck.email,
+    dataSource,
+    usdToNgnRate: USD_TO_NGN_RATE,
+    routing: {
+      freeGroqKeyCount: healthReport.freeGroqKeyCount,
+      paidGroqKeyCount: healthReport.paidGroqKeyCount,
+      paidRoutingMode: healthReport.paidRoutingMode,
+      geminiConfigured: healthReport.geminiConfigured,
+      geminiPolicy: 'pro_and_plus_only',
+      activeFallbackProvider: healthReport.activeFallbackProvider,
+      paystackMode,
+      primaryHealth: healthReport.primary.health,
+      credentials: healthReport.primary.credentials,
+    },
+    business30d: {
+      totalUsers,
+      activeSubscribers,
+      revenue30dNgn,
+      successfulPayments30d,
+      aiSpend30dUsd: usage30d.estimatedCostUsd,
+      aiSpend30dNgn: usage30d.estimatedCostNgn,
+      netMarginNgn,
+      netMarginPct,
+    },
+    usage30d,
+    liveSessionSummary: healthReport.usageSummary,
+    recentRecords,
+  });
+});
 
 // Voice dictation speech-to-text endpoint (Groq Whisper with Gemini audio fallback)
 app.post('/api/audio/transcribe', async (req, res) => {
@@ -736,6 +977,8 @@ Otherwise set readable=true, estimate unitSummary (e.g., "12 pages" or "15 past 
             base64Data,
             prompt: extractPrompt,
             jsonSchema: extractSchema,
+            studentPlan: uploadQuota.aiOptions.studentPlan,
+            allowPaidFallback: uploadQuota.aiOptions.allowPaidFallback,
           })
         : await provider.generateResponse({
             requestId: req.body?.requestId,

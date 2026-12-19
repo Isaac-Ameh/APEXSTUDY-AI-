@@ -13,11 +13,14 @@ import {
 import { computeInitials } from '../lib/storage';
 import { startSubscriptionCheckoutApi, verifySubscriptionPaymentApi } from '../lib/api';
 import { APEXSTUDY_SUPPORT_WHATSAPP_URL } from '../components/ApexBrandLogo';
+import { FounderAnalyticsPanel } from '../components/FounderAnalyticsPanel';
 import {
   FACULTY_OPTIONS,
   LEARNING_STYLE_OPTIONS,
   STUDY_GOAL_OPTIONS,
 } from '../lib/onboarding';
+
+const FOUNDER_EMAIL = 'mularn622@gmail.com';
 
 interface SettingsViewProps {
   user: UserAccount;
@@ -845,6 +848,11 @@ export function SettingsView({
           </span>
         </a>
       </section>
+
+      {/* 4b. Private Founder Analytics & Key Health (Strictly gated to founder email + server Clerk verification) */}
+      {user.email.trim().toLowerCase() === FOUNDER_EMAIL && (
+        <FounderAnalyticsPanel founderEmail={user.email.trim().toLowerCase()} />
+      )}
 
       {/* 5. Account Actions */}
       <section className="rounded-md bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-4 md:p-6 flex flex-col md:flex-row md:items-center justify-between gap-3.5 md:gap-6">

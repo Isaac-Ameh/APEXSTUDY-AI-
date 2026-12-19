@@ -8,10 +8,10 @@ interface ModelPricePerMillion {
 }
 
 const MODEL_PRICING: Record<string, ModelPricePerMillion> = {
-  [GROQ_CONFIG.primaryModel]: { inputUsd: 0.33, outputUsd: 0.71 },
-  'openai/gpt-oss-120b': { inputUsd: 0.33, outputUsd: 0.71 },
-  [GROQ_CONFIG.secondaryModel]: { inputUsd: 0.17, outputUsd: 0.36 },
-  'openai/gpt-oss-20b': { inputUsd: 0.17, outputUsd: 0.36 },
+  [GROQ_CONFIG.primaryModel]: { inputUsd: 0.15, outputUsd: 0.6 },
+  'openai/gpt-oss-120b': { inputUsd: 0.15, outputUsd: 0.6 },
+  [GROQ_CONFIG.secondaryModel]: { inputUsd: 0.075, outputUsd: 0.3 },
+  'openai/gpt-oss-20b': { inputUsd: 0.075, outputUsd: 0.3 },
   [GROQ_CONFIG.visionModel]: { inputUsd: 0.11, outputUsd: 0.34 },
   'meta-llama/llama-4-scout-17b-16e-instruct': { inputUsd: 0.11, outputUsd: 0.34 },
   'meta-llama/llama-4-maverick-17b-128e-instruct': { inputUsd: 0.2, outputUsd: 0.6 },
@@ -45,6 +45,13 @@ export function calculateEstimatedCostNgn(costUsd: number): number {
 }
 
 type UsageRecordListener = (record: UsageAuditRecord) => void | Promise<void>;
+
+export interface UsageBucketSummary {
+  requests: number;
+  tokens: number;
+  estimatedCostUsd: number;
+  estimatedCostNgn: number;
+}
 
 export class UsageTracker {
   private records: UsageAuditRecord[] = [];
@@ -99,21 +106,58 @@ export class UsageTracker {
     totalOutputTokens: number;
     totalEstimatedCostUsd: number;
     totalEstimatedCostNgn: number;
+    byPlan: Record<'free' | 'pro' | 'plus', UsageBucketSummary>;
+    byProvider: Record<string, UsageBucketSummary>;
   } {
     let totalInputTokens = 0;
     let totalOutputTokens = 0;
     let totalEstimatedCostUsd = 0;
+
+    const byPlan: Record<'free' | 'pro' | 'plus', UsageBucketSummary> = {
+      free: { requests: 0, tokens: 0, estimatedCostUsd: 0, estimatedCostNgn: 0 },
+      pro: { requests: 0, tokens: 0, estimatedCostUsd: 0, estimatedCostNgn: 0 },
+      plus: { requests: 0, tokens: 0, estimatedCostUsd: 0, estimatedCostNgn: 0 },
+    };
+    const byProvider: Record<string, UsageBucketSummary> = {};
+
     for (const r of this.records) {
       totalInputTokens += r.inputTokens;
       totalOutputTokens += r.outputTokens;
       totalEstimatedCostUsd += r.estimatedCostUsd;
+
+      const planKey: 'free' | 'pro' | 'plus' =
+        r.studentPlan === 'pro' || r.studentPlan === 'plus' ? r.studentPlan : 'free';
+      const tokens = r.totalTokens || r.inputTokens + r.outputTokens;
+      byPlan[planKey].requests += 1;
+      byPlan[planKey].tokens += tokens;
+      byPlan[planKey].estimatedCostUsd += r.estimatedCostUsd;
+
+      const providerKey = r.provider || 'unknown';
+      if (!byProvider[providerKey]) {
+        byProvider[providerKey] = { requests: 0, tokens: 0, estimatedCostUsd: 0, estimatedCostNgn: 0 };
+      }
+      byProvider[providerKey].requests += 1;
+      byProvider[providerKey].tokens += tokens;
+      byProvider[providerKey].estimatedCostUsd += r.estimatedCostUsd;
     }
+
+    for (const bucket of Object.values(byPlan)) {
+      bucket.estimatedCostUsd = Number(bucket.estimatedCostUsd.toFixed(6));
+      bucket.estimatedCostNgn = calculateEstimatedCostNgn(bucket.estimatedCostUsd);
+    }
+    for (const bucket of Object.values(byProvider)) {
+      bucket.estimatedCostUsd = Number(bucket.estimatedCostUsd.toFixed(6));
+      bucket.estimatedCostNgn = calculateEstimatedCostNgn(bucket.estimatedCostUsd);
+    }
+
     return {
       totalRequests: this.records.length,
       totalInputTokens,
       totalOutputTokens,
       totalEstimatedCostUsd: Number(totalEstimatedCostUsd.toFixed(6)),
       totalEstimatedCostNgn: calculateEstimatedCostNgn(totalEstimatedCostUsd),
+      byPlan,
+      byProvider,
     };
   }
 }

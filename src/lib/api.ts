@@ -624,3 +624,85 @@ export async function verifySubscriptionPaymentApi(payload: {
   return postJson('/api/subscription/verify', payload);
 }
 
+export interface FounderUsageBucket {
+  requests: number;
+  tokens: number;
+  estimatedCostUsd: number;
+  estimatedCostNgn: number;
+}
+
+export interface FounderCredentialHealth {
+  id: string;
+  pool: 'free' | 'paid';
+  health: 'AVAILABLE' | 'DEGRADED' | 'COOLDOWN' | 'DISABLED';
+  cooldownUntil: number | null;
+  consecutiveFailures: number;
+  lastErrorCode: string | null;
+  lastErrorAt: number | null;
+  lastSuccessAt: number | null;
+}
+
+export interface FounderUsageDashboard {
+  ok: boolean;
+  generatedAt: string;
+  founderEmail: string;
+  dataSource: 'supabase_30d' | 'memory_session';
+  usdToNgnRate: number;
+  routing: {
+    freeGroqKeyCount: number;
+    paidGroqKeyCount: number;
+    paidRoutingMode: 'isolated_paid_pool' | 'shared_free_pool_fallback';
+    geminiConfigured: boolean;
+    geminiPolicy: 'pro_and_plus_only';
+    activeFallbackProvider: 'gemini' | 'grok' | null;
+    paystackMode: 'live' | 'test' | 'unconfigured';
+    primaryHealth: 'HEALTHY' | 'DEGRADED' | 'UNAVAILABLE';
+    credentials: FounderCredentialHealth[];
+  };
+  business30d: {
+    totalUsers: number;
+    activeSubscribers: { free: number; pro: number; plus: number };
+    revenue30dNgn: number;
+    successfulPayments30d: number;
+    aiSpend30dUsd: number;
+    aiSpend30dNgn: number;
+    netMarginNgn: number;
+    netMarginPct: number | null;
+  };
+  usage30d: {
+    totalRequests: number;
+    totalTokens: number;
+    estimatedCostUsd: number;
+    estimatedCostNgn: number;
+    byPlan: Record<'free' | 'pro' | 'plus', FounderUsageBucket>;
+    byProvider: Record<string, FounderUsageBucket>;
+  };
+  recentRecords: Array<{
+    timestamp: string;
+    endpointTag: string;
+    planId: string;
+    provider: string;
+    model: string;
+    totalTokens: number;
+    estimatedCostUsd: number;
+    estimatedCostNgn: number;
+    durationMs: number;
+    status: string;
+    credentialId?: string;
+  }>;
+}
+
+export async function fetchFounderUsageDashboardApi(): Promise<FounderUsageDashboard> {
+  const authHeaders = await getAuthHeaders();
+  const res = await fetch('/api/admin/usage-dashboard', {
+    method: 'GET',
+    headers: authHeaders,
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(data?.error || `Failed to load founder dashboard (${res.status})`);
+  }
+  return data as FounderUsageDashboard;
+}
+
+

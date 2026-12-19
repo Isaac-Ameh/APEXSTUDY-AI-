@@ -70,7 +70,7 @@ function sanitizeGroqSecret(raw: string | undefined): string {
   const eqIndex = value.indexOf('=');
   if (eqIndex > 0) {
     const prefix = value.slice(0, eqIndex).trim();
-    if (/^GROQ_(?:API_)?KEY(_\d+)?$/i.test(prefix)) {
+    if (/^GROQ_(?:PAID_)?(?:API_)?KEY(_\d+)?$/i.test(prefix)) {
       value = value.slice(eqIndex + 1).trim().replace(/^["']+|["']+$/g, '').trim();
     }
   }
@@ -81,20 +81,33 @@ function sanitizeGroqSecret(raw: string | undefined): string {
 export function loadGroqCredentialsFromEnv(): CredentialRecord[] {
   const loaded: CredentialRecord[] = [];
   const seenSecrets = new Set<string>();
-  const usedSlots = new Set<number>();
+  const usedPaidSlots = new Set<number>();
+  const usedFreeSlots = new Set<number>();
 
-  const pushCredential = (slot: number, id: string, rawSecret: string, explicitOrgGroup?: string) => {
+  const pushCredential = (
+    pool: 'free' | 'paid',
+    slot: number,
+    id: string,
+    rawSecret: string,
+    explicitOrgGroup?: string
+  ) => {
     const secret = sanitizeGroqSecret(rawSecret);
     if (!secret || seenSecrets.has(secret)) return;
     seenSecrets.add(secret);
-    usedSlots.add(slot);
+    if (pool === 'paid') {
+      usedPaidSlots.add(slot);
+    } else {
+      usedFreeSlots.add(slot);
+    }
     // Isolate each key into its own org bucket by default so rate-limiting one key
     // immediately rotates to the remaining keys instead of blocking the entire pool.
-    // Explicit GROQ_ORG_GROUP_<slot> still groups keys that intentionally share an org.
-    const orgGroup = (explicitOrgGroup || '').trim() || `groq-org-${slot}`;
+    // Paid keys are strictly isolated in their own pool & org namespace so Free users never touch them.
+    const defaultOrg = pool === 'paid' ? `groq-paid-org-${slot}` : `groq-org-${slot}`;
+    const orgGroup = (explicitOrgGroup || '').trim() || defaultOrg;
     loaded.push({
       id,
       slot,
+      pool,
       secret,
       orgGroup,
       health: 'AVAILABLE',
@@ -107,7 +120,57 @@ export function loadGroqCredentialsFromEnv(): CredentialRecord[] {
     });
   };
 
-  // 1. Dynamically load ALL numbered env vars: GROQ_API_KEY_1..N and GROQ_KEY_1..N (no cap)
+  // --- PAID POOL (loaded first so a key declared as paid can NEVER leak into the free pool) ---
+  // 1a. Numbered paid env vars: GROQ_PAID_API_KEY_1..N and GROQ_PAID_KEY_1..N
+  const numberedPaidEntries: Array<{ slot: number; envKey: string }> = [];
+  for (const envKey of Object.keys(process.env)) {
+    const match = envKey.match(/^GROQ_PAID_(?:API_)?KEY_(\d+)$/);
+    if (!match) continue;
+    const slot = Number(match[1]);
+    if (Number.isInteger(slot) && slot > 0) {
+      numberedPaidEntries.push({ slot, envKey });
+    }
+  }
+  numberedPaidEntries.sort((a, b) => a.slot - b.slot || a.envKey.localeCompare(b.envKey));
+
+  for (const { slot, envKey } of numberedPaidEntries) {
+    let assignedSlot = slot;
+    while (usedPaidSlots.has(assignedSlot)) assignedSlot += 1;
+    pushCredential(
+      'paid',
+      assignedSlot,
+      `groq_paid_key_${assignedSlot}`,
+      process.env[envKey] || '',
+      process.env[`GROQ_PAID_ORG_GROUP_${slot}`]
+    );
+  }
+
+  // 1b. Single paid key env vars: GROQ_PAID_API_KEY / GROQ_PAID_KEY
+  for (const singlePaid of [process.env.GROQ_PAID_API_KEY || '', process.env.GROQ_PAID_KEY || '']) {
+    if (!singlePaid.trim()) continue;
+    let slot = 1;
+    while (usedPaidSlots.has(slot)) slot += 1;
+    pushCredential('paid', slot, `groq_paid_key_${slot}`, singlePaid);
+  }
+
+  // 1c. Bulk paid key list env vars: GROQ_PAID_KEYS / GROQ_PAID_API_KEYS
+  let nextPaidSlot = usedPaidSlots.size > 0 ? Math.max(...Array.from(usedPaidSlots)) + 1 : 1;
+  for (const bulkRaw of [process.env.GROQ_PAID_KEYS || '', process.env.GROQ_PAID_API_KEYS || '']) {
+    if (!bulkRaw.trim()) continue;
+    const tokens = bulkRaw
+      .split(/[\s,;]+/)
+      .map((t) => t.trim())
+      .filter(Boolean);
+    for (const token of tokens) {
+      while (usedPaidSlots.has(nextPaidSlot)) nextPaidSlot += 1;
+      const prevCount = loaded.length;
+      pushCredential('paid', nextPaidSlot, `groq_paid_key_${nextPaidSlot}`, token);
+      if (loaded.length > prevCount) nextPaidSlot += 1;
+    }
+  }
+
+  // --- FREE POOL (used exclusively by Free users; also fallback if no paid key is configured yet) ---
+  // 2a. Dynamically load ALL numbered env vars: GROQ_API_KEY_1..N and GROQ_KEY_1..N (no cap)
   const numberedEntries: Array<{ slot: number; envKey: string }> = [];
   for (const envKey of Object.keys(process.env)) {
     const match = envKey.match(/^GROQ_(?:API_)?KEY_(\d+)$/);
@@ -121,8 +184,9 @@ export function loadGroqCredentialsFromEnv(): CredentialRecord[] {
 
   for (const { slot, envKey } of numberedEntries) {
     let assignedSlot = slot;
-    while (usedSlots.has(assignedSlot)) assignedSlot += 1;
+    while (usedFreeSlots.has(assignedSlot)) assignedSlot += 1;
     pushCredential(
+      'free',
       assignedSlot,
       `groq_key_${assignedSlot}`,
       process.env[envKey] || '',
@@ -130,9 +194,9 @@ export function loadGroqCredentialsFromEnv(): CredentialRecord[] {
     );
   }
 
-  // 2. Load bulk list env vars: GROQ_KEYS and GROQ_API_KEYS (comma, semicolon, or newline separated)
+  // 2b. Load bulk list env vars: GROQ_KEYS and GROQ_API_KEYS (comma, semicolon, or newline separated)
   const bulkSources = [process.env.GROQ_KEYS || '', process.env.GROQ_API_KEYS || ''];
-  let nextSlot = usedSlots.size > 0 ? Math.max(...Array.from(usedSlots)) + 1 : 1;
+  let nextSlot = usedFreeSlots.size > 0 ? Math.max(...Array.from(usedFreeSlots)) + 1 : 1;
   for (const bulkRaw of bulkSources) {
     if (!bulkRaw.trim()) continue;
     const bulkTokens = bulkRaw
@@ -140,21 +204,26 @@ export function loadGroqCredentialsFromEnv(): CredentialRecord[] {
       .map((token) => token.trim())
       .filter(Boolean);
     for (const token of bulkTokens) {
-      while (usedSlots.has(nextSlot)) nextSlot += 1;
+      while (usedFreeSlots.has(nextSlot)) nextSlot += 1;
       const prevCount = loaded.length;
-      pushCredential(nextSlot, `groq_key_pool_${nextSlot}`, token);
+      pushCredential('free', nextSlot, `groq_key_pool_${nextSlot}`, token);
       if (loaded.length > prevCount) {
         nextSlot += 1;
       }
     }
   }
 
-  // 3. Optional single-key fallback env vars (GROQ_API_KEY / GROQ_KEY)
+  // 2c. Optional single-key fallback env vars (GROQ_API_KEY / GROQ_KEY)
   for (const single of [process.env.GROQ_API_KEY || '', process.env.GROQ_KEY || '']) {
     if (!single.trim()) continue;
     let fallbackSlot = 1;
-    while (usedSlots.has(fallbackSlot)) fallbackSlot += 1;
-    pushCredential(fallbackSlot, loaded.length === 0 ? 'groq_key_default' : `groq_key_${fallbackSlot}`, single);
+    while (usedFreeSlots.has(fallbackSlot)) fallbackSlot += 1;
+    pushCredential(
+      'free',
+      fallbackSlot,
+      loaded.filter((c) => c.pool === 'free').length === 0 ? 'groq_key_default' : `groq_key_${fallbackSlot}`,
+      single
+    );
   }
 
   return loaded;
@@ -189,15 +258,21 @@ export function hasIndependentFallbackConfigured(): boolean {
 export function validateAiEnvironmentAtStartup(): {
   primaryProvider: string;
   groqCredentialCount: number;
+  groqFreeCredentialCount: number;
+  groqPaidCredentialCount: number;
   primaryModel: string;
   secondaryModel: string;
   geminiConfigured: boolean;
   independentFallbackAvailable: boolean;
 } {
   const creds = loadGroqCredentialsFromEnv();
+  const freeCount = creds.filter((c) => c.pool === 'free').length;
+  const paidCount = creds.filter((c) => c.pool === 'paid').length;
   const summary = {
     primaryProvider: 'groq',
     groqCredentialCount: creds.length,
+    groqFreeCredentialCount: freeCount,
+    groqPaidCredentialCount: paidCount,
     primaryModel: GROQ_CONFIG.primaryModel,
     secondaryModel: GROQ_CONFIG.secondaryModel,
     geminiConfigured: isGeminiConfigured(),
@@ -206,7 +281,7 @@ export function validateAiEnvironmentAtStartup(): {
 
   if (creds.length === 0 && !summary.geminiConfigured) {
     console.warn(
-      '[AI Config] No GROQ_KEYS, GROQ_API_KEYS, GROQ_API_KEY_1..N, or GEMINI_API_KEY configured. Set keys in environment variables to enable live inference.'
+      '[AI Config] No GROQ_KEYS, GROQ_API_KEYS, GROQ_API_KEY_1..N, GROQ_PAID_API_KEY, or GEMINI_API_KEY configured. Set keys in environment variables to enable live inference.'
     );
   } else {
     console.info('[AI Config] Initialized', JSON.stringify(summary));

@@ -10,9 +10,11 @@ import {
   AIProviderStreamCallbacks,
   AIProviderStreamRequest,
   AIUsageMetrics,
+  CredentialPool,
   ErrorCategory,
   NormalizedProviderError,
   RateLimitSnapshot,
+  StudentPlan,
 } from './types.js';
 import { calculateEstimatedCostUsd, UsageTracker } from './usageTracker.js';
 
@@ -568,9 +570,20 @@ export class GroqProvider implements AIProvider {
     });
   }
 
+  private resolveTargetPool(studentPlan?: StudentPlan): CredentialPool {
+    const isPaidStudent = studentPlan === 'pro' || studentPlan === 'plus';
+    // Direct Paid routing: Pro & Plus go straight to GROQ_PAID_API_KEY whenever configured.
+    // Free users ALWAYS stay strictly on the 'free' pool and can never touch paid keys.
+    if (isPaidStudent && this.credentialManager.hasPaidCredentials()) {
+      return 'paid';
+    }
+    return 'free';
+  }
+
   async generateResponse(request: AIProviderGenerateRequest): Promise<AIProviderGenerateResponse> {
     const requestId = request.requestId || `req-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
     const { model, hasImage } = await this.resolveModelForInput(request);
+    const targetPool = this.resolveTargetPool(request.studentPlan);
 
     if (this.healthManager.isCircuitOpen(this.name)) {
       const err = this.handleProviderError({
@@ -584,9 +597,9 @@ export class GroqProvider implements AIProvider {
     }
 
     const triedCredentialIds = new Set<string>();
-    const totalCreds = this.credentialManager.getCount();
+    const totalCreds = this.credentialManager.getCount(targetPool);
     // Cap per-request failover hops so a 30+ key pool rotates rapidly across keys
-    // without risking Vercel function timeout before Gemini failover triggers.
+    // without risking serverless timeout before Gemini failover triggers for paid users.
     const maxAttempts = Math.min(
       Math.max(1 + GROQ_CONFIG.maxRetriesBeforeFirstToken, Math.min(totalCreds, 8)),
       8
@@ -597,7 +610,7 @@ export class GroqProvider implements AIProvider {
 
     for (let attempt = 0; attempt < maxAttempts; attempt++) {
       const startedAt = Date.now();
-      const selection = this.credentialManager.selectCredential(triedCredentialIds, Date.now(), model);
+      const selection = this.credentialManager.selectCredential(triedCredentialIds, Date.now(), model, targetPool);
       if (!selection.credential) {
         lastError = this.handleProviderError({
           status:
@@ -691,7 +704,7 @@ export class GroqProvider implements AIProvider {
             break;
           }
 
-          const hasUnusedCred = triedCredentialIds.size < this.credentialManager.getCount();
+          const hasUnusedCred = triedCredentialIds.size < this.credentialManager.getCount(targetPool);
           const isKeySpecificFailure =
             parsedErr.category === 'RATE_LIMIT' ||
             parsedErr.category === 'QUOTA_EXHAUSTED' ||
@@ -811,6 +824,7 @@ export class GroqProvider implements AIProvider {
   }> {
     const requestId = request.requestId || `req-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
     const { model, hasImage } = await this.resolveModelForInput(request);
+    const targetPool = this.resolveTargetPool(request.studentPlan);
 
     if (this.healthManager.isCircuitOpen(this.name)) {
       const err = this.handleProviderError({
@@ -824,7 +838,7 @@ export class GroqProvider implements AIProvider {
     }
 
     const triedCredentialIds = new Set<string>();
-    const totalCreds = this.credentialManager.getCount();
+    const totalCreds = this.credentialManager.getCount(targetPool);
     const maxAttempts = Math.min(
       Math.max(1 + GROQ_CONFIG.maxRetriesBeforeFirstToken, Math.min(totalCreds, 8)),
       8
@@ -835,7 +849,7 @@ export class GroqProvider implements AIProvider {
 
     for (let attempt = 0; attempt < maxAttempts; attempt++) {
       const startedAt = Date.now();
-      const selection = this.credentialManager.selectCredential(triedCredentialIds, Date.now(), model);
+      const selection = this.credentialManager.selectCredential(triedCredentialIds, Date.now(), model, targetPool);
       if (!selection.credential) {
         lastError = this.handleProviderError({
           status:
@@ -925,7 +939,7 @@ export class GroqProvider implements AIProvider {
             break;
           }
 
-          const hasUnusedCred = triedCredentialIds.size < this.credentialManager.getCount();
+          const hasUnusedCred = triedCredentialIds.size < this.credentialManager.getCount(targetPool);
           const isKeySpecificFailure =
             parsedErr.category === 'RATE_LIMIT' ||
             parsedErr.category === 'QUOTA_EXHAUSTED' ||
@@ -1201,14 +1215,15 @@ export class GroqProvider implements AIProvider {
       });
     }
 
+    const targetPool = this.resolveTargetPool(params.studentPlan);
     const triedCredentialIds = new Set<string>();
-    const maxAttempts = Math.min(Math.max(2, this.credentialManager.getCount()), 6);
+    const maxAttempts = Math.min(Math.max(2, this.credentialManager.getCount(targetPool)), 6);
     let lastError: NormalizedProviderError | null = null;
     let retryCount = 0;
 
     for (let attempt = 0; attempt < maxAttempts; attempt++) {
       const startedAt = Date.now();
-      const selection = this.credentialManager.selectCredential(triedCredentialIds);
+      const selection = this.credentialManager.selectCredential(triedCredentialIds, Date.now(), model, targetPool);
       if (!selection.credential) {
         lastError = this.handleProviderError({
           status: selection.unavailableCategory === 'RATE_LIMIT' ? 429 : 503,

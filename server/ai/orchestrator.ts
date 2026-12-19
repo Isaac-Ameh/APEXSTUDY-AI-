@@ -76,15 +76,29 @@ export class AIOrchestrator implements AIProvider {
     );
   }
 
+  /**
+   * Strict billing isolation: Gemini & xAI fallback credits are reserved
+   * exclusively for paying Pro & Plus subscribers. Free users NEVER spend
+   * paid fallback credits — they stay strictly inside the Free Groq pool.
+   */
+  private isPaidTierRequest(
+    request?: { studentPlan?: 'free' | 'pro' | 'plus'; allowPaidFallback?: boolean }
+  ): boolean {
+    if (!request) return false;
+    if (request.allowPaidFallback === false) return false;
+    return request.studentPlan === 'pro' || request.studentPlan === 'plus';
+  }
+
   private canFallbackToGemini(
     err: NormalizedProviderError,
-    request?: { allowPaidFallback?: boolean }
+    request?: { studentPlan?: 'free' | 'pro' | 'plus'; allowPaidFallback?: boolean }
   ): boolean {
     if (!this.geminiFallbackProvider) return false;
+    if (!this.isPaidTierRequest(request)) return false;
     // Never cross providers on user abort or exceeded token budget
     if (err.category === 'ABORTED' || err.category === 'TOKEN_LIMIT') return false;
 
-    // ALWAYS automatically retry with Gemini Flash on Groq outage / 5xx / timeout / modality / missing config
+    // Automatically retry with Gemini for Pro & Plus on Groq outage / 5xx / timeout / modality / missing config
     if (
       this.isOutageOr5xxError(err) ||
       err.category === 'UNSUPPORTED_MODALITY' ||
@@ -95,14 +109,13 @@ export class AIOrchestrator implements AIProvider {
       return true;
     }
 
-    // For rate limits / TPM ceilings / quota exhaustion, always allow Gemini Flash failover
-    // (tpm_limit_exceeded means Groq's free-tier per-minute token cap was hit; Gemini handles it seamlessly)
+    // For Pro & Plus rate limits / TPM ceilings / quota exhaustion, seamlessly fail over to Gemini
     if (
       err.code === 'tpm_limit_exceeded' ||
       err.category === 'RATE_LIMIT' ||
       err.category === 'QUOTA_EXHAUSTED'
     ) {
-      return err.code === 'tpm_limit_exceeded' ? true : request?.allowPaidFallback !== false;
+      return true;
     }
 
     return false;
@@ -110,14 +123,12 @@ export class AIOrchestrator implements AIProvider {
 
   private canFallbackToIndependentProvider(
     err: NormalizedProviderError,
-    request?: { allowPaidFallback?: boolean }
+    request?: { studentPlan?: 'free' | 'pro' | 'plus'; allowPaidFallback?: boolean }
   ): boolean {
     if (!this.hasAnyFallbackProvider()) return false;
+    if (!this.isPaidTierRequest(request)) return false;
     if (err.category === 'ABORTED' || err.category === 'TOKEN_LIMIT') return false;
     if (this.canFallbackToGemini(err, request)) return true;
-    if (err.category !== 'UNSUPPORTED_MODALITY' && request?.allowPaidFallback === false) {
-      return false;
-    }
     return (
       this.isOutageOr5xxError(err) ||
       err.category === 'RATE_LIMIT' ||
@@ -159,13 +170,19 @@ export class AIOrchestrator implements AIProvider {
         const normalized = this.handleProviderError(err);
         const errMeta0 = err as { model?: string };
 
-        // Fast in-Groq model failover: when 120B hits its 8,000 TPM ceiling, try Groq's secondary
-        // fast model (20B, separate TPM pool, ~1.5s) BEFORE leaving Groq for Gemini!
+        // Fast in-Groq model failover: when 120B hits its TPM ceiling, try Groq's secondary
+        // fast model (20B, separate TPM pool, ~1.5s) within the student's isolated key pool
+        // BEFORE leaving Groq for Gemini (Pro/Plus only).
+        const overflowPool =
+          (request.studentPlan === 'pro' || request.studentPlan === 'plus') &&
+          this.credentialManager.hasPaidCredentials()
+            ? 'paid'
+            : 'free';
         if (
           (normalized.category === 'RATE_LIMIT' || normalized.code === 'tpm_limit_exceeded') &&
           errMeta0?.model !== GROQ_CONFIG.secondaryModel &&
           request.model !== GROQ_CONFIG.secondaryModel &&
-          this.credentialManager.getCount() > 0
+          this.credentialManager.getCount(overflowPool) > 0
         ) {
           try {
             return await this.primaryProvider.generateResponse({
@@ -173,7 +190,7 @@ export class AIOrchestrator implements AIProvider {
               model: GROQ_CONFIG.secondaryModel,
             });
           } catch {
-            // Fall through to independent fallback providers below
+            // Fall through to independent fallback providers (Pro & Plus only)
           }
         }
 
@@ -406,7 +423,17 @@ export class AIOrchestrator implements AIProvider {
     base64Data: string;
     prompt: string;
     jsonSchema?: AIProviderGenerateRequest['jsonSchema'];
+    studentPlan?: 'free' | 'pro' | 'plus';
+    allowPaidFallback?: boolean;
   }): Promise<AIProviderGenerateResponse> {
+    if (!this.isPaidTierRequest(params)) {
+      throw Object.assign(
+        new Error(
+          'Scanned image-only PDFs require Pro or Plus OCR extraction. Please upload a digital PDF, DOCX, PPTX, or TXT/MD file, or upgrade to Pro.'
+        ),
+        { status: 403, code: 'paid_ocr_required', category: 'UNSUPPORTED_MODALITY', retryable: false }
+      );
+    }
     if (this.geminiFallbackProvider) {
       return this.geminiFallbackProvider.extractFileWithUpload(params);
     }
@@ -438,7 +465,7 @@ export class AIOrchestrator implements AIProvider {
     try {
       return await this.primaryProvider.transcribeAudio(params);
     } catch (err) {
-      if (this.geminiFallbackProvider && params.allowPaidFallback !== false) {
+      if (this.geminiFallbackProvider && this.isPaidTierRequest(params)) {
         const startedAt = Date.now();
         const res = await this.geminiFallbackProvider.transcribeAudio(params);
         this.usageTracker.record({
@@ -465,14 +492,22 @@ export class AIOrchestrator implements AIProvider {
 
   getHealthReport(): {
     primary: ProviderHealthSnapshot;
+    freeGroqKeyCount: number;
+    paidGroqKeyCount: number;
+    paidRoutingMode: 'isolated_paid_pool' | 'shared_free_pool_fallback';
     independentFallbackConfigured: boolean;
     geminiConfigured: boolean;
     activeFallbackProvider: 'gemini' | 'grok' | null;
     usageSummary: ReturnType<UsageTracker['getSummary']>;
     recentUsage: UsageAuditRecord[];
   } {
+    const freeGroqKeyCount = this.credentialManager.getCount('free');
+    const paidGroqKeyCount = this.credentialManager.getCount('paid');
     return {
       primary: this.healthManager.getSnapshot('groq', this.credentialManager),
+      freeGroqKeyCount,
+      paidGroqKeyCount,
+      paidRoutingMode: paidGroqKeyCount > 0 ? 'isolated_paid_pool' : 'shared_free_pool_fallback',
       independentFallbackConfigured: this.hasAnyFallbackProvider(),
       geminiConfigured: Boolean(this.geminiFallbackProvider),
       activeFallbackProvider: this.geminiFallbackProvider ? 'gemini' : this.fallbackProvider ? 'grok' : null,

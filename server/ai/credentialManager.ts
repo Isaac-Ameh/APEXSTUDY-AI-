@@ -1,5 +1,6 @@
 import { GROQ_CONFIG, loadGroqCredentialsFromEnv } from './config.js';
 import {
+  CredentialPool,
   CredentialPublicStatus,
   CredentialRecord,
   ErrorCategory,
@@ -15,16 +16,29 @@ export interface SelectionResult {
 
 export class CredentialManager {
   private credentials: CredentialRecord[] = [];
-  private lastUsedIndex = -1;
+  private lastUsedIndexByPool: Record<CredentialPool | 'all', number> = {
+    all: -1,
+    free: -1,
+    paid: -1,
+  };
   private orgCooldownUntil = new Map<string, number>();
   private modelCooldownUntil = new Map<string, number>();
 
   constructor(initialCredentials?: CredentialRecord[]) {
     this.credentials = initialCredentials ? [...initialCredentials] : loadGroqCredentialsFromEnv();
-    // Randomize initial cursor so cold-started Vercel serverless containers distribute
-    // load evenly across all configured keys instead of hotspotting key #1.
-    this.lastUsedIndex =
-      this.credentials.length > 1 ? Math.floor(Math.random() * this.credentials.length) - 1 : -1;
+    this.initCursors();
+  }
+
+  private initCursors(): void {
+    const randomize = (len: number) => (len > 1 ? Math.floor(Math.random() * len) - 1 : -1);
+    this.lastUsedIndexByPool.all = randomize(this.credentials.length);
+    this.lastUsedIndexByPool.free = randomize(this.getPoolCredentials('free').length);
+    this.lastUsedIndexByPool.paid = randomize(this.getPoolCredentials('paid').length);
+  }
+
+  private getPoolCredentials(pool?: CredentialPool): CredentialRecord[] {
+    if (!pool) return this.credentials;
+    return this.credentials.filter((c) => c.pool === pool);
   }
 
   reloadFromEnv(): void {
@@ -32,17 +46,20 @@ export class CredentialManager {
     const existingById = new Map(this.credentials.map((c) => [c.id, c]));
     this.credentials = fresh.map((item) => {
       const prev = existingById.get(item.id);
-      if (prev && prev.secret === item.secret) {
+      if (prev && prev.secret === item.secret && prev.pool === item.pool) {
         return prev;
       }
       return item;
     });
-    this.lastUsedIndex =
-      this.credentials.length > 1 ? Math.floor(Math.random() * this.credentials.length) - 1 : -1;
+    this.initCursors();
   }
 
-  getCount(): number {
-    return this.credentials.length;
+  getCount(pool?: CredentialPool): number {
+    return this.getPoolCredentials(pool).length;
+  }
+
+  hasPaidCredentials(): boolean {
+    return this.getCount('paid') > 0;
   }
 
   getPublicStatuses(now = Date.now()): CredentialPublicStatus[] {
@@ -50,6 +67,7 @@ export class CredentialManager {
     return this.credentials.map((c) => ({
       id: c.id,
       slot: c.slot,
+      pool: c.pool,
       orgGroup: c.orgGroup,
       health: c.health,
       cooldownUntil: c.cooldownUntil,
@@ -96,23 +114,34 @@ export class CredentialManager {
     }
   }
 
-  selectCredential(excludeIds: Set<string> = new Set(), now = Date.now(), model?: string): SelectionResult {
+  selectCredential(
+    excludeIds: Set<string> = new Set(),
+    now = Date.now(),
+    model?: string,
+    pool?: CredentialPool
+  ): SelectionResult {
     this.refreshExpiredCooldowns(now);
 
-    if (this.credentials.length === 0) {
+    const poolCreds = this.getPoolCredentials(pool);
+    const cursorKey: CredentialPool | 'all' = pool || 'all';
+
+    if (poolCreds.length === 0) {
       return {
         credential: null,
         reasonIfUnavailable:
-          'No Groq API credentials are configured. Add GROQ_KEYS, GROQ_API_KEYS, or GROQ_API_KEY_1..N in environment variables.',
+          pool === 'paid'
+            ? 'No paid Groq API key is configured. Add GROQ_PAID_API_KEY in environment variables.'
+            : 'No Groq API credentials are configured. Add GROQ_KEYS, GROQ_API_KEYS, or GROQ_API_KEY_1..N in environment variables.',
         unavailableCategory: 'MISSING_CONFIG',
       };
     }
 
-    const total = this.credentials.length;
-    // Fair round-robin scan starting after lastUsedIndex
+    const total = poolCreds.length;
+    const prevCursor = this.lastUsedIndexByPool[cursorKey] ?? -1;
+    // Fair round-robin scan strictly within the selected pool
     for (let offset = 1; offset <= total; offset++) {
-      const idx = (this.lastUsedIndex + offset + total) % total;
-      const candidate = this.credentials[idx];
+      const idx = (prevCursor + offset + total) % total;
+      const candidate = poolCreds[idx];
 
       if (excludeIds.has(candidate.id)) continue;
       if (candidate.health === 'DISABLED') continue;
@@ -131,20 +160,20 @@ export class CredentialManager {
         continue;
       }
 
-      this.lastUsedIndex = idx;
+      this.lastUsedIndexByPool[cursorKey] = idx;
       candidate.lastUsedAt = now;
       candidate.totalRequests += 1;
       return { credential: candidate };
     }
 
-    // Determine exact reason all credentials are currently ineligible
+    // Determine exact reason all credentials in this pool are currently ineligible
     const activeCooldowns: number[] = [];
     let allAuthOrDisabled = true;
     let allRateOrQuotaLimited = true;
     let anyQuotaExhausted = false;
     let anyOrgExhausted = false;
 
-    for (const c of this.credentials) {
+    for (const c of poolCreds) {
       const orgUntil = this.orgCooldownUntil.get(model ? `${c.orgGroup}:${model}` : c.orgGroup);
       if (orgUntil && orgUntil > now) {
         anyOrgExhausted = true;

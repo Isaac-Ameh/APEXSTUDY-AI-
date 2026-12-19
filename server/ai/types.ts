@@ -5,6 +5,7 @@ export type HealthState = 'AVAILABLE' | 'DEGRADED' | 'RATE_LIMITED' | 'UNHEALTHY
 export type ModelTier = 'primary_high' | 'secondary_fast';
 
 export type StudentPlan = 'free' | 'plus' | 'pro';
+export type CredentialPool = 'free' | 'paid';
 
 export type RequestComplexity =
   | 'lesson'
@@ -86,6 +87,7 @@ export interface NormalizedProviderError {
 export interface CredentialRecord {
   id: string;
   slot: number;
+  pool: CredentialPool;
   secret: string;
   orgGroup: string;
   health: HealthState;
@@ -102,6 +104,7 @@ export interface CredentialRecord {
 export interface CredentialPublicStatus {
   id: string;
   slot: number;
+  pool: CredentialPool;
   orgGroup: string;
   health: HealthState;
   cooldownUntil: number | null;
@@ -233,6 +236,8 @@ export interface AIProvider {
     base64Data: string;
     prompt: string;
     jsonSchema?: AIJsonSchemaFormat;
+    studentPlan?: 'free' | 'pro' | 'plus';
+    allowPaidFallback?: boolean;
   }): Promise<AIProviderGenerateResponse>;
   transcribeAudio?(params: {
     audioBase64: string;
