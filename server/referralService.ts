@@ -8,7 +8,11 @@ import {
   resolveVerifiedClerkUserId,
   verifyFounderRequest,
 } from './clerkAuth.js';
-import { normalizeWhatsAppPhone, sendPartnerInviteEmail } from './emailService.js';
+import {
+  normalizeWhatsAppPhone,
+  sendPartnerInviteEmail,
+  sendPartnerRemovedEmail,
+} from './emailService.js';
 
 export type PartnerType = 'ambassador' | 'tutorial';
 
@@ -1393,3 +1397,74 @@ export async function handleAdminMarkPartnerPaid(req: Request, res: Response) {
   }
   return res.json({ ok: true, count, totalPaidNgn, paidAt });
 }
+
+export async function handleAdminDeletePartner(req: Request, res: Response) {
+  const founderCheck = await verifyFounderRequest(req);
+  if (!founderCheck.ok) {
+    return res.status(founderCheck.status).json({ error: founderCheck.error });
+  }
+
+  const partnerId = String(req.params.id || '').trim();
+  if (!partnerId) {
+    return res.status(400).json({ error: 'Partner ID is required.' });
+  }
+
+  let partner: ReferralPartnerRecord | null = null;
+  let deletedFromSupabase = false;
+
+  if (isSupabaseConfigured() && UUID_RE.test(partnerId)) {
+    const { data: existingRow, error: fetchErr } = await supabaseAdmin
+      .from('referral_partners')
+      .select('*')
+      .eq('id', partnerId)
+      .maybeSingle();
+
+    if (!fetchErr && existingRow) {
+      partner = mapPartnerRow(existingRow as Record<string, unknown>);
+      const { error: delErr } = await supabaseAdmin
+        .from('referral_partners')
+        .delete()
+        .eq('id', partnerId);
+      if (delErr && !isMissingTableError(delErr)) {
+        return res.status(500).json({ error: delErr.message });
+      }
+      deletedFromSupabase = !delErr;
+    } else if (fetchErr && !isMissingTableError(fetchErr)) {
+      return res.status(500).json({ error: fetchErr.message });
+    }
+  }
+
+  const memPartner = memoryPartners.get(partnerId);
+  if (!partner && memPartner) {
+    partner = memPartner;
+  }
+  memoryPartners.delete(partnerId);
+  memoryPartnerExtras.delete(partnerId);
+
+  if (!partner && !deletedFromSupabase) {
+    return res.status(404).json({ error: 'Partner not found.' });
+  }
+
+  for (const [ref, comm] of memoryCommissions.entries()) {
+    if (comm.partnerId === partnerId) {
+      memoryCommissions.delete(ref);
+    }
+  }
+
+  let emailSent = false;
+  if (partner?.email) {
+    emailSent = await sendPartnerRemovedEmail({
+      toEmail: partner.email,
+      partnerName: partner.name,
+      partnerType: partner.partnerType,
+      partnerCode: partner.code,
+    }).catch(() => false);
+  }
+
+  return res.json({
+    ok: true,
+    deleted: true,
+    emailSent,
+  });
+}
+

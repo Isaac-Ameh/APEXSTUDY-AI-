@@ -1,6 +1,7 @@
 import { FormEvent, useCallback, useEffect, useState } from 'react';
 import {
   createFounderPartnerApi,
+  deleteFounderPartnerApi,
   fetchFounderPartnersApi,
   FounderPartnersResponse,
   FounderPartnerStats,
@@ -21,6 +22,7 @@ export function FounderPartnersManager() {
   const [showAddForm, setShowAddForm] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [busyPartnerId, setBusyPartnerId] = useState<string | null>(null);
+  const [confirmDeletePartner, setConfirmDeletePartner] = useState<FounderPartnerStats | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -133,6 +135,26 @@ export function FounderPartnersManager() {
     }
   };
 
+  const handleDeletePartner = async (partner: FounderPartnerStats) => {
+    setBusyPartnerId(partner.id);
+    setNotice(null);
+    setFormError(null);
+    try {
+      const res = await deleteFounderPartnerApi(partner.id);
+      setConfirmDeletePartner(null);
+      setNotice(
+        res.emailSent
+          ? `Removed ${partner.name} (${partner.code}) and emailed a courtesy notice to ${partner.email}.`
+          : `Removed ${partner.name} (${partner.code}) from the partner program.`
+      );
+      await loadPartners();
+    } catch (err) {
+      setFormError(err instanceof Error ? err.message : 'Unable to delete partner.');
+    } finally {
+      setBusyPartnerId(null);
+    }
+  };
+
   const handleCopyPartnerLink = async (partner: FounderPartnerStats) => {
     try {
       await navigator.clipboard.writeText(buildPartnerReferralLink(partner.code));
@@ -187,6 +209,41 @@ export function FounderPartnersManager() {
         <p role="alert" className="font-body text-xs text-light-error dark:text-dark-error">
           {formError}
         </p>
+      )}
+
+      {confirmDeletePartner && (
+        <div
+          role="alertdialog"
+          aria-label="Confirm partner removal"
+          className="rounded-DEFAULT border border-light-error/40 bg-light-error-container/50 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+        >
+          <div className="flex flex-col gap-0.5 text-xs text-light-on-error-container">
+            <span className="font-label">
+              Remove {confirmDeletePartner.name} ({confirmDeletePartner.code})?
+            </span>
+            <span className="font-body">
+              This permanently removes their Partner tab access and referral code, and sends a polite closure email to {confirmDeletePartner.email}.
+            </span>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              disabled={busyPartnerId === confirmDeletePartner.id}
+              onClick={() => setConfirmDeletePartner(null)}
+              className="min-h-[34px] rounded-full border border-light-outline-variant bg-light-surface px-3.5 py-1 font-label text-xs text-light-on-surface"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              disabled={busyPartnerId === confirmDeletePartner.id}
+              onClick={() => void handleDeletePartner(confirmDeletePartner)}
+              className="min-h-[34px] rounded-full bg-light-error text-light-on-error px-3.5 py-1 font-label text-xs disabled:opacity-60"
+            >
+              {busyPartnerId === confirmDeletePartner.id ? 'Removing…' : 'Remove & email'}
+            </button>
+          </div>
+        </div>
       )}
 
       {showAddForm && (
@@ -432,6 +489,15 @@ export function FounderPartnersManager() {
                           className="px-2.5 py-1 rounded-full border border-light-outline-variant dark:border-dark-outline-variant font-label text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container disabled:opacity-50"
                         >
                           {p.active ? 'Pause' : 'Resume'}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() => setConfirmDeletePartner(p)}
+                          title="Remove partner and send notice email"
+                          className="px-2.5 py-1 rounded-full border border-light-error/35 text-light-error dark:text-dark-error font-label text-[11px] hover:bg-light-error-container/50 disabled:opacity-50"
+                        >
+                          Delete
                         </button>
                       </div>
                     </td>

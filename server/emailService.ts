@@ -391,3 +391,53 @@ export async function sendPartnerInviteEmail(params: {
   });
 }
 
+export async function sendPartnerRemovedEmail(params: {
+  toEmail: string;
+  partnerName: string;
+  partnerType: 'ambassador' | 'tutorial';
+  partnerCode: string;
+}): Promise<boolean> {
+  const safeName = escapeEmailHtml(params.partnerName || 'Partner');
+  const safeCode = escapeEmailHtml(params.partnerCode);
+  const safeRole = params.partnerType === 'tutorial' ? 'Tutorial Partner' : 'Campus Ambassador';
+  const replyTo = getFounderReplyToEmail();
+
+  const subject = `Update on your ApexStudy AI ${safeRole} account`;
+  const html = `
+    <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 540px; margin: 0 auto; padding: 24px; color: #191C1A; background: #FAF8F2; border-radius: 14px; border: 1px solid #E1E0D6;">
+      <div style="font-size: 13px; font-weight: 600; color: #1B4332; margin-bottom: 8px;">ApexStudy AI · ${safeRole} Program</div>
+      <h1 style="margin: 0 0 10px 0; font-size: 20px; color: #191C1A;">Hi ${safeName},</h1>
+      <p style="margin: 0 0 14px 0; font-size: 14px; line-height: 1.6; color: #3F4942;">
+        This is a quick note to let you know that your <strong>ApexStudy AI ${safeRole}</strong> access and referral code (<strong>${safeCode}</strong>) have been deactivated and removed from the partner program.
+      </p>
+      <p style="margin: 0 0 14px 0; font-size: 14px; line-height: 1.6; color: #3F4942;">
+        Your regular ApexStudy AI student account and Study Spaces remain completely unaffected. If you have any questions about this update or previously verified commissions, simply reply to this email and we'll be happy to help.
+      </p>
+      <p style="margin: 16px 0 0 0; font-size: 13px; color: #3F4942;">
+        Thank you for supporting students on campus.<br/>
+        <strong>— ApexStudy AI Team</strong>
+      </p>
+    </div>
+  `.trim();
+
+  const text = [
+    `Hi ${params.partnerName},`,
+    '',
+    `This is a quick note to let you know that your ApexStudy AI ${safeRole} access and referral code (${params.partnerCode}) have been deactivated and removed from the partner program.`,
+    '',
+    'Your regular ApexStudy AI student account and Study Spaces remain completely unaffected. If you have any questions about this update or previously verified commissions, simply reply to this email.',
+    '',
+    'Thank you for supporting students on campus.',
+    '— ApexStudy AI Team',
+  ].join('\n');
+
+  return sendResendEmail({
+    to: params.toEmail,
+    subject,
+    html,
+    text,
+    replyTo,
+  });
+}
+
+

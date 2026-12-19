@@ -1027,6 +1027,22 @@ export async function resendFounderPartnerInviteApi(
   return postJson(`/api/admin/partners/${encodeURIComponent(partnerId)}/resend-invite`, {});
 }
 
+export async function deleteFounderPartnerApi(
+  partnerId: string
+): Promise<{ ok: boolean; deleted: boolean; emailSent: boolean }> {
+  const authHeaders = await getAuthHeaders();
+  const res = await fetch(`/api/admin/partners/${encodeURIComponent(partnerId)}`, {
+    method: 'DELETE',
+    headers: authHeaders,
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(data?.error || `Failed to delete partner (${res.status})`);
+  }
+  return data as { ok: boolean; deleted: boolean; emailSent: boolean };
+}
+
+
 
 
 

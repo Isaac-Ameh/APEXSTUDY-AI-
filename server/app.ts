@@ -44,6 +44,7 @@ import { USD_TO_NGN_RATE } from './subscriptionEngine.js';
 import { handleGetAdminFeedback, handleSubmitFeedback } from './feedbackRouter.js';
 import {
   handleAdminCreatePartner,
+  handleAdminDeletePartner,
   handleAdminListPartners,
   handleAdminMarkPartnerPaid,
   handleAdminResendPartnerInvite,
@@ -636,6 +637,7 @@ app.put('/api/partner/payout-details', handlePartnerUpdatePayoutDetails);
 app.get('/api/admin/partners', handleAdminListPartners);
 app.post('/api/admin/partners', handleAdminCreatePartner);
 app.patch('/api/admin/partners/:id', handleAdminUpdatePartner);
+app.delete('/api/admin/partners/:id', handleAdminDeletePartner);
 app.post('/api/admin/partners/:id/mark-paid', handleAdminMarkPartnerPaid);
 app.post('/api/admin/partners/:id/resend-invite', handleAdminResendPartnerInvite);
 
