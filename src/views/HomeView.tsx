@@ -252,7 +252,7 @@ export function HomeView({
   }
 
   return (
-    <main className="flex-1 w-full max-w-6xl mx-auto px-4 md:px-6 pt-6 pb-24 md:py-12 flex flex-col gap-7 md:gap-12">
+    <main className="flex-1 w-full min-w-0 max-w-6xl mx-auto px-4 md:px-6 pt-6 pb-24 md:py-12 flex flex-col gap-7 md:gap-12 overflow-x-hidden">
       {/* Hero & Primary Entry Points */}
       <section className="flex flex-col lg:flex-row lg:items-end justify-between gap-5 lg:gap-6 pb-6 md:pb-8 border-b border-light-outline-variant dark:border-dark-outline-variant">
         <div className="flex flex-col gap-1.5 md:gap-2 max-w-xl">
@@ -306,7 +306,7 @@ export function HomeView({
       {/* Returning User Continue Learning OR First-Time Empty State */}
       {isFirstTime ? (
         <section className="flex flex-col gap-3 md:gap-5">
-          <div className="flex items-center justify-between gap-4">
+          <div className="flex flex-col sm:flex-row sm:items-baseline justify-between gap-1 sm:gap-4">
             <h2 className="font-headline text-headline-sm md:text-headline-md text-light-on-surface dark:text-dark-on-surface">
               Your Study Spaces
             </h2>
@@ -470,7 +470,7 @@ export function HomeView({
 
       {/* Try Out Ready-Made 100-Level Courses */}
       <section className="flex flex-col gap-3 md:gap-5">
-        <div className="flex items-baseline justify-between gap-2 md:gap-4">
+        <div className="flex flex-col sm:flex-row sm:items-baseline justify-between gap-1.5 sm:gap-4">
           <div className="flex flex-col gap-0.5 min-w-0">
             <h2 className="font-headline text-headline-sm md:text-headline-md text-light-on-surface dark:text-dark-on-surface">
               Try Out Ready-Made 100-Level Courses
@@ -484,7 +484,7 @@ export function HomeView({
           <button
             type="button"
             onClick={() => onNavigate('explore')}
-            className="inline-flex items-center min-h-[44px] px-1 font-label text-label-md md:text-label-lg text-light-primary dark:text-dark-primary hover:underline shrink-0 whitespace-nowrap"
+            className="self-start sm:self-auto inline-flex items-center min-h-[40px] sm:min-h-[44px] px-1 font-label text-label-md md:text-label-lg text-light-primary dark:text-dark-primary hover:underline shrink-0 whitespace-nowrap"
           >
             <span className="md:hidden">Browse all</span>
             <span className="hidden md:inline">Browse all {PREPARED_COURSES.length} courses</span>

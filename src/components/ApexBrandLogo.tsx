@@ -50,9 +50,9 @@ interface ApexBrandLogoProps {
 export function ApexBrandLogo({ size = 'sm', className = '' }: ApexBrandLogoProps) {
   const config = {
     sm: {
-      gap: 'gap-2',
-      emblem: 'w-8 h-8 shrink-0',
-      wordmark: 'font-headline text-[19px] md:text-[21px] leading-none tracking-tight',
+      gap: 'gap-1.5 sm:gap-2',
+      emblem: 'w-6 h-6 sm:w-8 sm:h-8 shrink-0',
+      wordmark: 'font-headline text-[15px] min-[370px]:text-[17px] sm:text-[19px] md:text-[21px] leading-none tracking-tight',
       aiText: 'font-headline font-semibold text-[#C87D32] dark:text-[#E59B4C] tracking-tight',
     },
     md: {

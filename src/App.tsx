@@ -292,6 +292,10 @@ function AuthenticatedApp() {
         studyGoal?: StudyGoal;
         learningStyle?: LearningStyle;
         joinedWhatsApp?: boolean;
+        whatsappPhone?: string;
+        studyReminderEnabled?: boolean;
+        studyReminderTime?: string;
+        studyReminderTimezone?: string;
         onboardingCompleted?: boolean;
       },
       isExistingAccount = false
@@ -304,6 +308,15 @@ function AuthenticatedApp() {
           clerkUnsafeOnboardingDone ||
           isOlderClerkAccount
       );
+      const baseSettings = localStored?.settings || {
+        defaultExamFormat: 'theory' as const,
+        mathSymbolHelperBar: true,
+        voiceDictation: true,
+        studyReminders: false,
+        studyReminderTime: '20:00',
+        studyReminderTimezone: 'Africa/Lagos',
+        theme: 'light' as const,
+      };
       return {
         id: resolvedId,
         fullName: profile?.fullName || localStored?.fullName || fullName,
@@ -315,18 +328,22 @@ function AuthenticatedApp() {
         studyGoal: profile?.studyGoal || localStored?.studyGoal,
         learningStyle: profile?.learningStyle || localStored?.learningStyle,
         joinedWhatsApp: Boolean(profile?.joinedWhatsApp || localStored?.joinedWhatsApp),
+        whatsappPhone: profile?.whatsappPhone ?? localStored?.whatsappPhone,
         onboardingCompleted: mergedCompleted,
         initials: profile?.initials || computeInitials(profile?.fullName || localStored?.fullName || fullName),
         planId: 'free',
         planName: 'ApexStudy Free',
         planStatus: 'Free · Active',
         renewsOn: 'Next billing cycle',
-        settings: localStored?.settings || {
-          defaultExamFormat: 'theory',
-          mathSymbolHelperBar: true,
-          voiceDictation: true,
-          studyReminders: false,
-          theme: 'light',
+        settings: {
+          ...baseSettings,
+          studyReminders:
+            typeof profile?.studyReminderEnabled === 'boolean'
+              ? profile.studyReminderEnabled
+              : baseSettings.studyReminders,
+          studyReminderTime: profile?.studyReminderTime || baseSettings.studyReminderTime || '20:00',
+          studyReminderTimezone:
+            profile?.studyReminderTimezone || baseSettings.studyReminderTimezone || 'Africa/Lagos',
         },
         createdAt: localStored?.createdAt || new Date().toISOString(),
       };
@@ -365,6 +382,10 @@ function AuthenticatedApp() {
             studyGoal?: StudyGoal;
             learningStyle?: LearningStyle;
             joinedWhatsApp?: boolean;
+            whatsappPhone?: string;
+            studyReminderEnabled?: boolean;
+            studyReminderTime?: string;
+            studyReminderTimezone?: string;
             onboardingCompleted?: boolean;
           };
         } = {};
@@ -514,6 +535,37 @@ function AuthenticatedApp() {
     document.documentElement.classList.toggle('dark', Boolean(isDark));
   }, [user?.settings.theme]);
 
+  // Trigger a daily native browser study reminder when enabled and permission is granted
+  useEffect(() => {
+    if (!user?.settings.studyReminders) return;
+    if (typeof window === 'undefined' || !('Notification' in window)) return;
+    if (window.Notification.permission !== 'granted') return;
+
+    const targetTime = user.settings.studyReminderTime || '20:00';
+    const checkAndNotify = () => {
+      const now = new Date();
+      const hh = String(now.getHours()).padStart(2, '0');
+      const mm = String(now.getMinutes()).padStart(2, '0');
+      if (`${hh}:${mm}` !== targetTime) return;
+
+      const todayKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+      const storageKey = `apex_last_study_notif_${user.id}`;
+      try {
+        if (window.localStorage.getItem(storageKey) === todayKey) return;
+        window.localStorage.setItem(storageKey, todayKey);
+        new window.Notification('ApexStudy AI · Time to study', {
+          body: 'Ready for 15 focused minutes? Pick up your active course or try a quick practice check.',
+        });
+      } catch {
+        // Ignore if notification constructor is blocked in current context
+      }
+    };
+
+    checkAndNotify();
+    const intervalId = window.setInterval(checkAndNotify, 60_000);
+    return () => window.clearInterval(intervalId);
+  }, [user?.id, user?.settings.studyReminders, user?.settings.studyReminderTime]);
+
   const activeWorkspace = useMemo(
     () => workspaces.find((w) => w.id === activeWorkspaceId) || null,
     [workspaces, activeWorkspaceId]
@@ -554,6 +606,10 @@ function AuthenticatedApp() {
               studyGoal: updated.studyGoal,
               learningStyle: updated.learningStyle,
               joinedWhatsApp: updated.joinedWhatsApp,
+              whatsappPhone: updated.whatsappPhone,
+              studyReminderEnabled: updated.settings.studyReminders,
+              studyReminderTime: updated.settings.studyReminderTime,
+              studyReminderTimezone: updated.settings.studyReminderTimezone,
               onboardingCompleted: updated.onboardingCompleted,
               initials: updated.initials,
             }),
@@ -687,6 +743,13 @@ function AuthenticatedApp() {
       studyGoal: result.studyGoal,
       learningStyle: result.learningStyle,
       joinedWhatsApp: result.joinedWhatsApp,
+      whatsappPhone: result.whatsappPhone || user.whatsappPhone,
+      settings: {
+        ...user.settings,
+        studyReminders: result.studyReminderEnabled,
+        studyReminderTime: result.studyReminderTime,
+        studyReminderTimezone: result.studyReminderTimezone,
+      },
       onboardingCompleted: true,
     };
     setUser(updatedUser);
@@ -722,6 +785,10 @@ function AuthenticatedApp() {
             studyGoal: updatedUser.studyGoal,
             learningStyle: updatedUser.learningStyle,
             joinedWhatsApp: updatedUser.joinedWhatsApp,
+            whatsappPhone: result.whatsappPhone,
+            studyReminderEnabled: result.studyReminderEnabled,
+            studyReminderTime: result.studyReminderTime,
+            studyReminderTimezone: result.studyReminderTimezone,
             starterCourseIds: result.starterCourseIds,
             onboardingCompleted: true,
             initials: updatedUser.initials,
@@ -1070,6 +1137,15 @@ function AuthenticatedApp() {
         <FeedbackPromptCard
           context={feedbackPrompt}
           studentName={user.fullName}
+          hasWhatsAppPhone={Boolean(user.whatsappPhone)}
+          onWhatsAppSaved={(phone) => {
+            setUser((prev) => {
+              if (!prev) return prev;
+              const next = { ...prev, whatsappPhone: phone };
+              updateStoredUser(next);
+              return next;
+            });
+          }}
           onDismiss={() => {
             if (!feedbackPrompt.manual) {
               markFeedbackDismissed(user.id);

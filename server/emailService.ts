@@ -1,0 +1,265 @@
+const DEFAULT_FROM_EMAIL = 'ApexStudy AI <hello@apexstudyai.com.ng>';
+const DEFAULT_REPLY_TO_EMAIL = 'mularn622@gmail.com';
+const DEFAULT_WHATSAPP_GROUP_URL =
+  'https://chat.whatsapp.com/JcT7zuDu5GMEIRAmDzANMk?s=cl&p=a&iam=2';
+const DEFAULT_APP_URL = 'https://apexstudyai.com.ng';
+
+export function escapeEmailHtml(raw: string): string {
+  return raw
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+export function getResendApiKey(): string | null {
+  const raw = (process.env.RESEND_API_KEY || '').trim();
+  if (!raw || raw.startsWith('MY_')) return null;
+  return raw;
+}
+
+export function isResendConfigured(): boolean {
+  return Boolean(getResendApiKey());
+}
+
+export function getAppFromEmail(): string {
+  const configured = (process.env.APP_FROM_EMAIL || process.env.FEEDBACK_FROM_EMAIL || '').trim();
+  return configured || DEFAULT_FROM_EMAIL;
+}
+
+export function getFounderReplyToEmail(): string {
+  const configured = (process.env.FEEDBACK_TO_EMAIL || '').trim();
+  return configured || DEFAULT_REPLY_TO_EMAIL;
+}
+
+export function getWhatsAppGroupUrl(): string {
+  const configured = (process.env.WHATSAPP_GROUP_URL || '').trim();
+  return configured || DEFAULT_WHATSAPP_GROUP_URL;
+}
+
+export function getPublicAppUrl(): string {
+  const raw = (process.env.APP_URL || '').trim();
+  if (!raw || raw.startsWith('MY_')) return DEFAULT_APP_URL;
+  try {
+    const parsed = new URL(raw);
+    if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+      return parsed.origin;
+    }
+  } catch {
+    // Fall back to default public domain
+  }
+  return DEFAULT_APP_URL;
+}
+
+/**
+ * Normalizes Nigerian & international WhatsApp numbers to clean E.164 (+234...).
+ * Returns null if blank or invalid.
+ */
+export function normalizeWhatsAppPhone(raw?: string | null): string | null {
+  if (!raw || typeof raw !== 'string') return null;
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+
+  const hasLeadingPlus = trimmed.startsWith('+');
+  const digits = trimmed.replace(/\D/g, '');
+  if (!digits) return null;
+
+  // Nigerian local format: 080..., 081..., 090..., 091..., 070... (11 digits starting with 0)
+  if (!hasLeadingPlus && digits.length === 11 && digits.startsWith('0')) {
+    return `+234${digits.slice(1)}`;
+  }
+
+  // Nigerian without leading 0 or plus: 23480... (13 digits)
+  if (digits.length === 13 && digits.startsWith('234')) {
+    return `+${digits}`;
+  }
+
+  // General international E.164 (10 to 15 digits)
+  if (digits.length >= 10 && digits.length <= 15) {
+    return `+${digits}`;
+  }
+
+  return null;
+}
+
+/**
+ * Validates a 24-hour HH:MM time string (e.g. "20:00", "06:30").
+ */
+export function normalizeStudyReminderTime(raw?: string | null): string | null {
+  if (!raw || typeof raw !== 'string') return null;
+  const trimmed = raw.trim();
+  const match = trimmed.match(/^([01]?\d|2[0-3]):([0-5]\d)$/);
+  if (!match) return null;
+  return `${match[1].padStart(2, '0')}:${match[2]}`;
+}
+
+export function formatReminderTime12h(time24: string): string {
+  const match = time24.match(/^(\d{2}):(\d{2})$/);
+  if (!match) return time24;
+  const h = Number(match[1]);
+  const m = match[2];
+  const suffix = h >= 12 ? 'PM' : 'AM';
+  const h12 = h % 12 === 0 ? 12 : h % 12;
+  return `${h12}:${m} ${suffix}`;
+}
+
+export async function sendResendEmail(params: {
+  to: string | string[];
+  subject: string;
+  html: string;
+  text: string;
+  replyTo?: string;
+  from?: string;
+}): Promise<boolean> {
+  const apiKey = getResendApiKey();
+  if (!apiKey) return false;
+
+  const recipients = Array.isArray(params.to) ? params.to : [params.to];
+  const validRecipients = recipients.map((e) => e.trim()).filter((e) => e.includes('@'));
+  if (validRecipients.length === 0) return false;
+
+  try {
+    const response = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        from: params.from || getAppFromEmail(),
+        to: validRecipients,
+        ...(params.replyTo && params.replyTo.includes('@') ? { reply_to: params.replyTo } : {}),
+        subject: params.subject,
+        html: params.html,
+        text: params.text,
+      }),
+    });
+
+    if (!response.ok) {
+      const errText = await response.text().catch(() => '');
+      console.warn(`[Email] Resend returned ${response.status}: ${errText.slice(0, 220)}`);
+      return false;
+    }
+    return true;
+  } catch (err) {
+    console.warn('[Email] Resend request failed:', err instanceof Error ? err.message : String(err));
+    return false;
+  }
+}
+
+export async function sendWelcomeWhatsAppEmail(params: {
+  toEmail: string;
+  studentName?: string;
+  studyReminderEnabled?: boolean;
+  studyReminderTime?: string | null;
+}): Promise<boolean> {
+  const firstName = (params.studentName || 'Student').trim().split(/\s+/)[0] || 'Student';
+  const safeFirstName = escapeEmailHtml(firstName);
+  const groupUrl = getWhatsAppGroupUrl();
+  const appUrl = getPublicAppUrl();
+  const replyTo = getFounderReplyToEmail();
+  const reminderLine =
+    params.studyReminderEnabled && params.studyReminderTime
+      ? `Your daily study reminder is set for <strong>${escapeEmailHtml(formatReminderTime12h(params.studyReminderTime))}</strong>—you can adjust it anytime in Settings.`
+      : `Tip: You can also turn on a daily study reminder in Settings so you stay consistent all semester.`;
+
+  const subject = `Welcome to ApexStudy AI, ${firstName} — join our student WhatsApp community`;
+
+  const html = `
+    <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 560px; margin: 0 auto; padding: 24px; color: #191C1A; background: #FAF8F2; border-radius: 14px; border: 1px solid #E1E0D6;">
+      <div style="font-size: 13px; font-weight: 600; color: #1B4332; letter-spacing: 0.02em; margin-bottom: 10px;">ApexStudy AI</div>
+      <h1 style="margin: 0 0 12px 0; font-size: 22px; line-height: 1.3; color: #191C1A;">Welcome in, ${safeFirstName}!</h1>
+      <p style="margin: 0 0 14px 0; font-size: 15px; line-height: 1.6; color: #3F4942;">
+        You’re all set to turn your lecture notes, slides, and past questions into clear step-by-step lessons, interactive concept maps, and timed Objective + Theory practice exams.
+      </p>
+      <div style="background: #FFFFFF; border: 1px solid #E1E0D6; border-radius: 10px; padding: 16px; margin: 16px 0;">
+        <div style="font-size: 14px; font-weight: 600; color: #1B4332; margin-bottom: 6px;">Join the ApexStudy Student WhatsApp Group</div>
+        <p style="margin: 0 0 14px 0; font-size: 14px; line-height: 1.55; color: #3F4942;">
+          If you skipped joining during setup, hop in anytime for exam prep tips, new course drops, direct support, and early feature updates.
+        </p>
+        <a href="${escapeEmailHtml(groupUrl)}" style="display: inline-block; background: #1B4332; color: #FFFFFF; text-decoration: none; font-weight: 600; font-size: 14px; padding: 11px 20px; border-radius: 999px;">
+          Join WhatsApp Community →
+        </a>
+      </div>
+      <p style="margin: 0 0 16px 0; font-size: 14px; line-height: 1.6; color: #3F4942;">
+        ${reminderLine}
+      </p>
+      <p style="margin: 0 0 18px 0; font-size: 14px; line-height: 1.6; color: #3F4942;">
+        Ready to start your first course? <a href="${escapeEmailHtml(appUrl)}" style="color: #1B4332; font-weight: 600;">Open ApexStudy AI</a>.
+      </p>
+      <hr style="border: none; border-top: 1px solid #E1E0D6; margin: 16px 0;" />
+      <p style="margin: 0; font-size: 12px; color: #6B726D;">
+        Just hit Reply if you have a question or feedback—I read every message personally.<br />
+        — ApexStudy AI Team
+      </p>
+    </div>
+  `.trim();
+
+  const text = [
+    `Welcome to ApexStudy AI, ${firstName}!`,
+    '',
+    'You are ready to turn your lecture notes, slides, and past questions into step-by-step lessons and timed Objective + Theory practice exams.',
+    '',
+    `Join our student WhatsApp community (for exam tips, updates & fast support): ${groupUrl}`,
+    '',
+    `Open ApexStudy AI: ${appUrl}`,
+    '',
+    'Hit Reply anytime if you have a question or feedback.',
+    '— ApexStudy AI Team',
+  ].join('\n');
+
+  return sendResendEmail({
+    to: params.toEmail,
+    subject,
+    html,
+    text,
+    replyTo,
+  });
+}
+
+export async function sendStudyReminderEmail(params: {
+  toEmail: string;
+  studentName?: string;
+  reminderTime: string;
+}): Promise<boolean> {
+  const firstName = (params.studentName || 'Student').trim().split(/\s+/)[0] || 'Student';
+  const safeFirstName = escapeEmailHtml(firstName);
+  const appUrl = getPublicAppUrl();
+  const replyTo = getFounderReplyToEmail();
+  const timeLabel = formatReminderTime12h(params.reminderTime);
+
+  const subject = `Time for your ${timeLabel} study session, ${firstName}`;
+  const html = `
+    <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 540px; margin: 0 auto; padding: 24px; color: #191C1A; background: #FAF8F2; border-radius: 14px; border: 1px solid #E1E0D6;">
+      <div style="font-size: 13px; font-weight: 600; color: #1B4332; margin-bottom: 8px;">ApexStudy AI · Daily Study Reminder</div>
+      <h1 style="margin: 0 0 10px 0; font-size: 20px; color: #191C1A;">Ready for 15 focused minutes, ${safeFirstName}?</h1>
+      <p style="margin: 0 0 16px 0; font-size: 14px; line-height: 1.6; color: #3F4942;">
+        You scheduled your daily ApexStudy reminder for <strong>${escapeEmailHtml(timeLabel)}</strong>. Even one quick topic recap or 5-question check keeps exam stress low.
+      </p>
+      <a href="${escapeEmailHtml(appUrl)}" style="display: inline-block; background: #1B4332; color: #FFFFFF; text-decoration: none; font-weight: 600; font-size: 14px; padding: 11px 20px; border-radius: 999px;">
+        Continue Studying →
+      </a>
+      <p style="margin: 18px 0 0 0; font-size: 12px; color: #6B726D;">
+        You can change your reminder time or turn reminders off anytime in Settings → Preferences.
+      </p>
+    </div>
+  `.trim();
+
+  const text = [
+    `Hi ${firstName},`,
+    '',
+    `It's ${timeLabel} — time for your ApexStudy AI study session!`,
+    `Continue studying: ${appUrl}`,
+    '',
+    'You can change your reminder time or turn reminders off anytime in Settings -> Preferences.',
+  ].join('\n');
+
+  return sendResendEmail({
+    to: params.toEmail,
+    subject,
+    html,
+    text,
+    replyTo,
+  });
+}

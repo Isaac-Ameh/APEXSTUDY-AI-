@@ -22,6 +22,32 @@ import {
 
 const FOUNDER_EMAIL = 'mularn622@gmail.com';
 
+type SettingsTab = 'profile' | 'billing' | 'preferences' | 'support' | 'founder';
+
+const REMINDER_PRESETS: Array<{ value: string; label: string }> = [
+  { value: '06:00', label: '6:00 AM' },
+  { value: '16:00', label: '4:00 PM' },
+  { value: '20:00', label: '8:00 PM' },
+  { value: '22:00', label: '10:00 PM' },
+];
+
+function formatReminderTime12h(time24: string): string {
+  const match = time24.match(/^(\d{2}):(\d{2})$/);
+  if (!match) return time24;
+  const h = Number(match[1]);
+  const suffix = h >= 12 ? 'PM' : 'AM';
+  const h12 = h % 12 === 0 ? 12 : h % 12;
+  return `${h12}:${match[2]} ${suffix}`;
+}
+
+function detectBrowserTimezone(): string {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || 'Africa/Lagos';
+  } catch {
+    return 'Africa/Lagos';
+  }
+}
+
 interface SettingsViewProps {
   user: UserAccount;
   subscription: SubscriptionUsageStatus | null;
@@ -158,11 +184,30 @@ export function SettingsView({
   const [studyLevel, setStudyLevel] = useState(user.studyLevel);
   const [faculty, setFaculty] = useState(user.faculty || 'Physical Sciences');
   const [department, setDepartment] = useState(user.department || '');
+  const [whatsappPhone, setWhatsappPhone] = useState(user.whatsappPhone || '');
   const [studyGoal, setStudyGoal] = useState<StudyGoal>(user.studyGoal || 'ace_exams');
   const [learningStyle, setLearningStyle] = useState<LearningStyle>(
     user.learningStyle || 'step_by_step'
   );
   const [profileSaved, setProfileSaved] = useState(false);
+  const [profileError, setProfileError] = useState<string | null>(null);
+
+  const isFounder = user.email.trim().toLowerCase() === FOUNDER_EMAIL;
+  const [activeTab, setActiveTab] = useState<SettingsTab>(() =>
+    initialOpenUpgradeModal || paymentNotice ? 'billing' : 'profile'
+  );
+
+  const [browserNotifState, setBrowserNotifState] = useState<
+    'default' | 'granted' | 'denied' | 'unsupported'
+  >(() => {
+    if (typeof window === 'undefined' || !('Notification' in window)) return 'unsupported';
+    return window.Notification.permission;
+  });
+  const [reminderNotice, setReminderNotice] = useState<string | null>(null);
+
+  useEffect(() => {
+    setWhatsappPhone(user.whatsappPhone || '');
+  }, [user.whatsappPhone]);
 
   const [modal, setModal] = useState<'none' | 'invoices' | 'plan' | 'delete'>(
     initialOpenUpgradeModal ? 'plan' : 'none'
@@ -170,10 +215,18 @@ export function SettingsView({
 
   useEffect(() => {
     if (initialOpenUpgradeModal) {
+      setActiveTab('billing');
       setModal('plan');
       onConsumedUpgradeModal?.();
     }
   }, [initialOpenUpgradeModal, onConsumedUpgradeModal]);
+
+  useEffect(() => {
+    if (paymentNotice) {
+      setActiveTab('billing');
+    }
+  }, [paymentNotice]);
+
   const [billingCycle, setBillingCycle] = useState<'monthly' | 'semester'>('monthly');
   const [checkoutLoadingPlan, setCheckoutLoadingPlan] = useState<'pro' | 'plus' | null>(null);
   const [checkoutError, setCheckoutError] = useState<string | null>(null);
@@ -189,8 +242,19 @@ export function SettingsView({
   const currentPlanId: PlanId = subscription?.planId || user.planId || 'free';
   const currentPlan = activePlans[currentPlanId] || DEFAULT_PLANS.free;
   const effectiveSpacesCount = Math.max(workspacesCount, subscription?.workspacesCount || 0);
+  const reminderTime = user.settings.studyReminderTime || '20:00';
+  const reminderTimezone = user.settings.studyReminderTimezone || detectBrowserTimezone();
 
   const handleSaveProfile = () => {
+    setProfileError(null);
+    const trimmedPhone = whatsappPhone.trim();
+    if (trimmedPhone) {
+      const digits = trimmedPhone.replace(/\D/g, '');
+      if (digits.length < 10 || digits.length > 15) {
+        setProfileError('Please enter a valid WhatsApp number (e.g. 0803 123 4567) or leave it blank.');
+        return;
+      }
+    }
     const trimmedName = fullName.trim() || user.fullName;
     onUpdateUser({
       ...user,
@@ -201,6 +265,7 @@ export function SettingsView({
       studyLevel: studyLevel.trim(),
       faculty,
       department: department.trim(),
+      whatsappPhone: trimmedPhone,
       studyGoal,
       learningStyle,
       onboardingCompleted: true,
@@ -220,6 +285,75 @@ export function SettingsView({
         [key]: value,
       },
     });
+  };
+
+  const updateStudyReminderSettings = (patch: {
+    studyReminders?: boolean;
+    studyReminderTime?: string;
+    studyReminderTimezone?: string;
+  }) => {
+    onUpdateUser({
+      ...user,
+      settings: {
+        ...user.settings,
+        ...patch,
+        studyReminderTime: patch.studyReminderTime ?? user.settings.studyReminderTime ?? '20:00',
+        studyReminderTimezone:
+          patch.studyReminderTimezone ?? user.settings.studyReminderTimezone ?? detectBrowserTimezone(),
+      },
+    });
+  };
+
+  const handleEnableBrowserAlerts = async () => {
+    if (typeof window === 'undefined' || !('Notification' in window)) {
+      setBrowserNotifState('unsupported');
+      setReminderNotice('This browser does not support desktop/mobile alerts, so we will remind you by email instead.');
+      return;
+    }
+    try {
+      const result = await window.Notification.requestPermission();
+      setBrowserNotifState(result);
+      if (result === 'granted') {
+        setReminderNotice(`Browser alerts enabled! You’ll get a daily nudge at ${formatReminderTime12h(reminderTime)}.`);
+      } else {
+        setReminderNotice('Browser alerts are blocked in your browser settings. Daily reminders will still work via email.');
+      }
+    } catch {
+      setBrowserNotifState('denied');
+      setReminderNotice('Could not enable browser alerts here. Daily reminders are still saved for email.');
+    }
+  };
+
+  const handleSendTestReminder = async () => {
+    if (typeof window === 'undefined' || !('Notification' in window)) {
+      setReminderNotice(
+        `Reminder schedule saved (${formatReminderTime12h(reminderTime)} · ${reminderTimezone}). Browser popups aren’t supported on this device, so email reminders will handle it.`
+      );
+      return;
+    }
+    let perm = window.Notification.permission;
+    if (perm === 'default') {
+      try {
+        perm = await window.Notification.requestPermission();
+        setBrowserNotifState(perm);
+      } catch {
+        perm = 'denied';
+      }
+    }
+    if (perm === 'granted') {
+      try {
+        new window.Notification('ApexStudy AI · Study Reminder', {
+          body: `Your daily study reminder is active for ${formatReminderTime12h(reminderTime)}. Ready for a quick session?`,
+        });
+        setReminderNotice(`Test notification sent! Daily reminders are set for ${formatReminderTime12h(reminderTime)}.`);
+      } catch {
+        setReminderNotice(`Daily reminder confirmed for ${formatReminderTime12h(reminderTime)} (${reminderTimezone}).`);
+      }
+    } else {
+      setReminderNotice(
+        `Browser alerts are turned off in your browser settings, but your ${formatReminderTime12h(reminderTime)} reminder is saved for daily email alerts.`
+      );
+    }
   };
 
   const handleStartUpgrade = async (planId: 'pro' | 'plus') => {
@@ -292,49 +426,110 @@ export function SettingsView({
         ? 'bg-amber-600 dark:bg-amber-400'
         : 'bg-light-primary dark:bg-dark-primary';
 
+  const settingsTabs: Array<{
+    id: SettingsTab;
+    mobileLabel: string;
+    desktopLabel: string;
+    icon: string;
+  }> = [
+    { id: 'profile', mobileLabel: 'Profile', desktopLabel: 'Profile', icon: 'person' },
+    { id: 'billing', mobileLabel: 'Plan', desktopLabel: 'Plan & Billing', icon: 'workspace_premium' },
+    { id: 'preferences', mobileLabel: 'Study', desktopLabel: 'Study & Reminders', icon: 'tune' },
+    { id: 'support', mobileLabel: 'Support', desktopLabel: 'Support & Account', icon: 'support_agent' },
+    ...(isFounder
+      ? [{ id: 'founder' as const, mobileLabel: 'Founder', desktopLabel: 'Founder', icon: 'monitoring' }]
+      : []),
+  ];
+
   return (
-    <main className="flex-1 w-full max-w-5xl mx-auto px-4 md:px-6 pt-5 pb-24 md:py-10 flex flex-col gap-6 md:gap-8">
+    <main className="flex-1 w-full max-w-5xl mx-auto px-3.5 sm:px-4 md:px-6 pt-4 pb-24 md:py-9 flex flex-col gap-4 md:gap-7">
       {/* Page Header & Identity Summary */}
-      <section className="flex flex-wrap items-center justify-between gap-4 md:gap-6 pb-5 md:pb-6 border-b border-light-outline-variant dark:border-dark-outline-variant">
-        <div className="flex items-center gap-3.5 md:gap-4 min-w-0 flex-1">
-          <div className="inline-flex items-center justify-center w-12 h-12 md:w-14 md:h-14 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-headline text-headline-sm md:text-headline-md shrink-0">
-            {user.initials}
+      <section className="flex flex-col gap-3.5 md:gap-5">
+        <div className="flex items-center justify-between gap-3 min-w-0">
+          <div className="flex items-center gap-3 md:gap-4 min-w-0">
+            <div className="inline-flex items-center justify-center w-10 h-10 md:w-12 md:h-12 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-headline text-title-md md:text-headline-sm shrink-0">
+              {user.initials}
+            </div>
+            <div className="flex flex-col min-w-0">
+              <h1 className="font-headline text-headline-sm md:text-headline-lg leading-tight text-light-on-surface dark:text-dark-on-surface">
+                Settings
+              </h1>
+              <p className="font-body text-xs md:text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant truncate">
+                {user.fullName} · {user.email}
+              </p>
+            </div>
           </div>
-          <div className="flex flex-col gap-0.5 min-w-0">
-            <h1 className="font-headline text-headline-md md:text-headline-lg text-light-on-surface dark:text-dark-on-surface">
-              Settings
-            </h1>
-            <p className="font-body text-body-sm md:text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant truncate">
-              {user.fullName} · {user.email}
-            </p>
-          </div>
+          <span className="hidden sm:inline-flex items-center font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant shrink-0">
+            {subscription?.planDisplayName || user.planName}
+          </span>
         </div>
 
-        <nav aria-label="Settings sections" className="hidden md:flex flex-wrap items-center gap-2 shrink-0">
-          <a
-            href="#profile"
-            className="rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary px-4 py-1.5 font-label text-label-md"
-          >
-            Profile
-          </a>
-          <a
-            href="#subscription"
-            className="rounded-full border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface px-4 py-1.5 font-label text-label-md hover:bg-light-surface-container-low"
-          >
-            Subscription
-          </a>
-          <a
-            href="#workspace-settings"
-            className="rounded-full border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface px-4 py-1.5 font-label text-label-md hover:bg-light-surface-container-low"
-          >
-            Study Space
-          </a>
-          <a
-            href="#support"
-            className="rounded-full border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface px-4 py-1.5 font-label text-label-md hover:bg-light-surface-container-low"
-          >
-            Support
-          </a>
+        {/* Mobile Segmented Control (zero overflow, all tabs visible at once) */}
+        <nav
+          aria-label="Settings sections"
+          role="tablist"
+          className={`md:hidden grid gap-1 p-1 rounded-md bg-light-surface-container-low dark:bg-dark-surface-container border border-light-outline-variant/60 dark:border-dark-outline-variant/60 ${
+            isFounder ? 'grid-cols-5' : 'grid-cols-4'
+          }`}
+        >
+          {settingsTabs.map((tab) => {
+            const selected = activeTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                role="tab"
+                aria-selected={selected}
+                onClick={() => setActiveTab(tab.id)}
+                className={`min-h-[52px] px-1 py-1.5 rounded-DEFAULT flex flex-col items-center justify-center gap-0.5 transition-all ${
+                  selected
+                    ? 'bg-light-surface-container-lowest dark:bg-dark-surface-container-high text-light-primary dark:text-dark-primary shadow-xs'
+                    : 'text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface'
+                }`}
+              >
+                <span
+                  className="material-symbols-outlined text-[19px]"
+                  style={selected ? { fontVariationSettings: "'FILL' 1" } : undefined}
+                  aria-hidden="true"
+                >
+                  {tab.icon}
+                </span>
+                <span className="font-label text-[11px] leading-tight truncate max-w-full">
+                  {tab.mobileLabel}
+                </span>
+              </button>
+            );
+          })}
+        </nav>
+
+        {/* Desktop Editorial Underline Tab Bar */}
+        <nav
+          aria-label="Settings sections"
+          role="tablist"
+          className="hidden md:flex items-center gap-1 border-b border-light-outline-variant dark:border-dark-outline-variant"
+        >
+          {settingsTabs.map((tab) => {
+            const selected = activeTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                role="tab"
+                aria-selected={selected}
+                onClick={() => setActiveTab(tab.id)}
+                className={`relative min-h-[44px] inline-flex items-center gap-2 px-4 py-2.5 font-label text-label-md transition-colors whitespace-nowrap shrink-0 border-b-2 -mb-px ${
+                  selected
+                    ? 'border-light-primary dark:border-dark-primary text-light-primary dark:text-dark-primary'
+                    : 'border-transparent text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface hover:border-light-outline-variant'
+                }`}
+              >
+                <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
+                  {tab.icon}
+                </span>
+                <span>{tab.desktopLabel}</span>
+              </button>
+            );
+          })}
         </nav>
       </section>
 
@@ -367,8 +562,10 @@ export function SettingsView({
       )}
 
       {/* 1. Profile Section */}
+      {activeTab === 'profile' && (
       <section
         id="profile"
+        role="tabpanel"
         className="rounded-md bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-4 md:p-6 flex flex-col gap-4 md:gap-5"
       >
         <header className="flex items-baseline justify-between gap-4 pb-2.5 md:pb-3 border-b border-light-surface-container dark:border-dark-surface-container">
@@ -502,7 +699,40 @@ export function SettingsView({
               ))}
             </select>
           </div>
+          <div className="flex flex-col gap-1 md:gap-1.5 md:col-span-2">
+            <label
+              htmlFor="whatsapp-phone-input"
+              className="font-label text-label-md text-light-on-surface dark:text-dark-on-surface"
+            >
+              WhatsApp number{' '}
+              <span className="font-normal text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                (optional)
+              </span>
+            </label>
+            <input
+              id="whatsapp-phone-input"
+              type="tel"
+              inputMode="tel"
+              autoComplete="tel"
+              value={whatsappPhone}
+              onChange={(e) => {
+                setWhatsappPhone(e.target.value);
+                if (profileError) setProfileError(null);
+              }}
+              placeholder="e.g. 0803 123 4567 or +234 803 123 4567"
+              className="rounded-DEFAULT border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface-container px-3 md:px-3.5 py-2 md:py-2.5 font-body text-body-md text-light-on-surface dark:text-dark-on-surface focus:border-light-primary focus:ring-light-primary"
+            />
+            <span className="font-body text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
+              Only used if you want us to add you to the ApexStudy student WhatsApp group or reach out for support. Leave blank to opt out.
+            </span>
+          </div>
         </div>
+
+        {profileError && (
+          <p className="font-body text-body-sm text-light-error dark:text-dark-error" role="alert">
+            {profileError}
+          </p>
+        )}
 
         <footer className="flex flex-col-reverse sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-3 pt-1 md:pt-2">
           <div>
@@ -532,10 +762,13 @@ export function SettingsView({
           </div>
         </footer>
       </section>
+      )}
 
       {/* 2. Subscription & Usage Allowance Section */}
+      {activeTab === 'billing' && (
       <section
         id="subscription"
+        role="tabpanel"
         className="rounded-md bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-4 md:p-6 flex flex-col gap-4 md:gap-5"
       >
         <header className="flex flex-wrap items-center justify-between gap-2.5 md:gap-4 pb-2.5 md:pb-3 border-b border-light-surface-container dark:border-dark-surface-container">
@@ -670,10 +903,13 @@ export function SettingsView({
           ))}
         </div>
       </section>
+      )}
 
-      {/* 3. Workspace Settings Section */}
+      {/* 3. Workspace Settings & Study Reminders Section */}
+      {activeTab === 'preferences' && (
       <section
         id="workspace-settings"
+        role="tabpanel"
         className="rounded-md bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-4 md:p-6 flex flex-col gap-3 md:gap-5"
       >
         <header className="flex flex-col gap-0.5 pb-2.5 md:pb-3 border-b border-light-surface-container dark:border-dark-surface-container">
@@ -709,62 +945,204 @@ export function SettingsView({
 
           <div className="py-3.5 flex items-center justify-between gap-4 sm:gap-6">
             <div className="flex flex-col gap-0.5 min-w-0">
-              <span className="font-label text-label-lg text-light-on-surface dark:text-dark-on-surface">
+              <span className="font-label text-label-md md:text-label-lg text-light-on-surface dark:text-dark-on-surface">
                 Math symbol helper bar
               </span>
-              <span className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                Show quick-insert mathematical symbols in theory responses and chat.
+              <span className="font-body text-xs md:text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                Quick-insert mathematical symbols in theory responses and chat.
               </span>
             </div>
-            <label className="min-w-[44px] min-h-[44px] inline-flex items-center justify-end cursor-pointer shrink-0">
-              <input
-                type="checkbox"
-                checked={user.settings.mathSymbolHelperBar}
-                onChange={(e) => updateSetting('mathSymbolHelperBar', e.target.checked)}
-                className="w-5 h-5 rounded-sm text-light-primary border-light-outline focus:ring-light-primary"
+            <button
+              type="button"
+              role="switch"
+              aria-checked={user.settings.mathSymbolHelperBar}
+              aria-label="Enable math symbol helper bar"
+              onClick={() => updateSetting('mathSymbolHelperBar', !user.settings.mathSymbolHelperBar)}
+              className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary ${
+                user.settings.mathSymbolHelperBar
+                  ? 'bg-light-primary dark:bg-dark-primary'
+                  : 'bg-light-surface-container-high dark:bg-dark-surface-container-high'
+              }`}
+            >
+              <span
+                className={`inline-block h-4 w-4 rounded-full bg-white shadow-xs transition-transform ${
+                  user.settings.mathSymbolHelperBar ? 'translate-x-6' : 'translate-x-1'
+                }`}
               />
-              <span className="sr-only">Enable math symbol helper bar</span>
-            </label>
+            </button>
           </div>
 
           <div className="py-3.5 flex items-center justify-between gap-4 sm:gap-6">
             <div className="flex flex-col gap-0.5 min-w-0">
-              <span className="font-label text-label-lg text-light-on-surface dark:text-dark-on-surface">
+              <span className="font-label text-label-md md:text-label-lg text-light-on-surface dark:text-dark-on-surface">
                 Voice dictation in assessments
               </span>
-              <span className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                Allow spoken explanations to be transcribed into theory answers.
+              <span className="font-body text-xs md:text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                Transcribe spoken explanations into theory answers.
               </span>
             </div>
-            <label className="min-w-[44px] min-h-[44px] inline-flex items-center justify-end cursor-pointer shrink-0">
-              <input
-                type="checkbox"
-                checked={user.settings.voiceDictation}
-                onChange={(e) => updateSetting('voiceDictation', e.target.checked)}
-                className="w-5 h-5 rounded-sm text-light-primary border-light-outline focus:ring-light-primary"
+            <button
+              type="button"
+              role="switch"
+              aria-checked={user.settings.voiceDictation}
+              aria-label="Enable voice dictation"
+              onClick={() => updateSetting('voiceDictation', !user.settings.voiceDictation)}
+              className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary ${
+                user.settings.voiceDictation
+                  ? 'bg-light-primary dark:bg-dark-primary'
+                  : 'bg-light-surface-container-high dark:bg-dark-surface-container-high'
+              }`}
+            >
+              <span
+                className={`inline-block h-4 w-4 rounded-full bg-white shadow-xs transition-transform ${
+                  user.settings.voiceDictation ? 'translate-x-6' : 'translate-x-1'
+                }`}
               />
-              <span className="sr-only">Enable voice dictation</span>
-            </label>
+            </button>
           </div>
 
-          <div className="py-3.5 flex items-center justify-between gap-4 sm:gap-6">
-            <div className="flex flex-col gap-0.5 min-w-0">
-              <span className="font-label text-label-lg text-light-on-surface dark:text-dark-on-surface">
-                Study reminders
-              </span>
-              <span className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                Send gentle weekly revision prompts for unfinished topics.
-              </span>
+          <div className="py-3.5 flex flex-col gap-3">
+            <div className="flex items-center justify-between gap-4 sm:gap-6">
+              <div className="flex flex-col gap-0.5 min-w-0">
+                <span className="font-label text-label-md md:text-label-lg text-light-on-surface dark:text-dark-on-surface">
+                  Daily study reminders
+                </span>
+                <span className="font-body text-xs md:text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                  {user.settings.studyReminders
+                    ? `Active · Daily at ${formatReminderTime12h(reminderTime)}`
+                    : 'Pick a daily time for browser and email nudges.'}
+                </span>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={user.settings.studyReminders}
+                aria-label="Enable daily study reminders"
+                onClick={() => {
+                  const enabled = !user.settings.studyReminders;
+                  setReminderNotice(null);
+                  updateStudyReminderSettings({
+                    studyReminders: enabled,
+                    studyReminderTime: reminderTime,
+                    studyReminderTimezone: reminderTimezone,
+                  });
+                }}
+                className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary ${
+                  user.settings.studyReminders
+                    ? 'bg-light-primary dark:bg-dark-primary'
+                    : 'bg-light-surface-container-high dark:bg-dark-surface-container-high'
+                }`}
+              >
+                <span
+                  className={`inline-block h-4 w-4 rounded-full bg-white shadow-xs transition-transform ${
+                    user.settings.studyReminders ? 'translate-x-6' : 'translate-x-1'
+                  }`}
+                />
+              </button>
             </div>
-            <label className="min-w-[44px] min-h-[44px] inline-flex items-center justify-end cursor-pointer shrink-0">
-              <input
-                type="checkbox"
-                checked={user.settings.studyReminders}
-                onChange={(e) => updateSetting('studyReminders', e.target.checked)}
-                className="w-5 h-5 rounded-sm text-light-primary border-light-outline focus:ring-light-primary"
-              />
-              <span className="sr-only">Enable study reminders</span>
-            </label>
+
+            {user.settings.studyReminders && (
+              <div className="rounded-DEFAULT border border-light-outline-variant/80 dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container p-3.5 flex flex-col gap-3">
+                <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2">
+                  {REMINDER_PRESETS.map((preset) => {
+                    const active = reminderTime === preset.value;
+                    return (
+                      <button
+                        key={preset.value}
+                        type="button"
+                        onClick={() => {
+                          setReminderNotice(null);
+                          updateStudyReminderSettings({
+                            studyReminders: true,
+                            studyReminderTime: preset.value,
+                            studyReminderTimezone: reminderTimezone,
+                          });
+                        }}
+                        className={`min-h-[40px] px-3 py-1.5 rounded-DEFAULT border font-label text-label-sm transition-colors text-center whitespace-nowrap ${
+                          active
+                            ? 'border-light-primary dark:border-dark-primary bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary'
+                            : 'border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-low text-light-on-surface dark:text-dark-on-surface hover:border-light-outline'
+                        }`}
+                      >
+                        {preset.label}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div className="flex items-center justify-between gap-3 pt-2 border-t border-light-outline-variant/60 dark:border-dark-outline-variant/60">
+                  <div className="flex flex-col">
+                    <span className="font-label text-xs text-light-on-surface dark:text-dark-on-surface">
+                      Custom time
+                    </span>
+                    <span className="font-body text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                      {reminderTimezone}
+                    </span>
+                  </div>
+                  <input
+                    type="time"
+                    aria-label="Custom study reminder time"
+                    value={reminderTime}
+                    onChange={(e) => {
+                      if (!e.target.value) return;
+                      setReminderNotice(null);
+                      updateStudyReminderSettings({
+                        studyReminders: true,
+                        studyReminderTime: e.target.value,
+                        studyReminderTimezone: reminderTimezone,
+                      });
+                    }}
+                    className="min-h-[40px] rounded-DEFAULT border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-low px-3 py-1 font-mono text-body-sm text-light-on-surface dark:text-dark-on-surface focus:border-light-primary focus:outline-none"
+                  />
+                </div>
+
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pt-2 border-t border-light-outline-variant/60 dark:border-dark-outline-variant/60">
+                  <span className="font-body text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                    {browserNotifState === 'granted'
+                      ? 'Browser alerts: Allowed · Email alerts: Active'
+                      : browserNotifState === 'denied'
+                        ? 'Browser alerts: Blocked · Email alerts: Active'
+                        : browserNotifState === 'unsupported'
+                          ? 'Email alerts: Active'
+                          : 'Browser alerts: Off · Email alerts: Active'}
+                  </span>
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    {browserNotifState === 'default' && (
+                      <button
+                        type="button"
+                        onClick={() => void handleEnableBrowserAlerts()}
+                        className="flex-1 sm:flex-none min-h-[38px] inline-flex items-center justify-center gap-1.5 rounded-full border border-light-primary dark:border-dark-primary px-3.5 py-1.5 font-label text-xs text-light-primary dark:text-dark-primary hover:bg-light-secondary-container/40 transition-colors whitespace-nowrap"
+                      >
+                        <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
+                          notifications_active
+                        </span>
+                        <span>Allow alerts</span>
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => void handleSendTestReminder()}
+                      className="flex-1 sm:flex-none min-h-[38px] inline-flex items-center justify-center gap-1.5 rounded-full border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-low px-3.5 py-1.5 font-label text-xs text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container transition-colors whitespace-nowrap"
+                    >
+                      <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
+                        send
+                      </span>
+                      <span>Test reminder</span>
+                    </button>
+                  </div>
+                </div>
+
+                {reminderNotice && (
+                  <p
+                    role="status"
+                    className="font-body text-xs text-light-primary dark:text-dark-primary"
+                  >
+                    {reminderNotice}
+                  </p>
+                )}
+              </div>
+            )}
           </div>
 
           <div className="py-3 md:py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-6">
@@ -813,8 +1191,11 @@ export function SettingsView({
           </p>
         </div>
       </section>
+      )}
 
-      {/* 4. Support & Community (WhatsApp) */}
+      {/* 4. Support & Account Tab */}
+      {activeTab === 'support' && (
+      <div role="tabpanel" className="flex flex-col gap-5">
       <section
         id="support"
         className="rounded-md bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-4 md:p-6 flex flex-col md:flex-row md:items-center justify-between gap-4 md:gap-6"
@@ -865,12 +1246,7 @@ export function SettingsView({
         </div>
       </section>
 
-      {/* 4b. Private Founder Analytics & Key Health (Strictly gated to founder email + server Clerk verification) */}
-      {user.email.trim().toLowerCase() === FOUNDER_EMAIL && (
-        <FounderAnalyticsPanel founderEmail={user.email.trim().toLowerCase()} />
-      )}
-
-      {/* 5. Account Actions */}
+      {/* Account Actions */}
       <section className="rounded-md bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-4 md:p-6 flex flex-col md:flex-row md:items-center justify-between gap-3.5 md:gap-6">
         <div className="flex flex-col gap-0.5">
           <h2 className="font-headline text-headline-sm text-light-on-surface dark:text-dark-on-surface">
@@ -898,6 +1274,15 @@ export function SettingsView({
           </button>
         </div>
       </section>
+      </div>
+      )}
+
+      {/* 5. Private Founder Analytics, Feedback & Student Contacts (Strictly gated to founder email + server Clerk verification) */}
+      {isFounder && activeTab === 'founder' && (
+        <div role="tabpanel">
+          <FounderAnalyticsPanel founderEmail={user.email.trim().toLowerCase()} />
+        </div>
+      )}
 
       {/* Invoices Modal (Real Paystack/Supabase Transactions in NGN) */}
       {modal === 'invoices' && (

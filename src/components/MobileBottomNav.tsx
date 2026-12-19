@@ -79,9 +79,9 @@ export function MobileBottomNav({ activeView, onNavigate }: MobileBottomNavProps
             style={iconStyle(activeView === 'settings')}
             aria-hidden="true"
           >
-            tune
+            settings
           </span>
-          <span className="font-label text-[11px]">Plans</span>
+          <span className="font-label text-[11px]">Settings</span>
         </button>
       </div>
     </nav>

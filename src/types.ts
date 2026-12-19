@@ -33,6 +33,7 @@ export interface OnboardingProfile {
   studyGoal?: StudyGoal;
   learningStyle?: LearningStyle;
   joinedWhatsApp?: boolean;
+  whatsappPhone?: string;
   starterCourseIds?: string[];
   completedAt?: string;
 }
@@ -51,6 +52,8 @@ export interface UserSettings {
   mathSymbolHelperBar: boolean;
   voiceDictation: boolean;
   studyReminders: boolean;
+  studyReminderTime?: string;
+  studyReminderTimezone?: string;
   theme: 'light' | 'dark';
 }
 
@@ -135,6 +138,7 @@ export interface UserAccount {
   learningStyle?: LearningStyle;
   onboardingCompleted?: boolean;
   joinedWhatsApp?: boolean;
+  whatsappPhone?: string;
   initials: string;
   planId?: PlanId;
   planName: string;

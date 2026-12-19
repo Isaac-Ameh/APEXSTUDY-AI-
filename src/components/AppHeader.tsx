@@ -24,14 +24,14 @@ export function AppHeader({
   const isFreePlan = planName.toLowerCase() === 'free';
 
   return (
-    <header className="sticky top-0 z-30 bg-light-surface dark:bg-dark-surface border-b border-light-outline-variant dark:border-dark-outline-variant">
+    <header className="sticky top-0 z-30 w-full bg-light-surface dark:bg-dark-surface border-b border-light-outline-variant dark:border-dark-outline-variant">
       <div className="max-w-6xl mx-auto px-3 sm:px-4 md:px-6 h-14 md:h-16 flex items-center justify-between gap-2 sm:gap-3 md:gap-4">
-        <div className="flex items-center gap-3 md:gap-5 lg:gap-8 min-w-0 overflow-hidden">
+        <div className="flex items-center gap-2 sm:gap-3 md:gap-5 lg:gap-8 min-w-0">
           <button
             type="button"
             onClick={() => onNavigate('home')}
             aria-label="ApexStudy AI Home"
-            className="flex items-center min-h-[44px] pr-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary rounded-sm shrink-0"
+            className="flex items-center min-h-[44px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary rounded-sm shrink-0"
           >
             <ApexBrandLogo size="sm" />
           </button>
@@ -73,8 +73,8 @@ export function AppHeader({
               onClick={onOpenUpgrade}
               className={
                 isFreePlan
-                  ? 'inline-flex items-center justify-center gap-1 min-h-[36px] sm:min-h-[38px] px-2.5 sm:px-3.5 rounded-full bg-light-primary/10 dark:bg-dark-primary/20 text-light-primary dark:text-dark-primary hover:bg-light-primary/20 transition-colors font-label text-xs sm:text-label-md whitespace-nowrap shrink-0'
-                  : 'inline-flex items-center justify-center gap-1 min-h-[36px] sm:min-h-[38px] px-2.5 sm:px-3 rounded-full border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-low font-label text-xs sm:text-label-md whitespace-nowrap shrink-0'
+                  ? 'inline-flex items-center justify-center gap-1 min-h-[34px] sm:min-h-[38px] px-2.5 sm:px-3.5 rounded-full bg-light-primary/10 dark:bg-dark-primary/20 text-light-primary dark:text-dark-primary hover:bg-light-primary/20 transition-colors font-label text-[12px] sm:text-label-md whitespace-nowrap shrink-0'
+                  : 'inline-flex items-center justify-center gap-1 min-h-[34px] sm:min-h-[38px] px-2.5 sm:px-3 rounded-full border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-low font-label text-[12px] sm:text-label-md whitespace-nowrap shrink-0'
               }
               title={isFreePlan ? 'Upgrade your ApexStudy plan' : `Current plan: ${planName}`}
             >
@@ -91,9 +91,9 @@ export function AppHeader({
             rel="noopener noreferrer"
             aria-label="ApexStudy AI Support on WhatsApp"
             title="ApexStudy AI Support"
-            className="inline-flex items-center justify-center gap-1.5 min-h-[36px] sm:min-h-[38px] w-9 sm:w-auto sm:px-2.5 lg:px-3 rounded-full border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container-low hover:text-light-primary dark:hover:text-dark-primary transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary shrink-0"
+            className="hidden min-[400px]:inline-flex items-center justify-center gap-1.5 min-h-[34px] sm:min-h-[38px] w-8 sm:w-auto sm:px-2.5 lg:px-3 rounded-full border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container-low hover:text-light-primary dark:hover:text-dark-primary transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary shrink-0"
           >
-            <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
+            <span className="material-symbols-outlined text-[17px] sm:text-[18px]" aria-hidden="true">
               support_agent
             </span>
             <span className="hidden lg:inline font-label text-label-md whitespace-nowrap">
@@ -109,8 +109,8 @@ export function AppHeader({
             title="Account & Plan Settings"
             className={
               activeView === 'settings'
-                ? 'inline-flex items-center justify-center w-9 h-9 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary ring-2 ring-light-primary dark:ring-dark-primary ring-offset-2 ring-offset-light-surface dark:ring-offset-dark-surface font-label text-label-md shrink-0'
-                : 'inline-flex items-center justify-center w-9 h-9 rounded-full bg-light-surface-container-high dark:bg-dark-surface-container-high text-light-on-surface dark:text-dark-on-surface font-label text-label-md transition-colors duration-state-change ease-state-change hover:bg-light-surface-variant dark:hover:bg-dark-surface-variant focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary shrink-0'
+                ? 'inline-flex items-center justify-center w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary ring-2 ring-light-primary dark:ring-dark-primary ring-offset-1 ring-offset-light-surface dark:ring-offset-dark-surface font-label text-xs sm:text-label-md shrink-0'
+                : 'inline-flex items-center justify-center w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-light-surface-container-high dark:bg-dark-surface-container-high text-light-on-surface dark:text-dark-on-surface font-label text-xs sm:text-label-md transition-colors duration-state-change ease-state-change hover:bg-light-surface-variant dark:hover:bg-dark-surface-variant focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary shrink-0'
             }
           >
             {user.initials}

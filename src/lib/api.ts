@@ -749,6 +749,7 @@ export async function submitFeedbackApi(payload: {
   workspaceId?: string;
   deviceType: 'mobile' | 'desktop';
   studentName?: string;
+  whatsappPhone?: string;
 }): Promise<{ ok: boolean; id: string; emailSent: boolean; storage: 'supabase' | 'memory' }> {
   return postJson('/api/feedback', payload);
 }
@@ -764,6 +765,48 @@ export async function fetchFounderFeedbackApi(): Promise<FounderFeedbackInbox> {
     throw new Error(data?.error || `Failed to load student feedback (${res.status})`);
   }
   return data as FounderFeedbackInbox;
+}
+
+export interface FounderStudentContact {
+  userId: string;
+  fullName: string;
+  email: string;
+  whatsappPhone: string | null;
+  joinedWhatsApp: boolean;
+  institution: string;
+  studyLevel: string;
+  planId: 'free' | 'pro' | 'plus';
+  studyReminderEnabled: boolean;
+  studyReminderTime: string | null;
+  studyReminderTimezone: string;
+  welcomeEmailSentAt: string | null;
+  createdAt: string;
+}
+
+export interface FounderContactsResponse {
+  ok: boolean;
+  source: 'supabase' | 'memory';
+  resendConfigured: boolean;
+  summary: {
+    totalUsers: number;
+    withWhatsAppCount: number;
+    reminderOptInCount: number;
+    welcomeEmailsSentCount: number;
+  };
+  contacts: FounderStudentContact[];
+}
+
+export async function fetchFounderContactsApi(): Promise<FounderContactsResponse> {
+  const authHeaders = await getAuthHeaders();
+  const res = await fetch('/api/admin/contacts', {
+    method: 'GET',
+    headers: authHeaders,
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(data?.error || `Failed to load student contacts (${res.status})`);
+  }
+  return data as FounderContactsResponse;
 }
 
 

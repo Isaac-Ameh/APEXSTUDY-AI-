@@ -13,6 +13,8 @@ export interface FeedbackPromptContext {
 interface FeedbackPromptCardProps {
   context: FeedbackPromptContext;
   studentName?: string;
+  hasWhatsAppPhone?: boolean;
+  onWhatsAppSaved?: (phone: string) => void;
   onDismiss: () => void;
   onSubmitted: () => void;
 }
@@ -62,6 +64,8 @@ function getPromptHeading(source: FeedbackTriggerSource): { title: string; subti
 export function FeedbackPromptCard({
   context,
   studentName,
+  hasWhatsAppPhone = false,
+  onWhatsAppSaved,
   onDismiss,
   onSubmitted,
 }: FeedbackPromptCardProps) {
@@ -70,6 +74,7 @@ export function FeedbackPromptCard({
   const [hoveredRating, setHoveredRating] = useState<number>(0);
   const [selectedTags, setSelectedTags] = useState<string[]>([]);
   const [comment, setComment] = useState('');
+  const [whatsappPhone, setWhatsappPhone] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -90,6 +95,7 @@ export function FeedbackPromptCard({
     }
     setSubmitting(true);
     setError(null);
+    const trimmedPhone = whatsappPhone.trim();
     try {
       await submitFeedbackApi({
         rating,
@@ -100,7 +106,11 @@ export function FeedbackPromptCard({
         workspaceId: context.workspaceId,
         deviceType: detectDeviceType(),
         studentName,
+        ...(trimmedPhone ? { whatsappPhone: trimmedPhone } : {}),
       });
+      if (trimmedPhone) {
+        onWhatsAppSaved?.(trimmedPhone);
+      }
       onSubmitted();
       setStep('thanks');
     } catch (err) {
@@ -243,6 +253,27 @@ export function FeedbackPromptCard({
                 className="w-full rounded-DEFAULT border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container px-3 py-2.5 font-body text-body-sm text-light-on-surface dark:text-dark-on-surface placeholder:text-light-on-surface-variant/70 focus:outline-none focus:border-light-primary dark:focus:border-dark-primary resize-none"
               />
             </div>
+
+            {!hasWhatsAppPhone && (
+              <div className="flex flex-col gap-1">
+                <label
+                  htmlFor="apex-feedback-whatsapp"
+                  className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant"
+                >
+                  WhatsApp number for group invite / follow-up (optional)
+                </label>
+                <input
+                  id="apex-feedback-whatsapp"
+                  type="tel"
+                  inputMode="tel"
+                  autoComplete="tel"
+                  value={whatsappPhone}
+                  onChange={(e) => setWhatsappPhone(e.target.value)}
+                  placeholder="e.g. 0803 123 4567"
+                  className="min-h-[40px] w-full rounded-DEFAULT border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container px-3 py-2 font-body text-body-sm text-light-on-surface dark:text-dark-on-surface placeholder:text-light-on-surface-variant/70 focus:outline-none focus:border-light-primary dark:focus:border-dark-primary"
+                />
+              </div>
+            )}
 
             {error && (
               <p className="font-body text-body-sm text-light-error dark:text-dark-error" role="alert">

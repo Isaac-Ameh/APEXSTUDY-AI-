@@ -10,9 +10,23 @@ create table if not exists public.user_profiles (
   institution text,
   study_level text,
   initials text,
+  whatsapp_phone text,
+  welcome_email_sent_at timestamp with time zone,
+  study_reminder_enabled boolean default false not null,
+  study_reminder_time text default '20:00',
+  study_reminder_timezone text default 'Africa/Lagos',
+  last_study_reminder_sent_at timestamp with time zone,
   created_at timestamp with time zone default timezone('utc'::text, now()) not null,
   updated_at timestamp with time zone default timezone('utc'::text, now()) not null
 );
+
+-- Safe migrations for existing user_profiles tables
+alter table public.user_profiles add column if not exists whatsapp_phone text;
+alter table public.user_profiles add column if not exists welcome_email_sent_at timestamp with time zone;
+alter table public.user_profiles add column if not exists study_reminder_enabled boolean default false not null;
+alter table public.user_profiles add column if not exists study_reminder_time text default '20:00';
+alter table public.user_profiles add column if not exists study_reminder_timezone text default 'Africa/Lagos';
+alter table public.user_profiles add column if not exists last_study_reminder_sent_at timestamp with time zone;
 
 -- 2. Subscription Plans
 create table if not exists public.subscription_plans (

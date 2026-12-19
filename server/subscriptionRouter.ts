@@ -1,4 +1,5 @@
 import { Request, Response } from 'express';
+import crypto from 'crypto';
 import { supabaseAdmin, isSupabaseConfigured } from './supabaseClient.js';
 import {
   isClerkBackendEnabled,
@@ -6,6 +7,7 @@ import {
   lookupSupabaseProfileId,
   resolveVerifiedClerkEmail,
   resolveVerifiedClerkUserId,
+  verifyFounderRequest,
 } from './clerkAuth.js';
 import {
   BillingCycle,
@@ -27,6 +29,13 @@ import {
   verifyPaystackTransaction,
   verifyPaystackWebhookSignature,
 } from './paystack.js';
+import {
+  isResendConfigured,
+  normalizeStudyReminderTime,
+  normalizeWhatsAppPhone,
+  sendStudyReminderEmail,
+  sendWelcomeWhatsAppEmail,
+} from './emailService.js';
 
 let loggedSchemaWarning = false;
 function warnMissingSchemaOnce(detail?: string) {
@@ -68,11 +77,96 @@ interface StoredOnboardingDetails {
   studyGoal?: string;
   learningStyle?: string;
   joinedWhatsApp?: boolean;
+  whatsappPhone?: string;
+  studyReminderEnabled?: boolean;
+  studyReminderTime?: string;
+  studyReminderTimezone?: string;
+  welcomeEmailSentAt?: string;
+  lastStudyReminderSentAt?: string;
   starterCourseIds?: string[];
   completedAt?: string;
 }
 
 const fallbackOnboardingByUser = new Map<string, StoredOnboardingDetails>();
+
+function sanitizeTimezone(raw?: string | null): string {
+  if (!raw || typeof raw !== 'string') return 'Africa/Lagos';
+  const candidate = raw.trim().slice(0, 64);
+  if (!candidate) return 'Africa/Lagos';
+  try {
+    Intl.DateTimeFormat('en-US', { timeZone: candidate });
+    return candidate;
+  } catch {
+    return 'Africa/Lagos';
+  }
+}
+
+async function syncExtendedProfileColumnsBestEffort(
+  userId: string,
+  patch: {
+    whatsapp_phone?: string | null;
+    welcome_email_sent_at?: string | null;
+    study_reminder_enabled?: boolean;
+    study_reminder_time?: string | null;
+    study_reminder_timezone?: string | null;
+    last_study_reminder_sent_at?: string | null;
+  }
+): Promise<void> {
+  if (!isSupabaseConfigured() || !UUID_RE.test(userId)) return;
+  if (Object.keys(patch).length === 0) return;
+  try {
+    await supabaseAdmin
+      .from('user_profiles')
+      .update({ ...patch, updated_at: new Date().toISOString() })
+      .eq('id', userId);
+  } catch {
+    // Non-fatal if extended columns have not been migrated in Supabase yet
+  }
+}
+
+async function readExtendedProfileColumnsBestEffort(userId: string): Promise<{
+  whatsappPhone?: string;
+  welcomeEmailSentAt?: string;
+  studyReminderEnabled?: boolean;
+  studyReminderTime?: string;
+  studyReminderTimezone?: string;
+  lastStudyReminderSentAt?: string;
+} | null> {
+  if (!isSupabaseConfigured() || !UUID_RE.test(userId)) return null;
+  try {
+    const { data, error } = await supabaseAdmin
+      .from('user_profiles')
+      .select(
+        'whatsapp_phone, welcome_email_sent_at, study_reminder_enabled, study_reminder_time, study_reminder_timezone, last_study_reminder_sent_at'
+      )
+      .eq('id', userId)
+      .maybeSingle();
+    if (error || !data) return null;
+    return {
+      whatsappPhone: typeof data.whatsapp_phone === 'string' && data.whatsapp_phone ? data.whatsapp_phone : undefined,
+      welcomeEmailSentAt:
+        typeof data.welcome_email_sent_at === 'string' && data.welcome_email_sent_at
+          ? data.welcome_email_sent_at
+          : undefined,
+      studyReminderEnabled:
+        typeof data.study_reminder_enabled === 'boolean' ? data.study_reminder_enabled : undefined,
+      studyReminderTime:
+        typeof data.study_reminder_time === 'string' && data.study_reminder_time
+          ? data.study_reminder_time
+          : undefined,
+      studyReminderTimezone:
+        typeof data.study_reminder_timezone === 'string' && data.study_reminder_timezone
+          ? data.study_reminder_timezone
+          : undefined,
+      lastStudyReminderSentAt:
+        typeof data.last_study_reminder_sent_at === 'string' && data.last_study_reminder_sent_at
+          ? data.last_study_reminder_sent_at
+          : undefined,
+    };
+  } catch {
+    return null;
+  }
+}
 
 async function readOnboardingFromSupabase(userId: string): Promise<StoredOnboardingDetails | null> {
   if (!isSupabaseConfigured() || !UUID_RE.test(userId)) return null;
@@ -574,14 +668,30 @@ export async function handleAuthSync(req: Request, res: Response) {
     }
 
     let onboardingDetails: StoredOnboardingDetails | null = null;
+    let extendedCols: Awaited<ReturnType<typeof readExtendedProfileColumnsBestEffort>> = null;
     if (syncedToSupabase && UUID_RE.test(userId)) {
-      onboardingDetails = await readOnboardingFromSupabase(userId);
+      [onboardingDetails, extendedCols] = await Promise.all([
+        readOnboardingFromSupabase(userId),
+        readExtendedProfileColumnsBestEffort(userId),
+      ]);
     } else {
       onboardingDetails = fallbackOnboardingByUser.get(effectiveClerkUserId) || null;
     }
 
     // Any returning account that already existed in user_profiles should go straight to their dashboard
     const resolvedOnboardingCompleted = Boolean(onboardingDetails?.completed || isExistingAccount);
+    const resolvedWhatsAppPhone =
+      onboardingDetails?.whatsappPhone ?? extendedCols?.whatsappPhone ?? undefined;
+    const resolvedStudyReminderEnabled =
+      typeof onboardingDetails?.studyReminderEnabled === 'boolean'
+        ? onboardingDetails.studyReminderEnabled
+        : typeof extendedCols?.studyReminderEnabled === 'boolean'
+          ? extendedCols.studyReminderEnabled
+          : false;
+    const resolvedStudyReminderTime =
+      onboardingDetails?.studyReminderTime || extendedCols?.studyReminderTime || '20:00';
+    const resolvedStudyReminderTimezone =
+      onboardingDetails?.studyReminderTimezone || extendedCols?.studyReminderTimezone || 'Africa/Lagos';
 
     return res.json({
       ok: true,
@@ -596,6 +706,10 @@ export async function handleAuthSync(req: Request, res: Response) {
         studyGoal: onboardingDetails?.studyGoal || undefined,
         learningStyle: onboardingDetails?.learningStyle || undefined,
         joinedWhatsApp: Boolean(onboardingDetails?.joinedWhatsApp),
+        whatsappPhone: resolvedWhatsAppPhone,
+        studyReminderEnabled: resolvedStudyReminderEnabled,
+        studyReminderTime: resolvedStudyReminderTime,
+        studyReminderTimezone: resolvedStudyReminderTimezone,
         onboardingCompleted: resolvedOnboardingCompleted,
       },
     });
@@ -619,6 +733,10 @@ export async function handleUpdateProfile(req: Request, res: Response) {
       studyGoal,
       learningStyle,
       joinedWhatsApp,
+      whatsappPhone,
+      studyReminderEnabled,
+      studyReminderTime,
+      studyReminderTimezone,
       onboardingCompleted,
       starterCourseIds,
     } = req.body as {
@@ -633,6 +751,10 @@ export async function handleUpdateProfile(req: Request, res: Response) {
       studyGoal?: string;
       learningStyle?: string;
       joinedWhatsApp?: boolean;
+      whatsappPhone?: string;
+      studyReminderEnabled?: boolean;
+      studyReminderTime?: string;
+      studyReminderTimezone?: string;
       onboardingCompleted?: boolean;
       starterCourseIds?: string[];
     };
@@ -652,12 +774,39 @@ export async function handleUpdateProfile(req: Request, res: Response) {
       return res.status(400).json({ error: 'clerkUserId is required.' });
     }
 
+    const hasWhatsAppUpdate = typeof whatsappPhone === 'string';
+    const normalizedWhatsApp = hasWhatsAppUpdate
+      ? whatsappPhone.trim() === ''
+        ? ''
+        : normalizeWhatsAppPhone(whatsappPhone)
+      : undefined;
+    if (hasWhatsAppUpdate && whatsappPhone.trim() !== '' && !normalizedWhatsApp) {
+      return res.status(400).json({
+        error: 'Please enter a valid WhatsApp number (for example, 0803 123 4567 or +234 803 123 4567).',
+      });
+    }
+
+    const hasReminderTimeUpdate = typeof studyReminderTime === 'string';
+    const normalizedReminderTime = hasReminderTimeUpdate
+      ? normalizeStudyReminderTime(studyReminderTime)
+      : undefined;
+    if (hasReminderTimeUpdate && studyReminderTime.trim() !== '' && !normalizedReminderTime) {
+      return res.status(400).json({ error: 'Please choose a valid study reminder time.' });
+    }
+
+    const normalizedTimezone =
+      typeof studyReminderTimezone === 'string' ? sanitizeTimezone(studyReminderTimezone) : undefined;
+
     const hasOnboardingPatch =
       typeof faculty === 'string' ||
       typeof department === 'string' ||
       typeof studyGoal === 'string' ||
       typeof learningStyle === 'string' ||
       typeof joinedWhatsApp === 'boolean' ||
+      hasWhatsAppUpdate ||
+      typeof studyReminderEnabled === 'boolean' ||
+      hasReminderTimeUpdate ||
+      typeof normalizedTimezone === 'string' ||
       typeof onboardingCompleted === 'boolean' ||
       Array.isArray(starterCourseIds);
 
@@ -710,6 +859,7 @@ export async function handleUpdateProfile(req: Request, res: Response) {
           throw new Error(error.message);
         }
       } else {
+        let welcomeEmailSent = false;
         if (hasOnboardingPatch && data?.id) {
           const prevOnboarding = (await readOnboardingFromSupabase(data.id)) || {};
           const mergedOnboarding: StoredOnboardingDetails = {
@@ -719,6 +869,10 @@ export async function handleUpdateProfile(req: Request, res: Response) {
             ...(typeof studyGoal === 'string' ? { studyGoal: studyGoal.trim() } : {}),
             ...(typeof learningStyle === 'string' ? { learningStyle: learningStyle.trim() } : {}),
             ...(typeof joinedWhatsApp === 'boolean' ? { joinedWhatsApp } : {}),
+            ...(hasWhatsAppUpdate ? { whatsappPhone: normalizedWhatsApp || '' } : {}),
+            ...(typeof studyReminderEnabled === 'boolean' ? { studyReminderEnabled } : {}),
+            ...(normalizedReminderTime ? { studyReminderTime: normalizedReminderTime } : {}),
+            ...(normalizedTimezone ? { studyReminderTimezone: normalizedTimezone } : {}),
             ...(Array.isArray(starterCourseIds)
               ? { starterCourseIds: starterCourseIds.slice(0, 6).map(String) }
               : {}),
@@ -729,9 +883,41 @@ export async function handleUpdateProfile(req: Request, res: Response) {
                 }
               : {}),
           };
+
+          // Send welcome + WhatsApp community invite email ONCE when a student finishes onboarding
+          if (onboardingCompleted === true && !prevOnboarding.welcomeEmailSentAt && data.email && isResendConfigured()) {
+            welcomeEmailSent = await sendWelcomeWhatsAppEmail({
+              toEmail: data.email,
+              studentName: data.full_name || fullName || 'Student',
+              studyReminderEnabled: Boolean(mergedOnboarding.studyReminderEnabled),
+              studyReminderTime: mergedOnboarding.studyReminderTime || '20:00',
+            });
+            if (welcomeEmailSent) {
+              mergedOnboarding.welcomeEmailSentAt = new Date().toISOString();
+            }
+          }
+
           await saveOnboardingToSupabase(data.id, mergedOnboarding);
+
+          const extendedPatch: Parameters<typeof syncExtendedProfileColumnsBestEffort>[1] = {};
+          if (hasWhatsAppUpdate) extendedPatch.whatsapp_phone = normalizedWhatsApp || null;
+          if (typeof studyReminderEnabled === 'boolean') {
+            extendedPatch.study_reminder_enabled = studyReminderEnabled;
+          }
+          if (normalizedReminderTime) extendedPatch.study_reminder_time = normalizedReminderTime;
+          if (normalizedTimezone) extendedPatch.study_reminder_timezone = normalizedTimezone;
+          if (mergedOnboarding.welcomeEmailSentAt && welcomeEmailSent) {
+            extendedPatch.welcome_email_sent_at = mergedOnboarding.welcomeEmailSentAt;
+          }
+          await syncExtendedProfileColumnsBestEffort(data.id, extendedPatch);
         }
-        return res.json({ ok: true, syncedToSupabase: true, userId: data?.id || null });
+        return res.json({
+          ok: true,
+          syncedToSupabase: true,
+          userId: data?.id || null,
+          whatsappPhone: normalizedWhatsApp,
+          welcomeEmailSent,
+        });
       }
     }
 
@@ -745,22 +931,45 @@ export async function handleUpdateProfile(req: Request, res: Response) {
         study_level: studyLevel ?? existing.study_level,
       });
     }
+    let welcomeEmailSent = false;
     if (hasOnboardingPatch) {
       const prevOnboarding = fallbackOnboardingByUser.get(effectiveClerkUserId) || {};
-      fallbackOnboardingByUser.set(effectiveClerkUserId, {
+      const nextOnboarding: StoredOnboardingDetails = {
         ...prevOnboarding,
         ...(typeof faculty === 'string' ? { faculty: faculty.trim() } : {}),
         ...(typeof department === 'string' ? { department: department.trim() } : {}),
         ...(typeof studyGoal === 'string' ? { studyGoal: studyGoal.trim() } : {}),
         ...(typeof learningStyle === 'string' ? { learningStyle: learningStyle.trim() } : {}),
         ...(typeof joinedWhatsApp === 'boolean' ? { joinedWhatsApp } : {}),
+        ...(hasWhatsAppUpdate ? { whatsappPhone: normalizedWhatsApp || '' } : {}),
+        ...(typeof studyReminderEnabled === 'boolean' ? { studyReminderEnabled } : {}),
+        ...(normalizedReminderTime ? { studyReminderTime: normalizedReminderTime } : {}),
+        ...(normalizedTimezone ? { studyReminderTimezone: normalizedTimezone } : {}),
         ...(typeof onboardingCompleted === 'boolean'
           ? { completed: onboardingCompleted, completedAt: new Date().toISOString() }
           : {}),
-      });
+      };
+      const targetEmail = existing?.email || email || '';
+      if (onboardingCompleted === true && !prevOnboarding.welcomeEmailSentAt && targetEmail && isResendConfigured()) {
+        welcomeEmailSent = await sendWelcomeWhatsAppEmail({
+          toEmail: targetEmail,
+          studentName: existing?.full_name || fullName || 'Student',
+          studyReminderEnabled: Boolean(nextOnboarding.studyReminderEnabled),
+          studyReminderTime: nextOnboarding.studyReminderTime || '20:00',
+        });
+        if (welcomeEmailSent) {
+          nextOnboarding.welcomeEmailSentAt = new Date().toISOString();
+        }
+      }
+      fallbackOnboardingByUser.set(effectiveClerkUserId, nextOnboarding);
     }
 
-    return res.json({ ok: true, syncedToSupabase: false });
+    return res.json({
+      ok: true,
+      syncedToSupabase: false,
+      whatsappPhone: normalizedWhatsApp,
+      welcomeEmailSent,
+    });
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : String(err);
     return res.status(500).json({ error: msg });
@@ -1103,3 +1312,343 @@ export async function handlePaystackWebhook(req: Request, res: Response) {
     return res.status(500).json({ error: 'Webhook processing error.' });
   }
 }
+
+export interface FounderStudentContact {
+  userId: string;
+  fullName: string;
+  email: string;
+  whatsappPhone: string | null;
+  joinedWhatsApp: boolean;
+  institution: string;
+  studyLevel: string;
+  planId: 'free' | 'pro' | 'plus';
+  studyReminderEnabled: boolean;
+  studyReminderTime: string | null;
+  studyReminderTimezone: string;
+  welcomeEmailSentAt: string | null;
+  createdAt: string;
+}
+
+export async function handleGetAdminContacts(req: Request, res: Response) {
+  const founderCheck = await verifyFounderRequest(req);
+  if (!founderCheck.ok) {
+    return res.status(founderCheck.status).json({ error: founderCheck.error });
+  }
+
+  let source: 'supabase' | 'memory' = 'memory';
+  const contacts: FounderStudentContact[] = [];
+
+  if (isSupabaseConfigured()) {
+    try {
+      const [profilesRes, subsRes, onboardingRes] = await Promise.all([
+        supabaseAdmin
+          .from('user_profiles')
+          .select('id, email, full_name, institution, study_level, created_at')
+          .order('created_at', { ascending: false })
+          .limit(500),
+        supabaseAdmin
+          .from('user_subscriptions')
+          .select('user_id, plan_id, status')
+          .eq('status', 'active'),
+        supabaseAdmin
+          .from('subscription_history')
+          .select('user_id, details, created_at')
+          .eq('event_type', ONBOARDING_EVENT_TYPE)
+          .order('created_at', { ascending: false })
+          .limit(1000),
+      ]);
+
+      // Best-effort read of extended columns in case SQL migration has been applied
+      const extendedByUserId = new Map<
+        string,
+        {
+          whatsapp_phone?: string | null;
+          welcome_email_sent_at?: string | null;
+          study_reminder_enabled?: boolean | null;
+          study_reminder_time?: string | null;
+          study_reminder_timezone?: string | null;
+        }
+      >();
+      try {
+        const extRes = await supabaseAdmin
+          .from('user_profiles')
+          .select(
+            'id, whatsapp_phone, welcome_email_sent_at, study_reminder_enabled, study_reminder_time, study_reminder_timezone'
+          )
+          .limit(500);
+        if (!extRes.error && Array.isArray(extRes.data)) {
+          for (const row of extRes.data) {
+            extendedByUserId.set(String(row.id), row);
+          }
+        }
+      } catch {
+        // Columns not yet added — onboarding history handles all fields
+      }
+
+      if (!profilesRes.error && Array.isArray(profilesRes.data)) {
+        source = 'supabase';
+        const planByUser = new Map<string, 'free' | 'pro' | 'plus'>();
+        if (!subsRes.error && Array.isArray(subsRes.data)) {
+          for (const sub of subsRes.data) {
+            const p: 'free' | 'pro' | 'plus' =
+              sub.plan_id === 'pro' ? 'pro' : sub.plan_id === 'plus' ? 'plus' : 'free';
+            planByUser.set(String(sub.user_id), p);
+          }
+        }
+
+        const onboardingByUser = new Map<string, StoredOnboardingDetails>();
+        if (!onboardingRes.error && Array.isArray(onboardingRes.data)) {
+          for (const row of onboardingRes.data) {
+            const uid = String(row.user_id);
+            if (!onboardingByUser.has(uid) && row.details && typeof row.details === 'object') {
+              onboardingByUser.set(uid, row.details as StoredOnboardingDetails);
+            }
+          }
+        }
+
+        for (const p of profilesRes.data) {
+          const uid = String(p.id);
+          const ob = onboardingByUser.get(uid);
+          const ext = extendedByUserId.get(uid);
+          const phone =
+            (typeof ob?.whatsappPhone === 'string' && ob.whatsappPhone.trim()
+              ? ob.whatsappPhone.trim()
+              : null) ||
+            (typeof ext?.whatsapp_phone === 'string' && ext.whatsapp_phone.trim()
+              ? ext.whatsapp_phone.trim()
+              : null);
+          const reminderEnabled =
+            typeof ob?.studyReminderEnabled === 'boolean'
+              ? ob.studyReminderEnabled
+              : Boolean(ext?.study_reminder_enabled);
+          const reminderTime =
+            (typeof ob?.studyReminderTime === 'string' && ob.studyReminderTime
+              ? ob.studyReminderTime
+              : null) ||
+            (typeof ext?.study_reminder_time === 'string' && ext.study_reminder_time
+              ? ext.study_reminder_time
+              : null);
+          const reminderTz =
+            ob?.studyReminderTimezone ||
+            (typeof ext?.study_reminder_timezone === 'string' && ext.study_reminder_timezone
+              ? ext.study_reminder_timezone
+              : 'Africa/Lagos');
+          const welcomeAt =
+            ob?.welcomeEmailSentAt ||
+            (typeof ext?.welcome_email_sent_at === 'string' ? ext.welcome_email_sent_at : null);
+
+          contacts.push({
+            userId: uid,
+            fullName: String(p.full_name || 'Student'),
+            email: String(p.email || ''),
+            whatsappPhone: phone,
+            joinedWhatsApp: Boolean(ob?.joinedWhatsApp),
+            institution: String(p.institution || 'University'),
+            studyLevel: String(p.study_level || 'Undergraduate'),
+            planId: planByUser.get(uid) || 'free',
+            studyReminderEnabled: reminderEnabled,
+            studyReminderTime: reminderTime,
+            studyReminderTimezone: reminderTz,
+            welcomeEmailSentAt: welcomeAt,
+            createdAt: String(p.created_at || new Date().toISOString()),
+          });
+        }
+      }
+    } catch (err) {
+      console.warn('[Admin Contacts] Supabase query warning:', err instanceof Error ? err.message : String(err));
+    }
+  }
+
+  if (source === 'memory') {
+    for (const [clerkId, profile] of fallbackProfiles.entries()) {
+      const ob = fallbackOnboardingByUser.get(clerkId);
+      contacts.push({
+        userId: profile.id,
+        fullName: profile.full_name || 'Student',
+        email: profile.email || '',
+        whatsappPhone: ob?.whatsappPhone || null,
+        joinedWhatsApp: Boolean(ob?.joinedWhatsApp),
+        institution: profile.institution || 'University',
+        studyLevel: profile.study_level || 'Undergraduate',
+        planId: 'free',
+        studyReminderEnabled: Boolean(ob?.studyReminderEnabled),
+        studyReminderTime: ob?.studyReminderTime || null,
+        studyReminderTimezone: ob?.studyReminderTimezone || 'Africa/Lagos',
+        welcomeEmailSentAt: ob?.welcomeEmailSentAt || null,
+        createdAt: new Date().toISOString(),
+      });
+    }
+  }
+
+  const withWhatsAppCount = contacts.filter((c) => Boolean(c.whatsappPhone)).length;
+  const reminderOptInCount = contacts.filter((c) => c.studyReminderEnabled).length;
+  const welcomeEmailsSentCount = contacts.filter((c) => Boolean(c.welcomeEmailSentAt)).length;
+
+  return res.json({
+    ok: true,
+    source,
+    resendConfigured: isResendConfigured(),
+    summary: {
+      totalUsers: contacts.length,
+      withWhatsAppCount,
+      reminderOptInCount,
+      welcomeEmailsSentCount,
+    },
+    contacts,
+  });
+}
+
+function verifyCronSecret(req: Request): { ok: true } | { ok: false; status: number; error: string } {
+  const expected = (process.env.CRON_SECRET || '').trim();
+  if (!expected || expected.startsWith('MY_')) {
+    return {
+      ok: false,
+      status: 503,
+      error: 'CRON_SECRET is not configured on this server.',
+    };
+  }
+  const authHeader = (req.header('authorization') || '').trim();
+  const bearerToken = authHeader.toLowerCase().startsWith('bearer ')
+    ? authHeader.slice(7).trim()
+    : '';
+  if (!bearerToken) {
+    return { ok: false, status: 401, error: 'Missing Authorization Bearer token.' };
+  }
+  const expectedBuf = Buffer.from(expected, 'utf8');
+  const providedBuf = Buffer.from(bearerToken, 'utf8');
+  if (
+    expectedBuf.length !== providedBuf.length ||
+    !crypto.timingSafeEqual(expectedBuf, providedBuf)
+  ) {
+    return { ok: false, status: 401, error: 'Invalid cron authorization token.' };
+  }
+  return { ok: true };
+}
+
+function getLocalHourForTimezone(now: Date, timezone: string): number {
+  const safeTz = sanitizeTimezone(timezone);
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    timeZone: safeTz,
+    hour: '2-digit',
+    hour12: false,
+  }).formatToParts(now);
+  const hourStr = parts.find((p) => p.type === 'hour')?.value || '0';
+  const parsed = Number(hourStr);
+  return Number.isFinite(parsed) ? parsed % 24 : 0;
+}
+
+export async function handleRunStudyRemindersCron(req: Request, res: Response) {
+  const auth = verifyCronSecret(req);
+  if (!auth.ok) {
+    return res.status(auth.status).json({ error: auth.error });
+  }
+
+  if (!isResendConfigured()) {
+    return res.status(503).json({ error: 'RESEND_API_KEY is not configured.' });
+  }
+
+  const now = new Date();
+  const twentyHoursMs = 20 * 60 * 60 * 1000;
+  let checked = 0;
+  let matched = 0;
+  let sent = 0;
+  let skipped = 0;
+
+  if (isSupabaseConfigured()) {
+    try {
+      const [profilesRes, onboardingRes] = await Promise.all([
+        supabaseAdmin.from('user_profiles').select('id, email, full_name').limit(1000),
+        supabaseAdmin
+          .from('subscription_history')
+          .select('id, user_id, details, created_at')
+          .eq('event_type', ONBOARDING_EVENT_TYPE)
+          .order('created_at', { ascending: false })
+          .limit(2000),
+      ]);
+
+      if (!profilesRes.error && Array.isArray(profilesRes.data)) {
+        const latestOnboardingByUser = new Map<
+          string,
+          { rowId: string; details: StoredOnboardingDetails }
+        >();
+        if (!onboardingRes.error && Array.isArray(onboardingRes.data)) {
+          for (const row of onboardingRes.data) {
+            const uid = String(row.user_id);
+            if (!latestOnboardingByUser.has(uid) && row.details && typeof row.details === 'object') {
+              latestOnboardingByUser.set(uid, {
+                rowId: String(row.id),
+                details: row.details as StoredOnboardingDetails,
+              });
+            }
+          }
+        }
+
+        for (const p of profilesRes.data) {
+          const uid = String(p.id);
+          const email = String(p.email || '').trim();
+          const entry = latestOnboardingByUser.get(uid);
+          if (!email || !entry?.details?.studyReminderEnabled) continue;
+
+          checked += 1;
+          const normalizedTime = normalizeStudyReminderTime(entry.details.studyReminderTime || '20:00');
+          if (!normalizedTime) {
+            skipped += 1;
+            continue;
+          }
+
+          const targetHour = Number(normalizedTime.split(':')[0]);
+          const localHour = getLocalHourForTimezone(
+            now,
+            entry.details.studyReminderTimezone || 'Africa/Lagos'
+          );
+          if (localHour !== targetHour) continue;
+
+          if (entry.details.lastStudyReminderSentAt) {
+            const lastMs = new Date(entry.details.lastStudyReminderSentAt).getTime();
+            if (Number.isFinite(lastMs) && now.getTime() - lastMs < twentyHoursMs) {
+              skipped += 1;
+              continue;
+            }
+          }
+
+          matched += 1;
+          const ok = await sendStudyReminderEmail({
+            toEmail: email,
+            studentName: String(p.full_name || 'Student'),
+            reminderTime: normalizedTime,
+          });
+          if (ok) {
+            sent += 1;
+            const sentAt = now.toISOString();
+            const updatedDetails: StoredOnboardingDetails = {
+              ...entry.details,
+              lastStudyReminderSentAt: sentAt,
+            };
+            await supabaseAdmin
+              .from('subscription_history')
+              .update({ details: updatedDetails })
+              .eq('id', entry.rowId);
+            await syncExtendedProfileColumnsBestEffort(uid, {
+              last_study_reminder_sent_at: sentAt,
+            });
+          } else {
+            skipped += 1;
+          }
+        }
+      }
+    } catch (err) {
+      console.error('[Study Reminders Cron] Error:', err instanceof Error ? err.message : String(err));
+      return res.status(500).json({ error: 'Failed to process scheduled study reminders.' });
+    }
+  }
+
+  return res.json({
+    ok: true,
+    ranAt: now.toISOString(),
+    checked,
+    matched,
+    sent,
+    skipped,
+  });
+}
+

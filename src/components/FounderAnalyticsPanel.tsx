@@ -1,10 +1,22 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
+  fetchFounderContactsApi,
   fetchFounderFeedbackApi,
   fetchFounderUsageDashboardApi,
+  FounderContactsResponse,
   FounderFeedbackInbox,
   FounderUsageDashboard,
 } from '../lib/api';
+
+function escapeCsvCell(raw: string): string {
+  const safe = /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
+  return `"${safe.replace(/"/g, '""')}"`;
+}
+
+function buildWaMeUrl(phone: string): string {
+  const digits = phone.replace(/\D/g, '');
+  return `https://wa.me/${digits}`;
+}
 
 interface FounderAnalyticsPanelProps {
   founderEmail: string;
@@ -42,7 +54,10 @@ function formatTimeShort(iso: string): string {
 export function FounderAnalyticsPanel({ founderEmail }: FounderAnalyticsPanelProps) {
   const [data, setData] = useState<FounderUsageDashboard | null>(null);
   const [feedbackInbox, setFeedbackInbox] = useState<FounderFeedbackInbox | null>(null);
+  const [contactsData, setContactsData] = useState<FounderContactsResponse | null>(null);
   const [feedbackFilter, setFeedbackFilter] = useState<'all' | 'issues' | 'positive'>('all');
+  const [contactsFilter, setContactsFilter] = useState<'whatsapp' | 'all'>('whatsapp');
+  const [copiedNumbers, setCopiedNumbers] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -50,13 +65,17 @@ export function FounderAnalyticsPanel({ founderEmail }: FounderAnalyticsPanelPro
     setLoading(true);
     setError(null);
     try {
-      const [usageResult, feedbackResult] = await Promise.all([
+      const [usageResult, feedbackResult, contactsResult] = await Promise.all([
         fetchFounderUsageDashboardApi(),
         fetchFounderFeedbackApi().catch(() => null),
+        fetchFounderContactsApi().catch(() => null),
       ]);
       setData(usageResult);
       if (feedbackResult) {
         setFeedbackInbox(feedbackResult);
+      }
+      if (contactsResult) {
+        setContactsData(contactsResult);
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to load founder analytics.');
@@ -64,6 +83,71 @@ export function FounderAnalyticsPanel({ founderEmail }: FounderAnalyticsPanelPro
       setLoading(false);
     }
   }, []);
+
+  const handleCopyWhatsAppNumbers = async () => {
+    if (!contactsData) return;
+    const numbers = contactsData.contacts
+      .map((c) => c.whatsappPhone)
+      .filter((p): p is string => Boolean(p));
+    if (numbers.length === 0) return;
+    try {
+      await navigator.clipboard.writeText(numbers.join('\n'));
+      setCopiedNumbers(true);
+      window.setTimeout(() => setCopiedNumbers(false), 2200);
+    } catch {
+      // Clipboard blocked in current context
+    }
+  };
+
+  const handleExportContactsCsv = () => {
+    if (!contactsData) return;
+    const rows =
+      contactsFilter === 'whatsapp'
+        ? contactsData.contacts.filter((c) => Boolean(c.whatsappPhone))
+        : contactsData.contacts;
+    const header = [
+      'Full Name',
+      'Email',
+      'WhatsApp Phone',
+      'Joined Group Link',
+      'Institution',
+      'Level',
+      'Plan',
+      'Daily Reminder',
+      'Reminder Time',
+      'Welcome Email Sent',
+      'Signed Up',
+    ];
+    const lines = [
+      header.map(escapeCsvCell).join(','),
+      ...rows.map((c) =>
+        [
+          c.fullName,
+          c.email,
+          c.whatsappPhone || '',
+          c.joinedWhatsApp ? 'Yes' : 'No',
+          c.institution,
+          c.studyLevel,
+          c.planId.toUpperCase(),
+          c.studyReminderEnabled ? 'On' : 'Off',
+          c.studyReminderEnabled && c.studyReminderTime ? c.studyReminderTime : '',
+          c.welcomeEmailSentAt ? 'Yes' : 'No',
+          c.createdAt,
+        ]
+          .map((v) => escapeCsvCell(String(v)))
+          .join(',')
+      ),
+    ];
+    const blob = new Blob([lines.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `apexstudy-student-contacts-${new Date().toISOString().slice(0, 10)}.csv`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  };
 
   useEffect(() => {
     void loadDashboard();
@@ -609,6 +693,152 @@ export function FounderAnalyticsPanel({ founderEmail }: FounderAnalyticsPanelPro
                         )}
                       </article>
                     ))}
+                  </div>
+                );
+              })()}
+            </div>
+          )}
+
+          {/* Student Contacts & WhatsApp Opt-ins */}
+          {contactsData && (
+            <div className="flex flex-col gap-3 pt-2 border-t border-light-outline-variant/70 dark:border-dark-outline-variant/70">
+              <div className="flex flex-col md:flex-row md:items-center justify-between gap-2.5">
+                <div className="flex flex-col gap-0.5">
+                  <h3 className="font-label text-label-lg text-light-on-surface dark:text-dark-on-surface">
+                    Student Contacts &amp; WhatsApp Opt-ins
+                  </h3>
+                  <p className="font-body text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                    {contactsData.summary.totalUsers} students · {contactsData.summary.withWhatsAppCount} WhatsApp numbers ·{' '}
+                    {contactsData.summary.reminderOptInCount} study reminders ·{' '}
+                    {contactsData.summary.welcomeEmailsSentCount} welcome emails sent
+                  </p>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <div className="flex items-center gap-1 p-1 rounded-DEFAULT bg-light-surface-container-low dark:bg-dark-surface-container">
+                    {(
+                      [
+                        { id: 'whatsapp', label: `With WhatsApp (${contactsData.summary.withWhatsAppCount})` },
+                        { id: 'all', label: `All (${contactsData.summary.totalUsers})` },
+                      ] as const
+                    ).map((tab) => (
+                      <button
+                        key={tab.id}
+                        type="button"
+                        onClick={() => setContactsFilter(tab.id)}
+                        className={`px-2.5 py-1.5 rounded-sm font-label text-xs transition-colors whitespace-nowrap ${
+                          contactsFilter === tab.id
+                            ? 'bg-light-surface-container-lowest dark:bg-dark-surface-container-low text-light-on-surface dark:text-dark-on-surface shadow-xs'
+                            : 'text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface'
+                        }`}
+                      >
+                        {tab.label}
+                      </button>
+                    ))}
+                  </div>
+
+                  <button
+                    type="button"
+                    disabled={contactsData.summary.withWhatsAppCount === 0}
+                    onClick={() => void handleCopyWhatsAppNumbers()}
+                    className="min-h-[36px] inline-flex items-center gap-1.5 rounded-full border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container px-3 py-1 font-label text-xs text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container transition-colors disabled:opacity-50 whitespace-nowrap"
+                  >
+                    <span className="material-symbols-outlined text-[15px]" aria-hidden="true">
+                      {copiedNumbers ? 'check' : 'content_copy'}
+                    </span>
+                    <span>{copiedNumbers ? 'Copied!' : 'Copy numbers'}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={contactsData.contacts.length === 0}
+                    onClick={handleExportContactsCsv}
+                    className="min-h-[36px] inline-flex items-center gap-1.5 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary px-3.5 py-1 font-label text-xs hover:opacity-95 transition-opacity disabled:opacity-50 whitespace-nowrap"
+                  >
+                    <span className="material-symbols-outlined text-[15px]" aria-hidden="true">
+                      download
+                    </span>
+                    <span>Export CSV</span>
+                  </button>
+                </div>
+              </div>
+
+              {(() => {
+                const visibleContacts =
+                  contactsFilter === 'whatsapp'
+                    ? contactsData.contacts.filter((c) => Boolean(c.whatsappPhone))
+                    : contactsData.contacts;
+
+                if (visibleContacts.length === 0) {
+                  return (
+                    <div className="rounded-DEFAULT bg-light-surface-container-low dark:bg-dark-surface-container p-4 text-center font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                      {contactsFilter === 'whatsapp'
+                        ? 'No students have added a WhatsApp number yet. New opt-ins from onboarding, Settings, or feedback will appear here.'
+                        : 'No registered students found yet.'}
+                    </div>
+                  );
+                }
+
+                return (
+                  <div className="rounded-DEFAULT border border-light-outline-variant dark:border-dark-outline-variant overflow-x-auto">
+                    <table className="w-full text-left border-collapse min-w-[600px]">
+                      <thead>
+                        <tr className="border-b border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container font-label text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                          <th className="py-2 px-3 font-medium">Student</th>
+                          <th className="py-2 px-3 font-medium">WhatsApp</th>
+                          <th className="py-2 px-3 font-medium">School &amp; Plan</th>
+                          <th className="py-2 px-3 font-medium">Reminder</th>
+                          <th className="py-2 px-3 font-medium text-right">Welcome email</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-light-outline-variant/60 dark:divide-dark-outline-variant/60 font-body text-xs">
+                        {visibleContacts.slice(0, 50).map((c) => (
+                          <tr key={c.userId} className="text-light-on-surface dark:text-dark-on-surface">
+                            <td className="py-2.5 px-3">
+                              <div className="font-label text-light-on-surface dark:text-dark-on-surface">
+                                {c.fullName}
+                              </div>
+                              <div className="text-light-on-surface-variant dark:text-dark-on-surface-variant truncate max-w-[200px]">
+                                {c.email}
+                              </div>
+                            </td>
+                            <td className="py-2.5 px-3 whitespace-nowrap">
+                              {c.whatsappPhone ? (
+                                <a
+                                  href={buildWaMeUrl(c.whatsappPhone)}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="inline-flex items-center gap-1 font-mono text-xs text-light-primary dark:text-dark-primary hover:underline"
+                                >
+                                  <span>{c.whatsappPhone}</span>
+                                  <span className="material-symbols-outlined text-[13px]" aria-hidden="true">
+                                    open_in_new
+                                  </span>
+                                </a>
+                              ) : (
+                                <span className="text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                                  {c.joinedWhatsApp ? 'Clicked group link' : '—'}
+                                </span>
+                              )}
+                            </td>
+                            <td className="py-2.5 px-3">
+                              <span className="truncate block max-w-[180px]">{c.institution}</span>
+                              <span className="text-light-on-surface-variant dark:text-dark-on-surface-variant uppercase">
+                                {c.planId} · {c.studyLevel}
+                              </span>
+                            </td>
+                            <td className="py-2.5 px-3 whitespace-nowrap">
+                              {c.studyReminderEnabled && c.studyReminderTime
+                                ? `On · ${c.studyReminderTime}`
+                                : 'Off'}
+                            </td>
+                            <td className="py-2.5 px-3 text-right whitespace-nowrap text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                              {c.welcomeEmailSentAt ? 'Sent' : '—'}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
                   </div>
                 );
               })()}

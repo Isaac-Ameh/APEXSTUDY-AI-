@@ -8,6 +8,14 @@ import {
   verifyFounderRequest,
 } from './clerkAuth.js';
 import { isSupabaseConfigured, supabaseAdmin } from './supabaseClient.js';
+import {
+  escapeEmailHtml,
+  getAppFromEmail,
+  getFounderReplyToEmail,
+  isResendConfigured,
+  normalizeWhatsAppPhone,
+  sendResendEmail,
+} from './emailService.js';
 
 export type FeedbackTriggerSource =
   | 'lesson_complete'
@@ -47,9 +55,6 @@ const ALLOWED_TRIGGERS = new Set<FeedbackTriggerSource>([
   'manual_settings',
 ]);
 
-const DEFAULT_FEEDBACK_TO_EMAIL = 'mularn622@gmail.com';
-const DEFAULT_FEEDBACK_FROM_EMAIL = 'ApexStudy AI <onboarding@resend.dev>';
-
 // In-memory ring buffer so founder inbox works even before user_feedback SQL migration is run
 const memoryFeedbackStore: FeedbackRecord[] = [];
 const MAX_MEMORY_RECORDS = 200;
@@ -72,23 +77,8 @@ function isRateLimited(bucketKey: string): boolean {
   return false;
 }
 
-function escapeHtml(raw: string): string {
-  return raw
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
-}
-
-function getResendApiKey(): string | null {
-  const raw = (process.env.RESEND_API_KEY || '').trim();
-  if (!raw || raw.startsWith('MY_')) return null;
-  return raw;
-}
-
 export function isFeedbackEmailConfigured(): boolean {
-  return Boolean(getResendApiKey());
+  return isResendConfigured();
 }
 
 function formatTriggerLabel(source: FeedbackTriggerSource): string {
@@ -104,26 +94,26 @@ function formatTriggerLabel(source: FeedbackTriggerSource): string {
   }
 }
 
-async function sendFeedbackEmailViaResend(record: FeedbackRecord): Promise<boolean> {
-  const apiKey = getResendApiKey();
-  if (!apiKey) return false;
+async function sendFeedbackEmailViaResend(record: FeedbackRecord, whatsappPhone?: string | null): Promise<boolean> {
+  if (!isResendConfigured()) return false;
 
-  const toEmail = (process.env.FEEDBACK_TO_EMAIL || DEFAULT_FEEDBACK_TO_EMAIL).trim();
-  const fromEmail = (process.env.FEEDBACK_FROM_EMAIL || DEFAULT_FEEDBACK_FROM_EMAIL).trim();
+  const toEmail = getFounderReplyToEmail();
+  const fromEmail = getAppFromEmail();
   const stars = '★'.repeat(record.rating) + '☆'.repeat(5 - record.rating);
   const isBugOrLow = record.rating <= 3 || record.tags.includes('Found a bug');
   const subjectPrefix = isBugOrLow ? '[Action Needed] ' : '';
   const subject = `${subjectPrefix}ApexStudy Feedback: ${record.rating}/5 ${record.tags[0] ? `· ${record.tags[0]}` : ''}`.trim();
 
-  const safeName = escapeHtml(record.studentName || 'Student');
-  const safeEmail = escapeHtml(record.studentEmail || 'Not signed in');
-  const safeCourse = escapeHtml(record.courseTitle || 'General');
-  const safePlan = escapeHtml(record.planId.toUpperCase());
-  const safeTrigger = escapeHtml(formatTriggerLabel(record.triggerSource));
-  const safeDevice = escapeHtml(record.deviceType);
-  const safeTags = record.tags.length > 0 ? escapeHtml(record.tags.join(', ')) : 'None selected';
+  const safeName = escapeEmailHtml(record.studentName || 'Student');
+  const safeEmail = escapeEmailHtml(record.studentEmail || 'Not signed in');
+  const safePhone = whatsappPhone ? escapeEmailHtml(whatsappPhone) : '';
+  const safeCourse = escapeEmailHtml(record.courseTitle || 'General');
+  const safePlan = escapeEmailHtml(record.planId.toUpperCase());
+  const safeTrigger = escapeEmailHtml(formatTriggerLabel(record.triggerSource));
+  const safeDevice = escapeEmailHtml(record.deviceType);
+  const safeTags = record.tags.length > 0 ? escapeEmailHtml(record.tags.join(', ')) : 'None selected';
   const safeComment = record.comment
-    ? escapeHtml(record.comment).replace(/\n/g, '<br />')
+    ? escapeEmailHtml(record.comment).replace(/\n/g, '<br />')
     : '<em>No written note included.</em>';
 
   const html = `
@@ -135,6 +125,7 @@ async function sendFeedbackEmailViaResend(record: FeedbackRecord): Promise<boole
       </div>
       <table style="width: 100%; border-collapse: collapse; font-size: 13px; color: #3F4942;">
         <tr><td style="padding: 4px 0; font-weight: 600; width: 120px;">Student</td><td style="padding: 4px 0;">${safeName} (${safeEmail})</td></tr>
+        ${safePhone ? `<tr><td style="padding: 4px 0; font-weight: 600;">WhatsApp</td><td style="padding: 4px 0;">${safePhone}</td></tr>` : ''}
         <tr><td style="padding: 4px 0; font-weight: 600;">Plan</td><td style="padding: 4px 0;">${safePlan}</td></tr>
         <tr><td style="padding: 4px 0; font-weight: 600;">Tags</td><td style="padding: 4px 0;">${safeTags}</td></tr>
         <tr><td style="padding: 4px 0; font-weight: 600;">Where</td><td style="padding: 4px 0;">${safeTrigger} · ${safeCourse}</td></tr>
@@ -149,40 +140,23 @@ async function sendFeedbackEmailViaResend(record: FeedbackRecord): Promise<boole
     record.comment || '(No written note included)',
     '',
     `Student: ${record.studentName || 'Student'} (${record.studentEmail || 'Not signed in'})`,
+    whatsappPhone ? `WhatsApp: ${whatsappPhone}` : '',
     `Plan: ${record.planId.toUpperCase()}`,
     `Tags: ${record.tags.length > 0 ? record.tags.join(', ') : 'None'}`,
     `Where: ${formatTriggerLabel(record.triggerSource)} · ${record.courseTitle || 'General'}`,
     `Device: ${record.deviceType}`,
-  ].join('\n');
+  ]
+    .filter(Boolean)
+    .join('\n');
 
-  try {
-    const response = await fetch('https://api.resend.com/emails', {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${apiKey}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        from: fromEmail,
-        to: [toEmail],
-        ...(record.studentEmail && record.studentEmail.includes('@')
-          ? { reply_to: record.studentEmail }
-          : {}),
-        subject,
-        html,
-        text,
-      }),
-    });
-    if (!response.ok) {
-      const errText = await response.text().catch(() => '');
-      console.warn(`[Feedback Email] Resend returned ${response.status}: ${errText.slice(0, 200)}`);
-      return false;
-    }
-    return true;
-  } catch (err) {
-    console.warn('[Feedback Email] Resend send failed:', err instanceof Error ? err.message : String(err));
-    return false;
-  }
+  return sendResendEmail({
+    from: fromEmail,
+    to: toEmail,
+    replyTo: record.studentEmail || undefined,
+    subject,
+    html,
+    text,
+  });
 }
 
 export async function handleSubmitFeedback(req: Request, res: Response) {
@@ -196,7 +170,11 @@ export async function handleSubmitFeedback(req: Request, res: Response) {
       workspaceId?: unknown;
       deviceType?: unknown;
       studentName?: unknown;
+      whatsappPhone?: unknown;
     };
+
+    const normalizedWhatsappPhone =
+      typeof body.whatsappPhone === 'string' ? normalizeWhatsAppPhone(body.whatsappPhone) : null;
 
     const ratingNum = typeof body.rating === 'number' ? Math.round(body.rating) : Number(body.rating);
     if (!Number.isInteger(ratingNum) || ratingNum < 1 || ratingNum > 5) {
@@ -291,7 +269,43 @@ export async function handleSubmitFeedback(req: Request, res: Response) {
     };
 
     // Send email alert asynchronously-awaited so we accurately report emailSent status
-    record.emailSent = await sendFeedbackEmailViaResend(record);
+    record.emailSent = await sendFeedbackEmailViaResend(record, normalizedWhatsappPhone);
+
+    // If the student shared an optional WhatsApp number inside feedback, persist it to their profile cleanly
+    if (normalizedWhatsappPhone && profileId && isSupabaseConfigured()) {
+      try {
+        await supabaseAdmin
+          .from('user_profiles')
+          .update({ whatsapp_phone: normalizedWhatsappPhone, updated_at: new Date().toISOString() })
+          .eq('id', profileId);
+      } catch {
+        // Ignore if whatsapp_phone column hasn't been migrated yet
+      }
+      try {
+        const { data: hist } = await supabaseAdmin
+          .from('subscription_history')
+          .select('id, details')
+          .eq('user_id', profileId)
+          .eq('event_type', 'ONBOARDING_PROFILE')
+          .order('created_at', { ascending: false })
+          .limit(1)
+          .maybeSingle();
+        if (hist?.id && hist.details && typeof hist.details === 'object') {
+          await supabaseAdmin
+            .from('subscription_history')
+            .update({ details: { ...(hist.details as Record<string, unknown>), whatsappPhone: normalizedWhatsappPhone } })
+            .eq('id', hist.id);
+        } else {
+          await supabaseAdmin.from('subscription_history').insert({
+            user_id: profileId,
+            event_type: 'ONBOARDING_PROFILE',
+            details: { whatsappPhone: normalizedWhatsappPhone },
+          });
+        }
+      } catch {
+        // Non-fatal
+      }
+    }
 
     // Save to in-memory ring buffer immediately
     memoryFeedbackStore.unshift(record);
@@ -398,7 +412,7 @@ export async function handleGetAdminFeedback(req: Request, res: Response) {
     ok: true,
     source,
     resendConfigured: isFeedbackEmailConfigured(),
-    feedbackToEmail: (process.env.FEEDBACK_TO_EMAIL || DEFAULT_FEEDBACK_TO_EMAIL).trim(),
+    feedbackToEmail: getFounderReplyToEmail(),
     summary: {
       totalCount,
       averageRating,

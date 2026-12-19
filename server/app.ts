@@ -27,6 +27,8 @@ import {
   handleCheckout,
   handleVerifyPayment,
   handlePaystackWebhook,
+  handleGetAdminContacts,
+  handleRunStudyRemindersCron,
 } from './subscriptionRouter.js';
 import { attachUsageLedgerToTracker, checkQuotaAllowance } from './usageLedger.js';
 import {
@@ -605,6 +607,11 @@ app.delete('/api/workspaces/:id', handleDeleteWorkspace);
 // Student Feedback Submission & Private Founder Feedback Inbox
 app.post('/api/feedback', handleSubmitFeedback);
 app.get('/api/admin/feedback', handleGetAdminFeedback);
+
+// Private Founder Student Contacts & Scheduled Study Reminders Cron
+app.get('/api/admin/contacts', handleGetAdminContacts);
+app.get('/api/cron/study-reminders', handleRunStudyRemindersCron);
+app.post('/api/cron/study-reminders', handleRunStudyRemindersCron);
 
 // 1. Extract & validate uploaded material
 app.post('/api/materials/extract', async (req, res) => {

@@ -21,6 +21,10 @@ export interface OnboardingCompletionResult {
   learningStyle: LearningStyle;
   starterCourseIds: string[];
   joinedWhatsApp: boolean;
+  whatsappPhone: string;
+  studyReminderEnabled: boolean;
+  studyReminderTime: string;
+  studyReminderTimezone: string;
 }
 
 interface OnboardingViewProps {
@@ -29,6 +33,30 @@ interface OnboardingViewProps {
 }
 
 const TOTAL_STEPS = 4;
+
+const REMINDER_PRESETS: Array<{ value: string; label: string }> = [
+  { value: '06:00', label: '6:00 AM' },
+  { value: '16:00', label: '4:00 PM' },
+  { value: '20:00', label: '8:00 PM' },
+  { value: '22:00', label: '10:00 PM' },
+];
+
+function formatTime12h(time24: string): string {
+  const match = time24.match(/^(\d{2}):(\d{2})$/);
+  if (!match) return time24;
+  const h = Number(match[1]);
+  const suffix = h >= 12 ? 'PM' : 'AM';
+  const h12 = h % 12 === 0 ? 12 : h % 12;
+  return `${h12}:${match[2]} ${suffix}`;
+}
+
+function detectBrowserTimezone(): string {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || 'Africa/Lagos';
+  } catch {
+    return 'Africa/Lagos';
+  }
+}
 
 export function OnboardingView({ user, onComplete }: OnboardingViewProps) {
   const prefersReducedMotion = useReducedMotion();
@@ -53,6 +81,20 @@ export function OnboardingView({ user, onComplete }: OnboardingViewProps) {
     user.learningStyle || 'step_by_step'
   );
   const [joinedWhatsApp, setJoinedWhatsApp] = useState<boolean>(Boolean(user.joinedWhatsApp));
+  const [whatsappPhone, setWhatsappPhone] = useState<string>(user.whatsappPhone || '');
+  const [studyReminderEnabled, setStudyReminderEnabled] = useState<boolean>(
+    Boolean(user.settings?.studyReminders)
+  );
+  const [studyReminderTime, setStudyReminderTime] = useState<string>(
+    user.settings?.studyReminderTime || '20:00'
+  );
+  const [browserNotifState, setBrowserNotifState] = useState<'default' | 'granted' | 'denied' | 'unsupported'>(
+    () => {
+      if (typeof window === 'undefined' || !('Notification' in window)) return 'unsupported';
+      return window.Notification.permission;
+    }
+  );
+  const [stepError, setStepError] = useState<string | null>(null);
 
   const effectiveInstitution =
     selectedUniPreset === 'Other'
@@ -60,6 +102,19 @@ export function OnboardingView({ user, onComplete }: OnboardingViewProps) {
       : selectedUniPreset;
 
   const firstName = (user.fullName || 'Student').trim().split(/\s+/)[0];
+
+  const requestBrowserNotifications = async () => {
+    if (typeof window === 'undefined' || !('Notification' in window)) {
+      setBrowserNotifState('unsupported');
+      return;
+    }
+    try {
+      const result = await window.Notification.requestPermission();
+      setBrowserNotifState(result);
+    } catch {
+      setBrowserNotifState('denied');
+    }
+  };
 
   const goNext = () => {
     setDirection(1);
@@ -73,6 +128,15 @@ export function OnboardingView({ user, onComplete }: OnboardingViewProps) {
 
   const handleFinish = async () => {
     if (saving) return;
+    setStepError(null);
+    const trimmedPhone = whatsappPhone.trim();
+    if (trimmedPhone) {
+      const digits = trimmedPhone.replace(/\D/g, '');
+      if (digits.length < 10 || digits.length > 15) {
+        setStepError('Please enter a valid WhatsApp number (e.g. 0803 123 4567) or leave it blank.');
+        return;
+      }
+    }
     setSaving(true);
     try {
       const combinedStudyLevel = department.trim()
@@ -87,6 +151,10 @@ export function OnboardingView({ user, onComplete }: OnboardingViewProps) {
         learningStyle,
         starterCourseIds: [],
         joinedWhatsApp,
+        whatsappPhone: trimmedPhone,
+        studyReminderEnabled,
+        studyReminderTime,
+        studyReminderTimezone: detectBrowserTimezone(),
       });
     } finally {
       setSaving(false);
@@ -444,7 +512,7 @@ export function OnboardingView({ user, onComplete }: OnboardingViewProps) {
                 </p>
               </div>
 
-              {/* WhatsApp Community Invite Card */}
+              {/* WhatsApp Community Invite + Optional Number */}
               <div className="rounded-md border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-low p-5 flex flex-col gap-4">
                 <div className="flex items-start gap-3.5">
                   <span className="w-12 h-12 rounded-full bg-light-secondary-container dark:bg-dark-surface-container text-light-primary dark:text-dark-primary inline-flex items-center justify-center shrink-0">
@@ -476,6 +544,129 @@ export function OnboardingView({ user, onComplete }: OnboardingViewProps) {
                     {joinedWhatsApp ? 'WhatsApp group opened · Join anytime' : 'Join ApexStudy AI WhatsApp Group'}
                   </span>
                 </a>
+
+                <div className="pt-3 border-t border-light-outline-variant/60 dark:border-dark-outline-variant/60 flex flex-col gap-1.5">
+                  <label
+                    htmlFor="onboarding-whatsapp"
+                    className="font-label text-label-md text-light-on-surface dark:text-dark-on-surface"
+                  >
+                    WhatsApp number{' '}
+                    <span className="font-normal text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                      (optional)
+                    </span>
+                  </label>
+                  <input
+                    id="onboarding-whatsapp"
+                    type="tel"
+                    inputMode="tel"
+                    autoComplete="tel"
+                    value={whatsappPhone}
+                    onChange={(e) => {
+                      setWhatsappPhone(e.target.value);
+                      if (stepError) setStepError(null);
+                    }}
+                    placeholder="e.g. 0803 123 4567"
+                    className="min-h-[44px] w-full rounded-DEFAULT border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface-container px-3.5 py-2 font-body text-body-md text-light-on-surface dark:text-dark-on-surface focus:border-light-primary focus:outline-none"
+                  />
+                  <p className="font-body text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                    Share your number if you’d like us to add you directly to the WhatsApp group. Skip it anytime—we’ll still send your invite link by email.
+                  </p>
+                  {stepError && (
+                    <p className="font-body text-xs text-light-error dark:text-dark-error" role="alert">
+                      {stepError}
+                    </p>
+                  )}
+                </div>
+              </div>
+
+              {/* Optional Daily Study Reminder Picker */}
+              <div className="rounded-md border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-low p-5 flex flex-col gap-3.5">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="flex flex-col gap-0.5 min-w-0">
+                    <h2 className="font-headline text-title-md text-light-on-surface dark:text-dark-on-surface">
+                      Daily study reminder{' '}
+                      <span className="font-body text-xs font-normal text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                        (optional)
+                      </span>
+                    </h2>
+                    <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                      Pick a daily time to get a gentle study nudge—great for staying consistent before exams.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setStudyReminderEnabled(false)}
+                    className={`min-h-[40px] px-3.5 py-1.5 rounded-DEFAULT border font-label text-label-md transition-colors whitespace-nowrap ${
+                      !studyReminderEnabled
+                        ? 'border-light-primary dark:border-dark-primary bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary'
+                        : 'border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface-container text-light-on-surface-variant dark:text-dark-on-surface-variant hover:border-light-outline'
+                    }`}
+                  >
+                    Off
+                  </button>
+                  {REMINDER_PRESETS.map((preset) => {
+                    const active = studyReminderEnabled && studyReminderTime === preset.value;
+                    return (
+                      <button
+                        key={preset.value}
+                        type="button"
+                        onClick={() => {
+                          setStudyReminderEnabled(true);
+                          setStudyReminderTime(preset.value);
+                        }}
+                        className={`min-h-[40px] px-3.5 py-1.5 rounded-DEFAULT border font-label text-label-md transition-colors whitespace-nowrap ${
+                          active
+                            ? 'border-light-primary dark:border-dark-primary bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary'
+                            : 'border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface hover:border-light-outline'
+                        }`}
+                      >
+                        {preset.label}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {studyReminderEnabled && (
+                  <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-light-outline-variant/60 dark:border-dark-outline-variant/60">
+                    <label className="flex items-center gap-2 font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                      <span>Custom time</span>
+                      <input
+                        type="time"
+                        value={studyReminderTime}
+                        onChange={(e) => {
+                          if (e.target.value) setStudyReminderTime(e.target.value);
+                        }}
+                        className="min-h-[38px] rounded-DEFAULT border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface-container px-2.5 py-1 font-mono text-body-sm text-light-on-surface dark:text-dark-on-surface focus:border-light-primary focus:outline-none"
+                      />
+                    </label>
+
+                    {browserNotifState === 'default' && (
+                      <button
+                        type="button"
+                        onClick={() => void requestBrowserNotifications()}
+                        className="min-h-[38px] inline-flex items-center gap-1.5 rounded-full border border-light-primary/60 dark:border-dark-primary/60 px-3.5 py-1.5 font-label text-label-sm text-light-primary dark:text-dark-primary hover:bg-light-secondary-container/40 transition-colors whitespace-nowrap"
+                      >
+                        <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
+                          notifications_active
+                        </span>
+                        <span>Allow browser alerts</span>
+                      </button>
+                    )}
+                    {browserNotifState === 'granted' && (
+                      <span className="font-body text-xs text-light-primary dark:text-dark-primary">
+                        Browser alerts enabled · Daily at {formatTime12h(studyReminderTime)}
+                      </span>
+                    )}
+                    {(browserNotifState === 'denied' || browserNotifState === 'unsupported') && (
+                      <span className="font-body text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                        Saved for {formatTime12h(studyReminderTime)} (email reminders)
+                      </span>
+                    )}
+                  </div>
+                )}
               </div>
 
               {/* Clean Summary of Personalization */}
@@ -506,6 +697,14 @@ export function OnboardingView({ user, onComplete }: OnboardingViewProps) {
                     </dt>
                     <dd className="text-light-on-surface dark:text-dark-on-surface font-medium">
                       {getStudyGoalLabel(studyGoal)}
+                    </dd>
+                  </div>
+                  <div className="flex flex-col sm:col-span-2">
+                    <dt className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                      Daily study reminder
+                    </dt>
+                    <dd className="text-light-on-surface dark:text-dark-on-surface font-medium">
+                      {studyReminderEnabled ? `On · ${formatTime12h(studyReminderTime)}` : 'Off (you can enable anytime in Settings)'}
                     </dd>
                   </div>
                 </dl>
