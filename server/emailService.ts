@@ -440,4 +440,80 @@ export async function sendPartnerRemovedEmail(params: {
   });
 }
 
+export async function sendFounderOutreachEmail(params: {
+  toEmail: string;
+  studentName?: string;
+  subject: string;
+  messageBody: string;
+  includeWhatsAppButton?: boolean;
+}): Promise<boolean> {
+  const firstName = (params.studentName || 'Student').trim().split(/\s+/)[0] || 'Student';
+  const personalizedBody = params.messageBody.replace(/\{\{\s*name\s*\}\}/gi, firstName);
+  const personalizedSubject = params.subject.replace(/\{\{\s*name\s*\}\}/gi, firstName);
+
+  const paragraphsHtml = personalizedBody
+    .split(/\n{2,}/)
+    .map((block) => block.trim())
+    .filter(Boolean)
+    .map(
+      (block) =>
+        `<p style="margin: 0 0 13px 0; font-size: 14px; line-height: 1.65; color: #2F3A34;">${escapeEmailHtml(
+          block
+        ).replace(/\n/g, '<br/>')}</p>`
+    )
+    .join('');
+
+  const whatsappUrl = getWhatsAppGroupUrl();
+  const appUrl = getPublicAppUrl();
+  const replyTo = getFounderReplyToEmail();
+
+  const ctaHtml = params.includeWhatsAppButton
+    ? `
+      <div style="margin: 18px 0 8px 0;">
+        <a href="${escapeEmailHtml(whatsappUrl)}" style="display: inline-block; background: #1B4332; color: #FFFFFF; text-decoration: none; font-weight: 600; font-size: 14px; padding: 11px 22px; border-radius: 999px;">
+          Join ApexStudy AI WhatsApp Group →
+        </a>
+      </div>
+      <p style="margin: 8px 0 0 0; font-size: 12.5px; color: #5C6B63;">
+        Or update your WhatsApp number anytime inside <a href="${escapeEmailHtml(appUrl)}" style="color: #1B4332; text-decoration: underline;">ApexStudy AI → Settings → Profile</a>.
+      </p>
+    `
+    : `
+      <div style="margin: 18px 0 6px 0;">
+        <a href="${escapeEmailHtml(appUrl)}" style="display: inline-block; background: #1B4332; color: #FFFFFF; text-decoration: none; font-weight: 600; font-size: 14px; padding: 11px 22px; border-radius: 999px;">
+          Open ApexStudy AI →
+        </a>
+      </div>
+    `;
+
+  const html = `
+    <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 560px; margin: 0 auto; padding: 24px; color: #191C1A; background: #FAF8F2; border-radius: 14px; border: 1px solid #E1E0D6;">
+      <div style="font-size: 13px; font-weight: 600; color: #1B4332; margin-bottom: 12px;">ApexStudy AI</div>
+      ${paragraphsHtml}
+      ${ctaHtml}
+      <p style="margin: 18px 0 0 0; font-size: 12px; color: #6B726D;">
+        Need help with your courses? Just reply directly to this email.
+      </p>
+    </div>
+  `.trim();
+
+  const textParts = [personalizedBody, ''];
+  if (params.includeWhatsAppButton) {
+    textParts.push(`Join the ApexStudy AI WhatsApp Group: ${whatsappUrl}`);
+    textParts.push(`Or update your WhatsApp number in Settings -> Profile: ${appUrl}`);
+  } else {
+    textParts.push(`Open ApexStudy AI: ${appUrl}`);
+  }
+  textParts.push('', 'Just reply directly to this email if you need anything.');
+
+  return sendResendEmail({
+    to: params.toEmail,
+    subject: personalizedSubject,
+    html,
+    text: textParts.join('\n'),
+    replyTo,
+  });
+}
+
+
 

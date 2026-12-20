@@ -821,6 +821,21 @@ export async function fetchFounderContactsApi(): Promise<FounderContactsResponse
   return data as FounderContactsResponse;
 }
 
+export async function sendFounderContactEmailsApi(payload: {
+  recipients: Array<{ email: string; fullName?: string; userId?: string }>;
+  subject: string;
+  message: string;
+  includeWhatsAppButton?: boolean;
+}): Promise<{
+  ok: boolean;
+  requested: number;
+  sent: number;
+  failed: number;
+  sentEmails: string[];
+}> {
+  return postJson('/api/admin/contacts/email', payload);
+}
+
 export type PartnerType = 'ambassador' | 'tutorial';
 
 export interface ReferralLookupResponse {

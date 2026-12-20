@@ -28,6 +28,7 @@ import {
   handleVerifyPayment,
   handlePaystackWebhook,
   handleGetAdminContacts,
+  handleAdminSendContactEmails,
   handleRunStudyRemindersCron,
 } from './subscriptionRouter.js';
 import { attachUsageLedgerToTracker, checkQuotaAllowance } from './usageLedger.js';
@@ -626,6 +627,7 @@ app.get('/api/admin/feedback', handleGetAdminFeedback);
 
 // Private Founder Student Contacts & Scheduled Study Reminders Cron
 app.get('/api/admin/contacts', handleGetAdminContacts);
+app.post('/api/admin/contacts/email', handleAdminSendContactEmails);
 app.get('/api/cron/study-reminders', handleRunStudyRemindersCron);
 app.post('/api/cron/study-reminders', handleRunStudyRemindersCron);
 

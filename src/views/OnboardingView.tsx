@@ -173,12 +173,27 @@ export function OnboardingView({ user, onComplete }: OnboardingViewProps) {
     if (saving) return;
     setStepError(null);
     const trimmedPhone = whatsappPhone.trim();
+    const digits = trimmedPhone.replace(/\D/g, '');
+    const isDummyPhone =
+      digits.length > 0 &&
+      (/^(\d)\1+$/.test(digits) ||
+        digits === '0123456789' ||
+        digits === '1234567890' ||
+        digits === '08012345678' ||
+        digits === '08000000000' ||
+        digits === '09012345678' ||
+        digits === '07012345678');
+
     if (trimmedPhone) {
-      const digits = trimmedPhone.replace(/\D/g, '');
-      if (digits.length < 10 || digits.length > 15) {
-        setStepError('Please enter a valid WhatsApp number (e.g. 0803 123 4567) or leave it blank.');
+      if (digits.length < 10 || digits.length > 15 || isDummyPhone) {
+        setStepError('Please enter a valid WhatsApp number (e.g. 0803 123 4567).');
         return;
       }
+    } else if (!joinedWhatsApp) {
+      setStepError(
+        'Please enter your WhatsApp number (or click "Join ApexStudy AI WhatsApp Group" above) so we can keep you connected with course updates and support.'
+      );
+      return;
     }
     if (!agreedToLegal) {
       setStepError('Please agree to the Terms of Service and Privacy Policy to finish creating your account.');
@@ -603,20 +618,29 @@ export function OnboardingView({ user, onComplete }: OnboardingViewProps) {
                 </a>
 
                 <div className="pt-3 border-t border-light-outline-variant/60 dark:border-dark-outline-variant/60 flex flex-col gap-1.5">
-                  <label
-                    htmlFor="onboarding-whatsapp"
-                    className="font-label text-label-md text-light-on-surface dark:text-dark-on-surface"
-                  >
-                    WhatsApp number{' '}
-                    <span className="font-normal text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                      (optional)
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <label
+                      htmlFor="onboarding-whatsapp"
+                      className="font-label text-label-md text-light-on-surface dark:text-dark-on-surface"
+                    >
+                      WhatsApp number
+                    </label>
+                    <span
+                      className={`font-label text-[11px] px-2 py-0.5 rounded-sm ${
+                        joinedWhatsApp
+                          ? 'bg-emerald-600/15 text-emerald-700 dark:text-emerald-300'
+                          : 'bg-light-secondary-container/70 dark:bg-dark-primary-container/60 text-light-primary dark:text-dark-primary'
+                      }`}
+                    >
+                      {joinedWhatsApp ? 'Group link opened · Optional' : 'Required (or join group above)'}
                     </span>
-                  </label>
+                  </div>
                   <input
                     id="onboarding-whatsapp"
                     type="tel"
                     inputMode="tel"
                     autoComplete="tel"
+                    required={!joinedWhatsApp}
                     value={whatsappPhone}
                     onChange={(e) => {
                       setWhatsappPhone(e.target.value);
@@ -626,7 +650,7 @@ export function OnboardingView({ user, onComplete }: OnboardingViewProps) {
                     className="min-h-[44px] w-full rounded-DEFAULT border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface-container px-3.5 py-2 font-body text-body-md text-light-on-surface dark:text-dark-on-surface focus:border-light-primary focus:outline-none"
                   />
                   <p className="font-body text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                    Share your number if you’d like us to add you directly to the WhatsApp group. Skip it anytime—we’ll still send your invite link by email.
+                    Used only to add you to the ApexStudy AI student community and share exam support—never shared or spammed.
                   </p>
                   {stepError && (
                     <p className="font-body text-xs text-light-error dark:text-dark-error" role="alert">

@@ -33,6 +33,7 @@ import {
   isResendConfigured,
   normalizeStudyReminderTime,
   normalizeWhatsAppPhone,
+  sendFounderOutreachEmail,
   sendPlanExpiryReminderEmail,
   sendStudyReminderEmail,
   sendWelcomeWhatsAppEmail,
@@ -1618,6 +1619,105 @@ export async function handleGetAdminContacts(req: Request, res: Response) {
       welcomeEmailsSentCount,
     },
     contacts,
+  });
+}
+
+const OUTREACH_EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const MAX_OUTREACH_BATCH_SIZE = 80;
+
+export async function handleAdminSendContactEmails(req: Request, res: Response) {
+  const founderCheck = await verifyFounderRequest(req);
+  if (!founderCheck.ok) {
+    return res.status(founderCheck.status).json({ error: founderCheck.error });
+  }
+
+  if (!isResendConfigured()) {
+    return res.status(503).json({
+      error: 'RESEND_API_KEY is not configured on this server yet.',
+    });
+  }
+
+  const body = (req.body || {}) as {
+    recipients?: Array<{ email?: string; fullName?: string; userId?: string }>;
+    subject?: string;
+    message?: string;
+    includeWhatsAppButton?: boolean;
+  };
+
+  const subject = typeof body.subject === 'string' ? body.subject.trim().slice(0, 140) : '';
+  const message = typeof body.message === 'string' ? body.message.trim().slice(0, 3000) : '';
+  const includeWhatsAppButton = body.includeWhatsAppButton !== false;
+
+  if (subject.length < 3) {
+    return res.status(400).json({ error: 'Please enter an email subject (at least 3 characters).' });
+  }
+  if (message.length < 5) {
+    return res.status(400).json({ error: 'Please enter a message to send.' });
+  }
+
+  const rawList = Array.isArray(body.recipients) ? body.recipients : [];
+  const seenEmails = new Set<string>();
+  const validRecipients: Array<{ email: string; fullName: string; userId?: string }> = [];
+
+  for (const r of rawList) {
+    const emailNorm = typeof r?.email === 'string' ? r.email.trim().toLowerCase() : '';
+    if (!emailNorm || !OUTREACH_EMAIL_RE.test(emailNorm) || seenEmails.has(emailNorm)) continue;
+    seenEmails.add(emailNorm);
+    validRecipients.push({
+      email: emailNorm,
+      fullName: typeof r?.fullName === 'string' && r.fullName.trim() ? r.fullName.trim().slice(0, 100) : 'Student',
+      userId: typeof r?.userId === 'string' && UUID_RE.test(r.userId) ? r.userId : undefined,
+    });
+    if (validRecipients.length >= MAX_OUTREACH_BATCH_SIZE) break;
+  }
+
+  if (validRecipients.length === 0) {
+    return res.status(400).json({ error: 'Please select at least one student with a valid email address.' });
+  }
+
+  let sent = 0;
+  let failed = 0;
+  const sentEmails: string[] = [];
+
+  for (let i = 0; i < validRecipients.length; i++) {
+    const recipient = validRecipients[i];
+    const ok = await sendFounderOutreachEmail({
+      toEmail: recipient.email,
+      studentName: recipient.fullName,
+      subject,
+      messageBody: message,
+      includeWhatsAppButton,
+    }).catch(() => false);
+
+    if (ok) {
+      sent += 1;
+      sentEmails.push(recipient.email);
+      if (isSupabaseConfigured() && recipient.userId) {
+        await supabaseAdmin
+          .from('subscription_history')
+          .insert({
+            user_id: recipient.userId,
+            event_type: 'FOUNDER_OUTREACH_EMAIL',
+            details: { subject, includeWhatsAppButton, sentAt: new Date().toISOString() },
+          })
+          .then(() => undefined, () => undefined);
+      }
+    } else {
+      failed += 1;
+    }
+
+    // Gentle pacing to stay well inside Resend's per-second rate limit
+    if (i < validRecipients.length - 1) {
+      await new Promise((resolve) => setTimeout(resolve, 180));
+    }
+  }
+
+  return res.json({
+    ok: true,
+    requested: validRecipients.length,
+    sent,
+    failed,
+    sentEmails,
   });
 }
 

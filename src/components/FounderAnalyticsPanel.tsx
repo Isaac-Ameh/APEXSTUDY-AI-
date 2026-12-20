@@ -1,11 +1,13 @@
-import { useCallback, useEffect, useState } from 'react';
+import { FormEvent, useCallback, useEffect, useState } from 'react';
 import {
   fetchFounderContactsApi,
   fetchFounderFeedbackApi,
   fetchFounderUsageDashboardApi,
   FounderContactsResponse,
   FounderFeedbackInbox,
+  FounderStudentContact,
   FounderUsageDashboard,
+  sendFounderContactEmailsApi,
 } from '../lib/api';
 import { FounderPartnersManager } from './FounderPartnersManager';
 
@@ -57,10 +59,26 @@ export function FounderAnalyticsPanel({ founderEmail }: FounderAnalyticsPanelPro
   const [feedbackInbox, setFeedbackInbox] = useState<FounderFeedbackInbox | null>(null);
   const [contactsData, setContactsData] = useState<FounderContactsResponse | null>(null);
   const [feedbackFilter, setFeedbackFilter] = useState<'all' | 'issues' | 'positive'>('all');
-  const [contactsFilter, setContactsFilter] = useState<'whatsapp' | 'all'>('whatsapp');
+  const [contactsFilter, setContactsFilter] = useState<'missing_whatsapp' | 'whatsapp' | 'all'>('missing_whatsapp');
+  const [contactsSearch, setContactsSearch] = useState('');
+  const [selectedContactIds, setSelectedContactIds] = useState<Set<string>>(new Set());
   const [copiedNumbers, setCopiedNumbers] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+
+  // Founder direct email outreach composer state
+  const [emailComposerOpen, setEmailComposerOpen] = useState(false);
+  const [emailRecipients, setEmailRecipients] = useState<
+    Array<{ email: string; fullName: string; userId: string }>
+  >([]);
+  const [emailSubject, setEmailSubject] = useState('');
+  const [emailMessage, setEmailMessage] = useState('');
+  const [emailIncludeWhatsAppBtn, setEmailIncludeWhatsAppBtn] = useState(true);
+  const [confirmingBatchSend, setConfirmingBatchSend] = useState(false);
+  const [sendingOutreach, setSendingOutreach] = useState(false);
+  const [outreachNotice, setOutreachNotice] = useState<string | null>(null);
+  const [outreachError, setOutreachError] = useState<string | null>(null);
+  const [emailedThisSession, setEmailedThisSession] = useState<Set<string>>(new Set());
 
   const loadDashboard = useCallback(async () => {
     setLoading(true);
@@ -100,12 +118,139 @@ export function FounderAnalyticsPanel({ founderEmail }: FounderAnalyticsPanelPro
     }
   };
 
+  const toggleContactSelection = (userId: string) => {
+    setSelectedContactIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(userId)) {
+        next.delete(userId);
+      } else if (next.size < 80) {
+        next.add(userId);
+      }
+      return next;
+    });
+  };
+
+  const toggleSelectAllVisible = (visible: FounderStudentContact[]) => {
+    const selectable = visible.filter((c) => Boolean(c.email && c.email.includes('@')));
+    const allVisibleSelected =
+      selectable.length > 0 && selectable.every((c) => selectedContactIds.has(c.userId));
+
+    setSelectedContactIds((prev) => {
+      const next = new Set(prev);
+      if (allVisibleSelected) {
+        for (const c of selectable) next.delete(c.userId);
+      } else {
+        for (const c of selectable) {
+          if (next.size >= 80) break;
+          next.add(c.userId);
+        }
+      }
+      return next;
+    });
+  };
+
+  const clearSelectedContacts = () => {
+    setSelectedContactIds(new Set());
+  };
+
+  const removeRecipientFromComposer = (userId: string) => {
+    setEmailRecipients((prev) => prev.filter((r) => r.userId !== userId));
+    setConfirmingBatchSend(false);
+  };
+
+  const openEmailComposerForContacts = (
+    targets: FounderStudentContact[],
+    mode: 'whatsapp_nudge' | 'single'
+  ) => {
+    const valid = targets
+      .filter((c) => Boolean(c.email && c.email.includes('@')))
+      .slice(0, 80)
+      .map((c) => ({ email: c.email, fullName: c.fullName, userId: c.userId }));
+    if (valid.length === 0) return;
+
+    setEmailRecipients(valid);
+    setOutreachNotice(null);
+    setOutreachError(null);
+    setConfirmingBatchSend(false);
+    setEmailIncludeWhatsAppBtn(true);
+
+    if (mode === 'whatsapp_nudge') {
+      setEmailSubject('Quick invite: Join the ApexStudy AI WhatsApp study group');
+      setEmailMessage(
+        `Hi {{name}},\n\nThanks for joining ApexStudy AI! We noticed you haven't added your WhatsApp number or joined our student WhatsApp community yet.\n\nWe drop new university courses, past-question updates, exam prep tips, and quick support inside the group. Tap the button below to join in one tap—or add your WhatsApp number anytime under Settings → Profile so we can add you directly.\n\nHappy studying!\n— ApexStudy AI Team`
+      );
+    } else {
+      setEmailSubject('Quick check-in from ApexStudy AI');
+      setEmailMessage(
+        `Hi {{name}},\n\nHope your semester studies are going smoothly! We noticed you haven't joined our ApexStudy AI WhatsApp study group yet—tap the button below to hop in for course drops, exam tips, and fast support.\n\nReply to this email anytime if you need help with a course.\n— ApexStudy AI Team`
+      );
+    }
+    setEmailComposerOpen(true);
+  };
+
+  const handleSendOutreachEmail = async (e: FormEvent) => {
+    e.preventDefault();
+    setOutreachError(null);
+    setOutreachNotice(null);
+    if (emailRecipients.length === 0) {
+      setOutreachError('No students with valid email addresses selected.');
+      return;
+    }
+    if (emailRecipients.length > 1 && !confirmingBatchSend) {
+      setConfirmingBatchSend(true);
+      return;
+    }
+
+    setSendingOutreach(true);
+    try {
+      const res = await sendFounderContactEmailsApi({
+        recipients: emailRecipients,
+        subject: emailSubject.trim(),
+        message: emailMessage.trim(),
+        includeWhatsAppButton: emailIncludeWhatsAppBtn,
+      });
+      setConfirmingBatchSend(false);
+      const sentEmailSet = new Set(res.sentEmails.map((em) => em.toLowerCase()));
+      setEmailedThisSession((prev) => {
+        const next = new Set(prev);
+        for (const em of sentEmailSet) next.add(em);
+        return next;
+      });
+      if (sentEmailSet.size > 0) {
+        const sentUserIds = new Set(
+          emailRecipients
+            .filter((r) => sentEmailSet.has(r.email.toLowerCase()))
+            .map((r) => r.userId)
+        );
+        setSelectedContactIds((prev) => {
+          const next = new Set(prev);
+          for (const id of sentUserIds) next.delete(id);
+          return next;
+        });
+      }
+      setOutreachNotice(
+        res.failed > 0
+          ? `Sent ${res.sent} of ${res.requested} emails (${res.failed} failed).`
+          : `Sent ${res.sent} email${res.sent === 1 ? '' : 's'} successfully from hello@apexstudyai.com.ng.`
+      );
+      if (res.sent > 0 && res.failed === 0) {
+        setEmailComposerOpen(false);
+      }
+    } catch (err) {
+      setOutreachError(err instanceof Error ? err.message : 'Unable to send email right now.');
+    } finally {
+      setSendingOutreach(false);
+    }
+  };
+
   const handleExportContactsCsv = () => {
     if (!contactsData) return;
     const rows =
       contactsFilter === 'whatsapp'
         ? contactsData.contacts.filter((c) => Boolean(c.whatsappPhone))
-        : contactsData.contacts;
+        : contactsFilter === 'missing_whatsapp'
+          ? contactsData.contacts.filter((c) => !c.whatsappPhone)
+          : contactsData.contacts;
     const header = [
       'Full Name',
       'Email',
@@ -701,25 +846,60 @@ export function FounderAnalyticsPanel({ founderEmail }: FounderAnalyticsPanelPro
           )}
 
           {/* Student Contacts & WhatsApp Opt-ins */}
-          {contactsData && (
+          {contactsData && (() => {
+            const missingWhatsAppContacts = contactsData.contacts.filter((c) => !c.whatsappPhone);
+            const withWhatsAppContacts = contactsData.contacts.filter((c) => Boolean(c.whatsappPhone));
+            const filteredByTab =
+              contactsFilter === 'missing_whatsapp'
+                ? missingWhatsAppContacts
+                : contactsFilter === 'whatsapp'
+                  ? withWhatsAppContacts
+                  : contactsData.contacts;
+
+            const searchNeedle = contactsSearch.trim().toLowerCase();
+            const visibleContacts = searchNeedle
+              ? filteredByTab.filter(
+                  (c) =>
+                    c.fullName.toLowerCase().includes(searchNeedle) ||
+                    c.email.toLowerCase().includes(searchNeedle) ||
+                    c.institution.toLowerCase().includes(searchNeedle) ||
+                    (c.whatsappPhone || '').toLowerCase().includes(searchNeedle)
+                )
+              : filteredByTab;
+
+            const displayedContacts = visibleContacts.slice(0, 80);
+            const selectableDisplayed = displayedContacts.filter((c) =>
+              Boolean(c.email && c.email.includes('@'))
+            );
+            const allDisplayedSelected =
+              selectableDisplayed.length > 0 &&
+              selectableDisplayed.every((c) => selectedContactIds.has(c.userId));
+
+            const selectedContacts = contactsData.contacts.filter(
+              (c) => selectedContactIds.has(c.userId) && Boolean(c.email && c.email.includes('@'))
+            );
+
+            return (
             <div className="flex flex-col gap-3 pt-2 border-t border-light-outline-variant/70 dark:border-dark-outline-variant/70">
-              <div className="flex flex-col md:flex-row md:items-center justify-between gap-2.5">
-                <div className="flex flex-col gap-0.5">
+              {/* Header + Filter Tabs */}
+              <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
+                <div className="flex flex-col gap-0.5 min-w-0">
                   <h3 className="font-label text-label-lg text-light-on-surface dark:text-dark-on-surface">
                     Student Contacts &amp; WhatsApp Opt-ins
                   </h3>
                   <p className="font-body text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                    {contactsData.summary.totalUsers} students · {contactsData.summary.withWhatsAppCount} WhatsApp numbers ·{' '}
-                    {contactsData.summary.reminderOptInCount} study reminders ·{' '}
-                    {contactsData.summary.welcomeEmailsSentCount} welcome emails sent
+                    {contactsData.summary.totalUsers} students · {contactsData.summary.withWhatsAppCount} WhatsApp ·{' '}
+                    {missingWhatsAppContacts.length} no number ·{' '}
+                    {contactsData.summary.reminderOptInCount} reminders
                   </p>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-2">
-                  <div className="flex items-center gap-1 p-1 rounded-DEFAULT bg-light-surface-container-low dark:bg-dark-surface-container">
+                <div className="w-full lg:w-auto overflow-x-auto pb-0.5">
+                  <div className="inline-flex items-center gap-1 p-1 rounded-DEFAULT bg-light-surface-container-low dark:bg-dark-surface-container min-w-max">
                     {(
                       [
-                        { id: 'whatsapp', label: `With WhatsApp (${contactsData.summary.withWhatsAppCount})` },
+                        { id: 'missing_whatsapp', label: `No number (${missingWhatsAppContacts.length})` },
+                        { id: 'whatsapp', label: `Has WhatsApp (${withWhatsAppContacts.length})` },
                         { id: 'all', label: `All (${contactsData.summary.totalUsers})` },
                       ] as const
                     ).map((tab) => (
@@ -737,12 +917,55 @@ export function FounderAnalyticsPanel({ founderEmail }: FounderAnalyticsPanelPro
                       </button>
                     ))}
                   </div>
+                </div>
+              </div>
+
+              {/* Search + Action Bar (Responsive: stacks cleanly on mobile) */}
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div className="relative flex-1 min-w-0">
+                  <span
+                    className="material-symbols-outlined text-[17px] text-light-on-surface-variant dark:text-dark-on-surface-variant absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+                    aria-hidden="true"
+                  >
+                    search
+                  </span>
+                  <input
+                    type="search"
+                    value={contactsSearch}
+                    onChange={(e) => setContactsSearch(e.target.value)}
+                    placeholder="Search student by name, email, or school…"
+                    aria-label="Search student contacts"
+                    className="w-full min-h-[40px] rounded-full border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface-container pl-9 pr-3.5 py-1.5 font-body text-sm sm:text-xs text-light-on-surface dark:text-dark-on-surface placeholder:text-light-on-surface-variant/70 focus:border-light-primary focus:outline-none"
+                  />
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    disabled={selectedContacts.length === 0}
+                    onClick={() =>
+                      openEmailComposerForContacts(
+                        selectedContacts,
+                        selectedContacts.length === 1 ? 'single' : 'whatsapp_nudge'
+                      )
+                    }
+                    className="flex-1 sm:flex-initial min-h-[40px] inline-flex items-center justify-center gap-1.5 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary px-4 py-1.5 font-label text-xs hover:opacity-95 transition-opacity disabled:opacity-45 whitespace-nowrap"
+                  >
+                    <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
+                      mail
+                    </span>
+                    <span>
+                      {selectedContacts.length > 0
+                        ? `Email selected (${selectedContacts.length})`
+                        : 'Select students to email'}
+                    </span>
+                  </button>
 
                   <button
                     type="button"
                     disabled={contactsData.summary.withWhatsAppCount === 0}
                     onClick={() => void handleCopyWhatsAppNumbers()}
-                    className="min-h-[36px] inline-flex items-center gap-1.5 rounded-full border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container px-3 py-1 font-label text-xs text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container transition-colors disabled:opacity-50 whitespace-nowrap"
+                    className="min-h-[40px] inline-flex items-center justify-center gap-1.5 rounded-full border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container px-3 py-1.5 font-label text-xs text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container transition-colors disabled:opacity-50 whitespace-nowrap"
                   >
                     <span className="material-symbols-outlined text-[15px]" aria-hidden="true">
                       {copiedNumbers ? 'check' : 'content_copy'}
@@ -754,97 +977,411 @@ export function FounderAnalyticsPanel({ founderEmail }: FounderAnalyticsPanelPro
                     type="button"
                     disabled={contactsData.contacts.length === 0}
                     onClick={handleExportContactsCsv}
-                    className="min-h-[36px] inline-flex items-center gap-1.5 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary px-3.5 py-1 font-label text-xs hover:opacity-95 transition-opacity disabled:opacity-50 whitespace-nowrap"
+                    className="min-h-[40px] inline-flex items-center justify-center gap-1.5 rounded-full border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container px-3 py-1.5 font-label text-xs text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container transition-colors disabled:opacity-50 whitespace-nowrap"
                   >
                     <span className="material-symbols-outlined text-[15px]" aria-hidden="true">
                       download
                     </span>
-                    <span>Export CSV</span>
+                    <span>CSV</span>
                   </button>
                 </div>
               </div>
 
-              {(() => {
-                const visibleContacts =
-                  contactsFilter === 'whatsapp'
-                    ? contactsData.contacts.filter((c) => Boolean(c.whatsappPhone))
-                    : contactsData.contacts;
+              {/* Selection Bar */}
+              {selectableDisplayed.length > 0 && (
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-DEFAULT bg-light-surface-container-low/80 dark:bg-dark-surface-container/80 px-3 py-2 text-xs">
+                  <label className="inline-flex items-center gap-2.5 cursor-pointer select-none font-label text-light-on-surface dark:text-dark-on-surface">
+                    <input
+                      type="checkbox"
+                      checked={allDisplayedSelected}
+                      onChange={() => toggleSelectAllVisible(selectableDisplayed)}
+                      className="h-4 w-4 rounded accent-[#2E5C45] cursor-pointer"
+                    />
+                    <span>
+                      {allDisplayedSelected
+                        ? `Unselect visible (${selectableDisplayed.length})`
+                        : `Select all visible (${selectableDisplayed.length})`}
+                    </span>
+                  </label>
 
-                if (visibleContacts.length === 0) {
-                  return (
-                    <div className="rounded-DEFAULT bg-light-surface-container-low dark:bg-dark-surface-container p-4 text-center font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                      {contactsFilter === 'whatsapp'
-                        ? 'No students have added a WhatsApp number yet. New opt-ins from onboarding, Settings, or feedback will appear here.'
-                        : 'No registered students found yet.'}
+                  <div className="flex items-center gap-3 text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                    <span>
+                      {selectedContacts.length > 0
+                        ? `${selectedContacts.length} selected${selectedContacts.length >= 80 ? ' (max 80)' : ''}`
+                        : 'Tick the students you want to email'}
+                    </span>
+                    {selectedContacts.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={clearSelectedContacts}
+                        className="font-label text-light-primary dark:text-dark-primary hover:underline"
+                      >
+                        Clear
+                      </button>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {outreachNotice && (
+                <p role="status" className="font-body text-xs text-light-primary dark:text-dark-primary">
+                  {outreachNotice}
+                </p>
+              )}
+              {outreachError && (
+                <p role="alert" className="font-body text-xs text-light-error dark:text-dark-error">
+                  {outreachError}
+                </p>
+              )}
+
+              {/* Direct Founder Email Composer */}
+              {emailComposerOpen && (
+                <form
+                  onSubmit={(e) => void handleSendOutreachEmail(e)}
+                  className="rounded-DEFAULT border border-light-primary/35 dark:border-dark-primary/40 bg-light-surface-container-low dark:bg-dark-surface-container p-3.5 sm:p-4 flex flex-col gap-3"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex flex-col gap-0.5 min-w-0">
+                      <span className="font-label text-label-md text-light-on-surface dark:text-dark-on-surface">
+                        Send email to{' '}
+                        {emailRecipients.length === 1
+                          ? `${emailRecipients[0].fullName}`
+                          : `${emailRecipients.length} selected student${emailRecipients.length === 1 ? '' : 's'}`}
+                      </span>
+                      <span className="font-body text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                        Sent individually from hello@apexstudyai.com.ng (replies go to {founderEmail}). Use{' '}
+                        <code className="font-mono">{'{{name}}'}</code> for each student&apos;s first name.
+                      </span>
                     </div>
-                  );
-                }
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEmailComposerOpen(false);
+                        setConfirmingBatchSend(false);
+                      }}
+                      className="text-light-on-surface-variant hover:text-light-on-surface p-1.5 rounded-full shrink-0"
+                      aria-label="Close email composer"
+                    >
+                      <span className="material-symbols-outlined text-[18px]">close</span>
+                    </button>
+                  </div>
 
-                return (
-                  <div className="rounded-DEFAULT border border-light-outline-variant dark:border-dark-outline-variant overflow-x-auto">
-                    <table className="w-full text-left border-collapse min-w-[600px]">
+                  {/* Removable Recipient Chips */}
+                  <div className="flex flex-wrap gap-1.5 max-h-28 overflow-y-auto rounded-DEFAULT border border-light-outline-variant/70 dark:border-dark-outline-variant/70 bg-light-surface dark:bg-dark-surface-container-low p-2">
+                    {emailRecipients.length === 0 ? (
+                      <span className="font-body text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant px-1">
+                        No recipients left — tick students below to add them.
+                      </span>
+                    ) : (
+                      emailRecipients.map((r) => (
+                        <span
+                          key={r.userId}
+                          className="inline-flex items-center gap-1 max-w-full rounded-full bg-light-surface-container-high dark:bg-dark-surface-container-high px-2.5 py-1 text-[11px] font-body text-light-on-surface dark:text-dark-on-surface"
+                        >
+                          <span className="truncate max-w-[180px] sm:max-w-[220px]">
+                            {r.fullName} ({r.email})
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => removeRecipientFromComposer(r.userId)}
+                            aria-label={`Remove ${r.fullName}`}
+                            className="inline-flex items-center justify-center rounded-full hover:bg-black/10 dark:hover:bg-white/10 p-0.5 shrink-0"
+                          >
+                            <span className="material-symbols-outlined text-[13px]">close</span>
+                          </button>
+                        </span>
+                      ))
+                    )}
+                  </div>
+
+                  <label className="flex flex-col gap-1">
+                    <span className="font-label text-xs text-light-on-surface dark:text-dark-on-surface">
+                      Subject
+                    </span>
+                    <input
+                      type="text"
+                      required
+                      maxLength={140}
+                      value={emailSubject}
+                      onChange={(e) => {
+                        setEmailSubject(e.target.value);
+                        setConfirmingBatchSend(false);
+                      }}
+                      className="min-h-[42px] rounded-DEFAULT border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface-container-low px-3 py-1.5 font-body text-sm sm:text-xs text-light-on-surface dark:text-dark-on-surface focus:border-light-primary focus:outline-none"
+                    />
+                  </label>
+
+                  <label className="flex flex-col gap-1">
+                    <span className="font-label text-xs text-light-on-surface dark:text-dark-on-surface">
+                      Message
+                    </span>
+                    <textarea
+                      required
+                      rows={5}
+                      maxLength={3000}
+                      value={emailMessage}
+                      onChange={(e) => {
+                        setEmailMessage(e.target.value);
+                        setConfirmingBatchSend(false);
+                      }}
+                      className="rounded-DEFAULT border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface-container-low px-3 py-2 font-body text-sm sm:text-xs leading-relaxed text-light-on-surface dark:text-dark-on-surface focus:border-light-primary focus:outline-none"
+                    />
+                  </label>
+
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1">
+                    <label className="flex items-start sm:items-center gap-2 cursor-pointer select-none font-body text-xs text-light-on-surface dark:text-dark-on-surface">
+                      <input
+                        type="checkbox"
+                        checked={emailIncludeWhatsAppBtn}
+                        onChange={(e) => setEmailIncludeWhatsAppBtn(e.target.checked)}
+                        className="h-4 w-4 mt-0.5 sm:mt-0 rounded accent-[#2E5C45] shrink-0"
+                      />
+                      <span>Include &ldquo;Join ApexStudy AI WhatsApp Group&rdquo; button</span>
+                    </label>
+
+                    <div className="flex flex-col-reverse sm:flex-row items-stretch sm:items-center gap-2 sm:justify-end">
+                      {confirmingBatchSend && (
+                        <button
+                          type="button"
+                          disabled={sendingOutreach}
+                          onClick={() => setConfirmingBatchSend(false)}
+                          className="min-h-[40px] rounded-full border border-light-outline-variant px-4 py-1.5 font-label text-xs text-light-on-surface dark:text-dark-on-surface"
+                        >
+                          Back
+                        </button>
+                      )}
+                      <button
+                        type="submit"
+                        disabled={sendingOutreach || emailRecipients.length === 0}
+                        className="min-h-[40px] inline-flex items-center justify-center gap-1.5 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary px-5 py-1.5 font-label text-xs hover:opacity-95 disabled:opacity-50 whitespace-nowrap"
+                      >
+                        <span className="material-symbols-outlined text-[15px]" aria-hidden="true">
+                          send
+                        </span>
+                        <span>
+                          {sendingOutreach
+                            ? `Sending (${emailRecipients.length})…`
+                            : confirmingBatchSend
+                              ? `Confirm send to ${emailRecipients.length} students`
+                              : emailRecipients.length > 1
+                                ? `Review & send (${emailRecipients.length})`
+                                : 'Send email'}
+                        </span>
+                      </button>
+                    </div>
+                  </div>
+                </form>
+              )}
+
+              {displayedContacts.length === 0 ? (
+                <div className="rounded-DEFAULT bg-light-surface-container-low dark:bg-dark-surface-container p-4 text-center font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                  {searchNeedle
+                    ? `No students match "${contactsSearch.trim()}".`
+                    : contactsFilter === 'missing_whatsapp'
+                      ? 'Awesome — every registered student has added a WhatsApp number!'
+                      : contactsFilter === 'whatsapp'
+                        ? 'No students have added a WhatsApp number yet.'
+                        : 'No registered students found yet.'}
+                </div>
+              ) : (
+                <>
+                  {/* Mobile Responsive Card List (< md) */}
+                  <div className="md:hidden rounded-DEFAULT border border-light-outline-variant dark:border-dark-outline-variant divide-y divide-light-outline-variant/60 dark:divide-dark-outline-variant/60 overflow-hidden">
+                    {displayedContacts.map((c) => {
+                      const emailedNow = emailedThisSession.has(c.email.toLowerCase());
+                      const isSelected = selectedContactIds.has(c.userId);
+                      const hasValidEmail = Boolean(c.email && c.email.includes('@'));
+                      return (
+                        <div
+                          key={c.userId}
+                          className={`p-3 flex flex-col gap-2 transition-colors ${
+                            isSelected
+                              ? 'bg-light-primary/8 dark:bg-dark-primary/12'
+                              : 'bg-transparent'
+                          }`}
+                        >
+                          <div className="flex items-start justify-between gap-2.5">
+                            <label className="flex items-start gap-2.5 min-w-0 flex-1 cursor-pointer">
+                              <input
+                                type="checkbox"
+                                disabled={!hasValidEmail}
+                                checked={isSelected}
+                                onChange={() => toggleContactSelection(c.userId)}
+                                aria-label={`Select ${c.fullName}`}
+                                className="mt-0.5 h-5 w-5 rounded accent-[#2E5C45] shrink-0 cursor-pointer disabled:opacity-40"
+                              />
+                              <div className="min-w-0 flex-1">
+                                <div className="font-label text-sm text-light-on-surface dark:text-dark-on-surface truncate">
+                                  {c.fullName}
+                                </div>
+                                <div className="font-body text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant break-all">
+                                  {c.email}
+                                </div>
+                              </div>
+                            </label>
+
+                            <button
+                              type="button"
+                              disabled={!hasValidEmail}
+                              onClick={() => openEmailComposerForContacts([c], 'single')}
+                              className="min-h-[34px] px-3 py-1 rounded-full border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container font-label text-xs text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container disabled:opacity-40 shrink-0"
+                            >
+                              Email
+                            </button>
+                          </div>
+
+                          <div className="pl-7 flex flex-wrap items-center gap-x-3 gap-y-1 font-body text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                            {c.whatsappPhone ? (
+                              <a
+                                href={buildWaMeUrl(c.whatsappPhone)}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center gap-1 font-mono text-xs text-light-primary dark:text-dark-primary hover:underline"
+                              >
+                                <span>{c.whatsappPhone}</span>
+                                <span className="material-symbols-outlined text-[13px]" aria-hidden="true">
+                                  open_in_new
+                                </span>
+                              </a>
+                            ) : (
+                              <span>{c.joinedWhatsApp ? 'Clicked group link' : 'No WhatsApp'}</span>
+                            )}
+                            <span aria-hidden="true">·</span>
+                            <span className="uppercase">
+                              {c.planId} · {c.studyLevel}
+                            </span>
+                            {c.institution && (
+                              <>
+                                <span aria-hidden="true">·</span>
+                                <span className="truncate max-w-[200px]">{c.institution}</span>
+                              </>
+                            )}
+                            {emailedNow ? (
+                              <span className="font-label text-[11px] text-emerald-700 dark:text-emerald-300">
+                                · Emailed
+                              </span>
+                            ) : c.welcomeEmailSentAt ? (
+                              <span className="text-[11px]">· Welcome sent</span>
+                            ) : null}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  {/* Desktop & Tablet Table (>= md) */}
+                  <div className="hidden md:block rounded-DEFAULT border border-light-outline-variant dark:border-dark-outline-variant overflow-x-auto">
+                    <table className="w-full text-left border-collapse min-w-[660px]">
                       <thead>
                         <tr className="border-b border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container font-label text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                          <th className="py-2 px-3 w-10">
+                            <input
+                              type="checkbox"
+                              checked={allDisplayedSelected}
+                              onChange={() => toggleSelectAllVisible(selectableDisplayed)}
+                              aria-label="Select all visible students"
+                              className="h-4 w-4 rounded accent-[#2E5C45] cursor-pointer align-middle"
+                            />
+                          </th>
                           <th className="py-2 px-3 font-medium">Student</th>
                           <th className="py-2 px-3 font-medium">WhatsApp</th>
                           <th className="py-2 px-3 font-medium">School &amp; Plan</th>
                           <th className="py-2 px-3 font-medium">Reminder</th>
-                          <th className="py-2 px-3 font-medium text-right">Welcome email</th>
+                          <th className="py-2 px-3 font-medium text-right">Outreach</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-light-outline-variant/60 dark:divide-dark-outline-variant/60 font-body text-xs">
-                        {visibleContacts.slice(0, 50).map((c) => (
-                          <tr key={c.userId} className="text-light-on-surface dark:text-dark-on-surface">
-                            <td className="py-2.5 px-3">
-                              <div className="font-label text-light-on-surface dark:text-dark-on-surface">
-                                {c.fullName}
-                              </div>
-                              <div className="text-light-on-surface-variant dark:text-dark-on-surface-variant truncate max-w-[200px]">
-                                {c.email}
-                              </div>
-                            </td>
-                            <td className="py-2.5 px-3 whitespace-nowrap">
-                              {c.whatsappPhone ? (
-                                <a
-                                  href={buildWaMeUrl(c.whatsappPhone)}
-                                  target="_blank"
-                                  rel="noopener noreferrer"
-                                  className="inline-flex items-center gap-1 font-mono text-xs text-light-primary dark:text-dark-primary hover:underline"
-                                >
-                                  <span>{c.whatsappPhone}</span>
-                                  <span className="material-symbols-outlined text-[13px]" aria-hidden="true">
-                                    open_in_new
+                        {displayedContacts.map((c) => {
+                          const emailedNow = emailedThisSession.has(c.email.toLowerCase());
+                          const isSelected = selectedContactIds.has(c.userId);
+                          const hasValidEmail = Boolean(c.email && c.email.includes('@'));
+                          return (
+                            <tr
+                              key={c.userId}
+                              className={`text-light-on-surface dark:text-dark-on-surface transition-colors ${
+                                isSelected ? 'bg-light-primary/8 dark:bg-dark-primary/12' : ''
+                              }`}
+                            >
+                              <td className="py-2.5 px-3">
+                                <input
+                                  type="checkbox"
+                                  disabled={!hasValidEmail}
+                                  checked={isSelected}
+                                  onChange={() => toggleContactSelection(c.userId)}
+                                  aria-label={`Select ${c.fullName}`}
+                                  className="h-4 w-4 rounded accent-[#2E5C45] cursor-pointer align-middle disabled:opacity-40"
+                                />
+                              </td>
+                              <td className="py-2.5 px-3">
+                                <div className="font-label text-light-on-surface dark:text-dark-on-surface">
+                                  {c.fullName}
+                                </div>
+                                <div className="text-light-on-surface-variant dark:text-dark-on-surface-variant truncate max-w-[200px]">
+                                  {c.email}
+                                </div>
+                              </td>
+                              <td className="py-2.5 px-3 whitespace-nowrap">
+                                {c.whatsappPhone ? (
+                                  <a
+                                    href={buildWaMeUrl(c.whatsappPhone)}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="inline-flex items-center gap-1 font-mono text-xs text-light-primary dark:text-dark-primary hover:underline"
+                                  >
+                                    <span>{c.whatsappPhone}</span>
+                                    <span className="material-symbols-outlined text-[13px]" aria-hidden="true">
+                                      open_in_new
+                                    </span>
+                                  </a>
+                                ) : (
+                                  <span className="text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                                    {c.joinedWhatsApp ? 'Clicked group link' : 'Missing'}
                                   </span>
-                                </a>
-                              ) : (
-                                <span className="text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                                  {c.joinedWhatsApp ? 'Clicked group link' : '—'}
+                                )}
+                              </td>
+                              <td className="py-2.5 px-3">
+                                <span className="truncate block max-w-[180px]">{c.institution}</span>
+                                <span className="text-light-on-surface-variant dark:text-dark-on-surface-variant uppercase">
+                                  {c.planId} · {c.studyLevel}
                                 </span>
-                              )}
-                            </td>
-                            <td className="py-2.5 px-3">
-                              <span className="truncate block max-w-[180px]">{c.institution}</span>
-                              <span className="text-light-on-surface-variant dark:text-dark-on-surface-variant uppercase">
-                                {c.planId} · {c.studyLevel}
-                              </span>
-                            </td>
-                            <td className="py-2.5 px-3 whitespace-nowrap">
-                              {c.studyReminderEnabled && c.studyReminderTime
-                                ? `On · ${c.studyReminderTime}`
-                                : 'Off'}
-                            </td>
-                            <td className="py-2.5 px-3 text-right whitespace-nowrap text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                              {c.welcomeEmailSentAt ? 'Sent' : '—'}
-                            </td>
-                          </tr>
-                        ))}
+                              </td>
+                              <td className="py-2.5 px-3 whitespace-nowrap">
+                                {c.studyReminderEnabled && c.studyReminderTime
+                                  ? `On · ${c.studyReminderTime}`
+                                  : 'Off'}
+                              </td>
+                              <td className="py-2.5 px-3 text-right whitespace-nowrap">
+                                <div className="inline-flex items-center gap-2">
+                                  {emailedNow ? (
+                                    <span className="font-label text-[11px] text-emerald-700 dark:text-emerald-300">
+                                      Emailed
+                                    </span>
+                                  ) : c.welcomeEmailSentAt ? (
+                                    <span className="text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                                      Welcome sent
+                                    </span>
+                                  ) : null}
+                                  <button
+                                    type="button"
+                                    disabled={!hasValidEmail}
+                                    onClick={() => openEmailComposerForContacts([c], 'single')}
+                                    className="px-2.5 py-1 rounded-full border border-light-outline-variant dark:border-dark-outline-variant font-label text-[11px] text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container disabled:opacity-40"
+                                  >
+                                    Email
+                                  </button>
+                                </div>
+                              </td>
+                            </tr>
+                          );
+                        })}
                       </tbody>
                     </table>
                   </div>
-                );
-              })()}
+                </>
+              )}
             </div>
-          )}
+            );
+          })()}
 
           {/* Campus Ambassadors & Tutorial Partners Manager */}
           <FounderPartnersManager />
