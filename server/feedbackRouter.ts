@@ -3,17 +3,21 @@ import crypto from 'crypto';
 import {
   isClerkBackendEnabled,
   isMissingTableError,
+  lookupSupabaseProfileId,
   resolveVerifiedClerkEmail,
   resolveVerifiedClerkUserId,
   verifyFounderRequest,
 } from './clerkAuth.js';
 import { isSupabaseConfigured, supabaseAdmin } from './supabaseClient.js';
 import {
+  buildFounderOutreachEmailPayload,
   escapeEmailHtml,
   getAppFromEmail,
   getFounderReplyToEmail,
   isResendConfigured,
   normalizeWhatsAppPhone,
+  sendFeedbackAutoFollowUpEmail,
+  sendResendBatchEmails,
   sendResendEmail,
 } from './emailService.js';
 
@@ -36,6 +40,8 @@ export interface FeedbackRecord {
   workspaceId: string;
   deviceType: 'mobile' | 'desktop';
   emailSent: boolean;
+  autoFollowUpSentAt?: string | null;
+  founderFollowUpSentAt?: string | null;
   createdAt: string;
 }
 
@@ -58,6 +64,12 @@ const ALLOWED_TRIGGERS = new Set<FeedbackTriggerSource>([
 // In-memory ring buffer so founder inbox works even before user_feedback SQL migration is run
 const memoryFeedbackStore: FeedbackRecord[] = [];
 const MAX_MEMORY_RECORDS = 200;
+const memoryFollowUpByFeedbackId = new Map<
+  string,
+  { autoSentAt?: string | null; founderSentAt?: string | null }
+>();
+const FEEDBACK_EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const MAX_FEEDBACK_FOLLOWUP_BATCH = 80;
 
 // Simple sliding-window rate limiter: max 5 feedback submissions per 15 minutes per user/IP
 const RATE_WINDOW_MS = 15 * 60 * 1000;
@@ -268,8 +280,50 @@ export async function handleSubmitFeedback(req: Request, res: Response) {
       createdAt: new Date().toISOString(),
     };
 
-    // Send email alert asynchronously-awaited so we accurately report emailSent status
+    // Send founder alert email asynchronously-awaited so we accurately report emailSent status
     record.emailSent = await sendFeedbackEmailViaResend(record, normalizedWhatsappPhone);
+
+    // Automatically send a personalized follow-up email to the student based on their review group
+    // (1-3★ / bug report asks what to fix; 4-5★ thanks them and invites feature requests)
+    if (record.studentEmail && FEEDBACK_EMAIL_RE.test(record.studentEmail) && isResendConfigured()) {
+      if (record.emailSent) {
+        // Space gently past Resend's 2 req/sec limit right after the founder alert email
+        await new Promise((resolve) => setTimeout(resolve, 550));
+      }
+      const autoSent = await sendFeedbackAutoFollowUpEmail({
+        toEmail: record.studentEmail,
+        studentName: record.studentName,
+        rating: record.rating,
+        tags: record.tags,
+        courseTitle: record.courseTitle,
+      }).catch(() => false);
+
+      if (autoSent) {
+        const sentAt = new Date().toISOString();
+        record.autoFollowUpSentAt = sentAt;
+        const prev = memoryFollowUpByFeedbackId.get(record.id) || {};
+        memoryFollowUpByFeedbackId.set(record.id, { ...prev, autoSentAt: sentAt });
+        if (profileId && isSupabaseConfigured()) {
+          await supabaseAdmin
+            .from('subscription_history')
+            .insert({
+              user_id: profileId,
+              event_type: 'FEEDBACK_AUTO_FOLLOWUP',
+              details: {
+                feedbackId: record.id,
+                toEmail: record.studentEmail.toLowerCase(),
+                rating: record.rating,
+                group:
+                  record.rating <= 3 || record.tags.includes('Found a bug')
+                    ? 'issues'
+                    : 'positive',
+                sentAt,
+              },
+            })
+            .then(() => undefined, () => undefined);
+        }
+      }
+    }
 
     // If the student shared an optional WhatsApp number inside feedback, persist it to their profile cleanly
     if (normalizedWhatsappPhone && profileId && isSupabaseConfigured()) {
@@ -401,6 +455,58 @@ export async function handleGetAdminFeedback(req: Request, res: Response) {
     }
   }
 
+  // Merge persisted follow-up logs from subscription_history so badges survive restarts
+  const persistedFollowUps = new Map<
+    string,
+    { autoSentAt?: string | null; founderSentAt?: string | null }
+  >();
+  if (isSupabaseConfigured()) {
+    try {
+      const { data: historyRows } = await supabaseAdmin
+        .from('subscription_history')
+        .select('event_type, details, created_at')
+        .in('event_type', ['FEEDBACK_AUTO_FOLLOWUP', 'FEEDBACK_FOUNDER_FOLLOWUP'])
+        .order('created_at', { ascending: false })
+        .limit(300);
+
+      if (Array.isArray(historyRows)) {
+        for (const row of historyRows) {
+          const details =
+            row.details && typeof row.details === 'object'
+              ? (row.details as Record<string, unknown>)
+              : null;
+          const fbId = typeof details?.feedbackId === 'string' ? details.feedbackId : '';
+          if (!fbId) continue;
+          const ts =
+            typeof details?.sentAt === 'string'
+              ? details.sentAt
+              : String(row.created_at || new Date().toISOString());
+          const cur = persistedFollowUps.get(fbId) || {};
+          if (row.event_type === 'FEEDBACK_AUTO_FOLLOWUP' && !cur.autoSentAt) {
+            cur.autoSentAt = ts;
+          } else if (row.event_type === 'FEEDBACK_FOUNDER_FOLLOWUP' && !cur.founderSentAt) {
+            cur.founderSentAt = ts;
+          }
+          persistedFollowUps.set(fbId, cur);
+        }
+      }
+    } catch {
+      // Non-fatal
+    }
+  }
+
+  items = items.map((item) => {
+    const dbMeta = persistedFollowUps.get(item.id);
+    const memMeta = memoryFollowUpByFeedbackId.get(item.id);
+    return {
+      ...item,
+      autoFollowUpSentAt:
+        item.autoFollowUpSentAt || dbMeta?.autoSentAt || memMeta?.autoSentAt || null,
+      founderFollowUpSentAt:
+        item.founderFollowUpSentAt || dbMeta?.founderSentAt || memMeta?.founderSentAt || null,
+    };
+  });
+
   const totalCount = items.length;
   const averageRating =
     totalCount > 0
@@ -419,5 +525,140 @@ export async function handleGetAdminFeedback(req: Request, res: Response) {
       issueCount,
     },
     items,
+  });
+}
+
+export async function handleAdminSendFeedbackFollowUp(req: Request, res: Response) {
+  const founderCheck = await verifyFounderRequest(req);
+  if (!founderCheck.ok) {
+    return res.status(founderCheck.status).json({ error: founderCheck.error });
+  }
+
+  if (!isResendConfigured()) {
+    return res.status(503).json({
+      error: 'RESEND_API_KEY is not configured on this server yet.',
+    });
+  }
+
+  const body = (req.body || {}) as {
+    recipients?: Array<{ feedbackId?: string; email?: string; studentName?: string }>;
+    subject?: string;
+    message?: string;
+    includeWhatsAppButton?: boolean;
+  };
+
+  const subject = typeof body.subject === 'string' ? body.subject.trim().slice(0, 140) : '';
+  const message = typeof body.message === 'string' ? body.message.trim().slice(0, 3000) : '';
+  const includeWhatsAppButton = body.includeWhatsAppButton === true;
+
+  if (subject.length < 3) {
+    return res.status(400).json({ error: 'Please enter an email subject (at least 3 characters).' });
+  }
+  if (message.length < 5) {
+    return res.status(400).json({ error: 'Please enter a follow-up message to send.' });
+  }
+
+  const rawList = Array.isArray(body.recipients) ? body.recipients : [];
+  const seenEmails = new Set<string>();
+  const validTargets: Array<{ feedbackId: string; email: string; studentName: string }> = [];
+  const feedbackIdsByEmail = new Map<string, string[]>();
+
+  for (const r of rawList) {
+    const emailNorm = typeof r?.email === 'string' ? r.email.trim().toLowerCase() : '';
+    const feedbackId = typeof r?.feedbackId === 'string' ? r.feedbackId.trim().slice(0, 100) : '';
+    if (!emailNorm || !FEEDBACK_EMAIL_RE.test(emailNorm)) continue;
+
+    if (feedbackId) {
+      const list = feedbackIdsByEmail.get(emailNorm) || [];
+      if (!list.includes(feedbackId)) list.push(feedbackId);
+      feedbackIdsByEmail.set(emailNorm, list);
+    }
+
+    if (seenEmails.has(emailNorm)) continue;
+    seenEmails.add(emailNorm);
+    validTargets.push({
+      feedbackId,
+      email: emailNorm,
+      studentName:
+        typeof r?.studentName === 'string' && r.studentName.trim()
+          ? r.studentName.trim().slice(0, 100)
+          : 'Student',
+    });
+    if (validTargets.length >= MAX_FEEDBACK_FOLLOWUP_BATCH) break;
+  }
+
+  if (validTargets.length === 0) {
+    return res
+      .status(400)
+      .json({ error: 'Please select at least one review with a valid student email.' });
+  }
+
+  const batchResult = await sendResendBatchEmails(
+    validTargets.map((target) => ({
+      emailKey: target.email,
+      payload: buildFounderOutreachEmailPayload({
+        toEmail: target.email,
+        studentName: target.studentName,
+        subject,
+        messageBody: message,
+        includeWhatsAppButton,
+      }),
+    }))
+  );
+
+  const sentAt = new Date().toISOString();
+  const sentEmails = batchResult.sentKeys;
+  const sentFeedbackIds: string[] = [];
+
+  for (const em of sentEmails) {
+    const fbIds = feedbackIdsByEmail.get(em) || [];
+    for (const fbId of fbIds) {
+      sentFeedbackIds.push(fbId);
+      const prev = memoryFollowUpByFeedbackId.get(fbId) || {};
+      memoryFollowUpByFeedbackId.set(fbId, { ...prev, founderSentAt: sentAt });
+    }
+  }
+
+  // Persist follow-up audit trail to subscription_history using the founder's profile UUID
+  if (sentFeedbackIds.length > 0 && isSupabaseConfigured()) {
+    try {
+      const { profileId: founderProfileId } = await lookupSupabaseProfileId(
+        founderCheck.clerkUserId
+      );
+      if (founderProfileId) {
+        const rowsToInsert = sentFeedbackIds.map((fbId) => {
+          const matchingTarget = validTargets.find(
+            (t) => t.feedbackId === fbId || (feedbackIdsByEmail.get(t.email) || []).includes(fbId)
+          );
+          return {
+            user_id: founderProfileId,
+            event_type: 'FEEDBACK_FOUNDER_FOLLOWUP',
+            details: {
+              feedbackId: fbId,
+              toEmail: matchingTarget?.email || '',
+              subject,
+              sentAt,
+            },
+          };
+        });
+        await supabaseAdmin
+          .from('subscription_history')
+          .insert(rowsToInsert)
+          .then(() => undefined, () => undefined);
+      }
+    } catch {
+      // Non-fatal
+    }
+  }
+
+  return res.json({
+    ok: true,
+    requested: validTargets.length,
+    sent: sentEmails.length,
+    failed: batchResult.failedKeys.length,
+    sentEmails,
+    sentFeedbackIds,
+    sentAt,
+    ...(batchResult.errorMessage ? { errorDetail: batchResult.errorMessage } : {}),
   });
 }

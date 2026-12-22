@@ -30,11 +30,12 @@ import {
   verifyPaystackWebhookSignature,
 } from './paystack.js';
 import {
+  buildFounderOutreachEmailPayload,
   isResendConfigured,
   normalizeStudyReminderTime,
   normalizeWhatsAppPhone,
-  sendFounderOutreachEmail,
   sendPlanExpiryReminderEmail,
+  sendResendBatchEmails,
   sendStudyReminderEmail,
   sendWelcomeWhatsAppEmail,
 } from './emailService.js';
@@ -1675,49 +1676,45 @@ export async function handleAdminSendContactEmails(req: Request, res: Response) 
     return res.status(400).json({ error: 'Please select at least one student with a valid email address.' });
   }
 
-  let sent = 0;
-  let failed = 0;
-  const sentEmails: string[] = [];
+  const batchResult = await sendResendBatchEmails(
+    validRecipients.map((recipient) => ({
+      emailKey: recipient.email,
+      payload: buildFounderOutreachEmailPayload({
+        toEmail: recipient.email,
+        studentName: recipient.fullName,
+        subject,
+        messageBody: message,
+        includeWhatsAppButton,
+      }),
+    }))
+  );
 
-  for (let i = 0; i < validRecipients.length; i++) {
-    const recipient = validRecipients[i];
-    const ok = await sendFounderOutreachEmail({
-      toEmail: recipient.email,
-      studentName: recipient.fullName,
-      subject,
-      messageBody: message,
-      includeWhatsAppButton,
-    }).catch(() => false);
+  const sentEmails = batchResult.sentKeys;
+  const sentEmailSet = new Set(sentEmails);
 
-    if (ok) {
-      sent += 1;
-      sentEmails.push(recipient.email);
-      if (isSupabaseConfigured() && recipient.userId) {
-        await supabaseAdmin
-          .from('subscription_history')
-          .insert({
-            user_id: recipient.userId,
-            event_type: 'FOUNDER_OUTREACH_EMAIL',
-            details: { subject, includeWhatsAppButton, sentAt: new Date().toISOString() },
-          })
-          .then(() => undefined, () => undefined);
-      }
-    } else {
-      failed += 1;
-    }
-
-    // Gentle pacing to stay well inside Resend's per-second rate limit
-    if (i < validRecipients.length - 1) {
-      await new Promise((resolve) => setTimeout(resolve, 180));
+  if (isSupabaseConfigured() && sentEmails.length > 0) {
+    const historyRows = validRecipients
+      .filter((r) => sentEmailSet.has(r.email) && Boolean(r.userId))
+      .map((r) => ({
+        user_id: r.userId as string,
+        event_type: 'FOUNDER_OUTREACH_EMAIL',
+        details: { subject, includeWhatsAppButton, sentAt: new Date().toISOString() },
+      }));
+    if (historyRows.length > 0) {
+      await supabaseAdmin
+        .from('subscription_history')
+        .insert(historyRows)
+        .then(() => undefined, () => undefined);
     }
   }
 
   return res.json({
     ok: true,
     requested: validRecipients.length,
-    sent,
-    failed,
+    sent: sentEmails.length,
+    failed: batchResult.failedKeys.length,
     sentEmails,
+    ...(batchResult.errorMessage ? { errorDetail: batchResult.errorMessage } : {}),
   });
 }
 

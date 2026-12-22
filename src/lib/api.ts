@@ -736,6 +736,8 @@ export interface FounderFeedbackItem {
   workspaceId: string;
   deviceType: 'mobile' | 'desktop';
   emailSent: boolean;
+  autoFollowUpSentAt?: string | null;
+  founderFollowUpSentAt?: string | null;
   createdAt: string;
 }
 
@@ -821,6 +823,24 @@ export async function fetchFounderContactsApi(): Promise<FounderContactsResponse
   return data as FounderContactsResponse;
 }
 
+export async function sendFounderFeedbackFollowUpApi(payload: {
+  recipients: Array<{ feedbackId: string; email: string; studentName?: string }>;
+  subject: string;
+  message: string;
+  includeWhatsAppButton?: boolean;
+}): Promise<{
+  ok: boolean;
+  requested: number;
+  sent: number;
+  failed: number;
+  sentEmails: string[];
+  sentFeedbackIds: string[];
+  sentAt: string;
+  errorDetail?: string;
+}> {
+  return postJson('/api/admin/feedback/followup', payload);
+}
+
 export async function sendFounderContactEmailsApi(payload: {
   recipients: Array<{ email: string; fullName?: string; userId?: string }>;
   subject: string;
@@ -832,6 +852,7 @@ export async function sendFounderContactEmailsApi(payload: {
   sent: number;
   failed: number;
   sentEmails: string[];
+  errorDetail?: string;
 }> {
   return postJson('/api/admin/contacts/email', payload);
 }

@@ -5,9 +5,11 @@ import {
   fetchFounderUsageDashboardApi,
   FounderContactsResponse,
   FounderFeedbackInbox,
+  FounderFeedbackItem,
   FounderStudentContact,
   FounderUsageDashboard,
   sendFounderContactEmailsApi,
+  sendFounderFeedbackFollowUpApi,
 } from '../lib/api';
 import { FounderPartnersManager } from './FounderPartnersManager';
 
@@ -79,6 +81,20 @@ export function FounderAnalyticsPanel({ founderEmail }: FounderAnalyticsPanelPro
   const [outreachNotice, setOutreachNotice] = useState<string | null>(null);
   const [outreachError, setOutreachError] = useState<string | null>(null);
   const [emailedThisSession, setEmailedThisSession] = useState<Set<string>>(new Set());
+
+  // Founder feedback follow-up composer state
+  const [selectedFeedbackIds, setSelectedFeedbackIds] = useState<Set<string>>(new Set());
+  const [fbComposerOpen, setFbComposerOpen] = useState(false);
+  const [fbRecipients, setFbRecipients] = useState<
+    Array<{ feedbackId: string; email: string; studentName: string; rating: number; isIssue: boolean }>
+  >([]);
+  const [fbSubject, setFbSubject] = useState('');
+  const [fbMessage, setFbMessage] = useState('');
+  const [fbIncludeWhatsAppBtn, setFbIncludeWhatsAppBtn] = useState(false);
+  const [fbConfirmingBatch, setFbConfirmingBatch] = useState(false);
+  const [fbSending, setFbSending] = useState(false);
+  const [fbNotice, setFbNotice] = useState<string | null>(null);
+  const [fbError, setFbError] = useState<string | null>(null);
 
   const loadDashboard = useCallback(async () => {
     setLoading(true);
@@ -230,7 +246,9 @@ export function FounderAnalyticsPanel({ founderEmail }: FounderAnalyticsPanelPro
       }
       setOutreachNotice(
         res.failed > 0
-          ? `Sent ${res.sent} of ${res.requested} emails (${res.failed} failed).`
+          ? `Sent ${res.sent} of ${res.requested} emails (${res.failed} failed${
+              res.errorDetail ? `: ${res.errorDetail}` : ''
+            }).`
           : `Sent ${res.sent} email${res.sent === 1 ? '' : 's'} successfully from hello@apexstudyai.com.ng.`
       );
       if (res.sent > 0 && res.failed === 0) {
@@ -240,6 +258,152 @@ export function FounderAnalyticsPanel({ founderEmail }: FounderAnalyticsPanelPro
       setOutreachError(err instanceof Error ? err.message : 'Unable to send email right now.');
     } finally {
       setSendingOutreach(false);
+    }
+  };
+
+  const toggleFeedbackSelection = (feedbackId: string) => {
+    setSelectedFeedbackIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(feedbackId)) {
+        next.delete(feedbackId);
+      } else if (next.size < 80) {
+        next.add(feedbackId);
+      }
+      return next;
+    });
+  };
+
+  const toggleSelectAllVisibleFeedback = (visible: FounderFeedbackItem[]) => {
+    const selectable = visible.filter((item) => Boolean(item.studentEmail && item.studentEmail.includes('@')));
+    const allSelected =
+      selectable.length > 0 && selectable.every((item) => selectedFeedbackIds.has(item.id));
+    setSelectedFeedbackIds((prev) => {
+      const next = new Set(prev);
+      if (allSelected) {
+        for (const item of selectable) next.delete(item.id);
+      } else {
+        for (const item of selectable) {
+          if (next.size >= 80) break;
+          next.add(item.id);
+        }
+      }
+      return next;
+    });
+  };
+
+  const openFeedbackFollowUpComposer = (items: FounderFeedbackItem[]) => {
+    const valid = items
+      .filter((item) => Boolean(item.studentEmail && item.studentEmail.includes('@')))
+      .slice(0, 80)
+      .map((item) => ({
+        feedbackId: item.id,
+        email: item.studentEmail,
+        studentName: item.studentName,
+        rating: item.rating,
+        isIssue: item.rating <= 3 || item.tags.includes('Found a bug'),
+      }));
+
+    if (valid.length === 0) return;
+
+    const issueCount = valid.filter((r) => r.isIssue).length;
+    const isIssueFocused = issueCount > 0;
+
+    if (valid.length === 1) {
+      const single = items.find((i) => i.id === valid[0].feedbackId);
+      const tagSummary =
+        single && single.tags.length > 0 ? ` (${single.tags.slice(0, 2).join(', ')})` : '';
+      const courseSummary = single?.courseTitle ? ` while studying ${single.courseTitle}` : '';
+      if (valid[0].isIssue) {
+        setFbSubject('Thanks for your honest review — what should we fix first?');
+        setFbMessage(
+          `Hi {{name}},\n\nThank you for sharing your honest review (${valid[0].rating}/5${tagSummary}) on ApexStudy AI${courseSummary}. I saw your feedback and I'm really sorry it wasn't a smooth experience yet.\n\nCould you reply and tell me what didn't work well for you, or the #1 thing you think we should change or fix first? I read every reply personally and want to make this genuinely helpful for your exams.\n\n— Isaac, Founder of ApexStudy AI`
+        );
+      } else {
+        setFbSubject('Thank you for your review of ApexStudy AI!');
+        setFbMessage(
+          `Hi {{name}},\n\nThank you so much for your ${valid[0].rating}/5 review on ApexStudy AI${courseSummary}! Hearing how it's helping your studies makes our day.\n\nIs there any course, past-question pack, or feature you'd love us to add next? Hit Reply anytime—and if a coursemate is prepping for exams, feel free to share apexstudyai.com.ng with them.\n\n— Isaac, Founder of ApexStudy AI`
+        );
+      }
+    } else if (isIssueFocused) {
+      setFbSubject('Quick follow-up on your ApexStudy AI review — how can we improve?');
+      setFbMessage(
+        `Hi {{name}},\n\nThank you for taking a moment to review ApexStudy AI recently. We noticed you gave us a lower rating or flagged an issue, and we genuinely want to fix what got in your way.\n\nCould you reply with one quick sentence on what frustrated you most or what you think we should change first? Every single reply goes straight to me and shapes our next update.\n\n— Isaac, Founder of ApexStudy AI`
+      );
+    } else {
+      setFbSubject('Thank you for loving ApexStudy AI — what should we build next?');
+      setFbMessage(
+        `Hi {{name}},\n\nThank you so much for your kind review on ApexStudy AI! We're really glad it's helping you prepare for your university courses and exams.\n\nHit Reply anytime if there's a course or study feature you'd love us to add next—and feel free to share apexstudyai.com.ng with a coursemate!\n\n— Isaac, Founder of ApexStudy AI`
+      );
+    }
+
+    setFbRecipients(valid);
+    setFbIncludeWhatsAppBtn(false);
+    setFbConfirmingBatch(false);
+    setFbNotice(null);
+    setFbError(null);
+    setFbComposerOpen(true);
+  };
+
+  const handleSendFeedbackFollowUp = async (e: FormEvent) => {
+    e.preventDefault();
+    setFbError(null);
+    setFbNotice(null);
+    if (fbRecipients.length === 0) {
+      setFbError('No reviewers with valid email addresses selected.');
+      return;
+    }
+    if (fbRecipients.length > 1 && !fbConfirmingBatch) {
+      setFbConfirmingBatch(true);
+      return;
+    }
+
+    setFbSending(true);
+    try {
+      const res = await sendFounderFeedbackFollowUpApi({
+        recipients: fbRecipients.map((r) => ({
+          feedbackId: r.feedbackId,
+          email: r.email,
+          studentName: r.studentName,
+        })),
+        subject: fbSubject.trim(),
+        message: fbMessage.trim(),
+        includeWhatsAppButton: fbIncludeWhatsAppBtn,
+      });
+      setFbConfirmingBatch(false);
+      const sentFbIdSet = new Set(res.sentFeedbackIds);
+      if (sentFbIdSet.size > 0) {
+        setFeedbackInbox((prev) =>
+          prev
+            ? {
+                ...prev,
+                items: prev.items.map((item) =>
+                  sentFbIdSet.has(item.id)
+                    ? { ...item, founderFollowUpSentAt: res.sentAt }
+                    : item
+                ),
+              }
+            : prev
+        );
+        setSelectedFeedbackIds((prev) => {
+          const next = new Set(prev);
+          for (const id of sentFbIdSet) next.delete(id);
+          return next;
+        });
+      }
+      setFbNotice(
+        res.failed > 0
+          ? `Sent ${res.sent} of ${res.requested} follow-up emails (${res.failed} failed${
+              res.errorDetail ? `: ${res.errorDetail}` : ''
+            }).`
+          : `Sent ${res.sent} follow-up email${res.sent === 1 ? '' : 's'} from hello@apexstudyai.com.ng.`
+      );
+      if (res.sent > 0 && res.failed === 0) {
+        setFbComposerOpen(false);
+      }
+    } catch (err) {
+      setFbError(err instanceof Error ? err.message : 'Unable to send follow-up email right now.');
+    } finally {
+      setFbSending(false);
     }
   };
 
@@ -721,10 +885,33 @@ export function FounderAnalyticsPanel({ founderEmail }: FounderAnalyticsPanelPro
           </div>
 
           {/* Student Feedback Inbox */}
-          {feedbackInbox && (
+          {feedbackInbox && (() => {
+            const filtered = feedbackInbox.items.filter((item) => {
+              if (feedbackFilter === 'issues') {
+                return item.rating <= 3 || item.tags.includes('Found a bug');
+              }
+              if (feedbackFilter === 'positive') {
+                return item.rating >= 4 && !item.tags.includes('Found a bug');
+              }
+              return true;
+            });
+            const displayedReviews = filtered.slice(0, 30);
+            const selectableReviews = displayedReviews.filter((item) =>
+              Boolean(item.studentEmail && item.studentEmail.includes('@'))
+            );
+            const allReviewsSelected =
+              selectableReviews.length > 0 &&
+              selectableReviews.every((item) => selectedFeedbackIds.has(item.id));
+            const selectedReviews = feedbackInbox.items.filter(
+              (item) =>
+                selectedFeedbackIds.has(item.id) &&
+                Boolean(item.studentEmail && item.studentEmail.includes('@'))
+            );
+
+            return (
             <div className="flex flex-col gap-3 pt-2 border-t border-light-outline-variant/70 dark:border-dark-outline-variant/70">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-                <div className="flex flex-col gap-0.5">
+              <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
+                <div className="flex flex-col gap-0.5 min-w-0">
                   <h3 className="font-label text-label-lg text-light-on-surface dark:text-dark-on-surface">
                     Student Feedback Inbox
                   </h3>
@@ -737,113 +924,357 @@ export function FounderAnalyticsPanel({ founderEmail }: FounderAnalyticsPanelPro
                     {` · ${feedbackInbox.summary.issueCount} bug / low-rating`}
                     {' · '}
                     {feedbackInbox.resendConfigured
-                      ? `Email alerts active (${feedbackInbox.feedbackToEmail})`
+                      ? `Auto-follow-up & alerts active (${feedbackInbox.feedbackToEmail})`
                       : 'Add RESEND_API_KEY in Secrets to email alerts'}
                   </p>
                 </div>
 
-                <div className="flex items-center gap-1 p-1 rounded-DEFAULT bg-light-surface-container-low dark:bg-dark-surface-container self-start sm:self-auto">
-                  {(
-                    [
-                      { id: 'all', label: 'All' },
-                      { id: 'issues', label: 'Bugs & 1–3★' },
-                      { id: 'positive', label: '4–5★' },
-                    ] as const
-                  ).map((tab) => (
-                    <button
-                      key={tab.id}
-                      type="button"
-                      onClick={() => setFeedbackFilter(tab.id)}
-                      className={`px-3 py-1.5 rounded-sm font-label text-xs transition-colors whitespace-nowrap ${
-                        feedbackFilter === tab.id
-                          ? 'bg-light-surface-container-lowest dark:bg-dark-surface-container-low text-light-on-surface dark:text-dark-on-surface shadow-xs'
-                          : 'text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface'
-                      }`}
-                    >
-                      {tab.label}
-                    </button>
-                  ))}
+                <div className="flex flex-wrap items-center gap-2">
+                  <div className="w-full sm:w-auto overflow-x-auto pb-0.5">
+                    <div className="inline-flex items-center gap-1 p-1 rounded-DEFAULT bg-light-surface-container-low dark:bg-dark-surface-container min-w-max">
+                      {(
+                        [
+                          { id: 'all', label: `All (${feedbackInbox.items.length})` },
+                          { id: 'issues', label: `Bugs & 1–3★ (${feedbackInbox.summary.issueCount})` },
+                          {
+                            id: 'positive',
+                            label: `4–5★ (${Math.max(0, feedbackInbox.items.length - feedbackInbox.summary.issueCount)})`,
+                          },
+                        ] as const
+                      ).map((tab) => (
+                        <button
+                          key={tab.id}
+                          type="button"
+                          onClick={() => setFeedbackFilter(tab.id)}
+                          className={`px-2.5 py-1.5 rounded-sm font-label text-xs transition-colors whitespace-nowrap ${
+                            feedbackFilter === tab.id
+                              ? 'bg-light-surface-container-lowest dark:bg-dark-surface-container-low text-light-on-surface dark:text-dark-on-surface shadow-xs'
+                              : 'text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface'
+                          }`}
+                        >
+                          {tab.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    disabled={selectedReviews.length === 0}
+                    onClick={() => openFeedbackFollowUpComposer(selectedReviews)}
+                    className="w-full sm:w-auto min-h-[38px] inline-flex items-center justify-center gap-1.5 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary px-4 py-1.5 font-label text-xs hover:opacity-95 transition-opacity disabled:opacity-45 whitespace-nowrap"
+                  >
+                    <span className="material-symbols-outlined text-[15px]" aria-hidden="true">
+                      reply
+                    </span>
+                    <span>
+                      {selectedReviews.length > 0
+                        ? `Follow up selected (${selectedReviews.length})`
+                        : 'Select reviews to follow up'}
+                    </span>
+                  </button>
                 </div>
               </div>
 
-              {(() => {
-                const filtered = feedbackInbox.items.filter((item) => {
-                  if (feedbackFilter === 'issues') {
-                    return item.rating <= 3 || item.tags.includes('Found a bug');
-                  }
-                  if (feedbackFilter === 'positive') {
-                    return item.rating >= 4 && !item.tags.includes('Found a bug');
-                  }
-                  return true;
-                });
+              {selectableReviews.length > 0 && (
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-DEFAULT bg-light-surface-container-low/80 dark:bg-dark-surface-container/80 px-3 py-2 text-xs">
+                  <label className="inline-flex items-center gap-2.5 cursor-pointer select-none font-label text-light-on-surface dark:text-dark-on-surface">
+                    <input
+                      type="checkbox"
+                      checked={allReviewsSelected}
+                      onChange={() => toggleSelectAllVisibleFeedback(selectableReviews)}
+                      className="h-4 w-4 rounded accent-[#2E5C45] cursor-pointer"
+                    />
+                    <span>
+                      {allReviewsSelected
+                        ? `Unselect visible (${selectableReviews.length})`
+                        : `Select all visible (${selectableReviews.length})`}
+                    </span>
+                  </label>
+                  <div className="flex items-center gap-3 text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                    <span>
+                      {selectedReviews.length > 0
+                        ? `${selectedReviews.length} selected`
+                        : 'Auto follow-up sends on submission · Tick reviews for a personal follow-up'}
+                    </span>
+                    {selectedReviews.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setSelectedFeedbackIds(new Set())}
+                        className="font-label text-light-primary dark:text-dark-primary hover:underline"
+                      >
+                        Clear
+                      </button>
+                    )}
+                  </div>
+                </div>
+              )}
 
-                if (filtered.length === 0) {
-                  return (
-                    <div className="rounded-DEFAULT bg-light-surface-container-low dark:bg-dark-surface-container p-4 text-center font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                      No student feedback matches this filter yet.
+              {fbNotice && (
+                <p role="status" className="font-body text-xs text-light-primary dark:text-dark-primary">
+                  {fbNotice}
+                </p>
+              )}
+              {fbError && (
+                <p role="alert" className="font-body text-xs text-light-error dark:text-dark-error">
+                  {fbError}
+                </p>
+              )}
+
+              {/* Inline Responsive Feedback Follow-Up Composer */}
+              {fbComposerOpen && (
+                <form
+                  onSubmit={(e) => void handleSendFeedbackFollowUp(e)}
+                  className="rounded-DEFAULT border border-light-primary/35 dark:border-dark-primary/40 bg-light-surface-container-low dark:bg-dark-surface-container p-3.5 sm:p-4 flex flex-col gap-3"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex flex-col gap-0.5 min-w-0">
+                      <span className="font-label text-label-md text-light-on-surface dark:text-dark-on-surface">
+                        Follow up with{' '}
+                        {fbRecipients.length === 1
+                          ? fbRecipients[0].studentName
+                          : `${fbRecipients.length} selected reviewer${fbRecipients.length === 1 ? '' : 's'}`}
+                      </span>
+                      <span className="font-body text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                        Sent individually from hello@apexstudyai.com.ng (replies go to {founderEmail}). Use{' '}
+                        <code className="font-mono">{'{{name}}'}</code> for each student&apos;s first name.
+                      </span>
                     </div>
-                  );
-                }
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setFbComposerOpen(false);
+                        setFbConfirmingBatch(false);
+                      }}
+                      className="text-light-on-surface-variant hover:text-light-on-surface p-1.5 rounded-full shrink-0"
+                      aria-label="Close feedback follow-up composer"
+                    >
+                      <span className="material-symbols-outlined text-[18px]">close</span>
+                    </button>
+                  </div>
 
-                return (
-                  <div className="rounded-DEFAULT border border-light-outline-variant dark:border-dark-outline-variant divide-y divide-light-outline-variant/60 dark:divide-dark-outline-variant/60">
-                    {filtered.slice(0, 20).map((item) => (
-                      <article key={item.id} className="p-3.5 flex flex-col gap-1.5">
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <div className="flex flex-wrap items-center gap-1.5 text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                            <span className="font-label text-label-md text-[#C87D32] dark:text-[#E59B4C] tabular-nums">
-                              {'★'.repeat(item.rating)}
-                              {'☆'.repeat(Math.max(0, 5 - item.rating))} {item.rating}/5
+                  {/* Removable Reviewer Chips */}
+                  <div className="flex flex-wrap gap-1.5 max-h-28 overflow-y-auto rounded-DEFAULT border border-light-outline-variant/70 dark:border-dark-outline-variant/70 bg-light-surface dark:bg-dark-surface-container-low p-2">
+                    {fbRecipients.length === 0 ? (
+                      <span className="font-body text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant px-1">
+                        No reviewers left — tick reviews below to add them.
+                      </span>
+                    ) : (
+                      fbRecipients.map((r) => (
+                        <span
+                          key={r.feedbackId}
+                          className="inline-flex items-center gap-1 max-w-full rounded-full bg-light-surface-container-high dark:bg-dark-surface-container-high px-2.5 py-1 text-[11px] font-body text-light-on-surface dark:text-dark-on-surface"
+                        >
+                          <span className="truncate max-w-[190px] sm:max-w-[240px]">
+                            {r.rating}★ · {r.studentName} ({r.email})
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setFbRecipients((prev) =>
+                                prev.filter((item) => item.feedbackId !== r.feedbackId)
+                              );
+                              setFbConfirmingBatch(false);
+                            }}
+                            aria-label={`Remove ${r.studentName}`}
+                            className="inline-flex items-center justify-center rounded-full hover:bg-black/10 dark:hover:bg-white/10 p-0.5 shrink-0"
+                          >
+                            <span className="material-symbols-outlined text-[13px]">close</span>
+                          </button>
+                        </span>
+                      ))
+                    )}
+                  </div>
+
+                  <label className="flex flex-col gap-1">
+                    <span className="font-label text-xs text-light-on-surface dark:text-dark-on-surface">
+                      Subject
+                    </span>
+                    <input
+                      type="text"
+                      required
+                      maxLength={140}
+                      value={fbSubject}
+                      onChange={(e) => {
+                        setFbSubject(e.target.value);
+                        setFbConfirmingBatch(false);
+                      }}
+                      className="min-h-[42px] rounded-DEFAULT border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface-container-low px-3 py-1.5 font-body text-sm sm:text-xs text-light-on-surface dark:text-dark-on-surface focus:border-light-primary focus:outline-none"
+                    />
+                  </label>
+
+                  <label className="flex flex-col gap-1">
+                    <span className="font-label text-xs text-light-on-surface dark:text-dark-on-surface">
+                      Follow-up message
+                    </span>
+                    <textarea
+                      required
+                      rows={5}
+                      maxLength={3000}
+                      value={fbMessage}
+                      onChange={(e) => {
+                        setFbMessage(e.target.value);
+                        setFbConfirmingBatch(false);
+                      }}
+                      className="rounded-DEFAULT border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface-container-low px-3 py-2 font-body text-sm sm:text-xs leading-relaxed text-light-on-surface dark:text-dark-on-surface focus:border-light-primary focus:outline-none"
+                    />
+                  </label>
+
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1">
+                    <label className="flex items-start sm:items-center gap-2 cursor-pointer select-none font-body text-xs text-light-on-surface dark:text-dark-on-surface">
+                      <input
+                        type="checkbox"
+                        checked={fbIncludeWhatsAppBtn}
+                        onChange={(e) => setFbIncludeWhatsAppBtn(e.target.checked)}
+                        className="h-4 w-4 mt-0.5 sm:mt-0 rounded accent-[#2E5C45] shrink-0"
+                      />
+                      <span>Include &ldquo;Join ApexStudy AI WhatsApp Group&rdquo; button</span>
+                    </label>
+
+                    <div className="flex flex-col-reverse sm:flex-row items-stretch sm:items-center gap-2 sm:justify-end">
+                      {fbConfirmingBatch && (
+                        <button
+                          type="button"
+                          disabled={fbSending}
+                          onClick={() => setFbConfirmingBatch(false)}
+                          className="min-h-[40px] rounded-full border border-light-outline-variant px-4 py-1.5 font-label text-xs text-light-on-surface dark:text-dark-on-surface"
+                        >
+                          Back
+                        </button>
+                      )}
+                      <button
+                        type="submit"
+                        disabled={fbSending || fbRecipients.length === 0}
+                        className="min-h-[40px] inline-flex items-center justify-center gap-1.5 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary px-5 py-1.5 font-label text-xs hover:opacity-95 disabled:opacity-50 whitespace-nowrap"
+                      >
+                        <span className="material-symbols-outlined text-[15px]" aria-hidden="true">
+                          send
+                        </span>
+                        <span>
+                          {fbSending
+                            ? `Sending (${fbRecipients.length})…`
+                            : fbConfirmingBatch
+                              ? `Confirm send to ${fbRecipients.length} reviewers`
+                              : fbRecipients.length > 1
+                                ? `Review & send (${fbRecipients.length})`
+                                : 'Send follow-up'}
+                        </span>
+                      </button>
+                    </div>
+                  </div>
+                </form>
+              )}
+
+              {displayedReviews.length === 0 ? (
+                <div className="rounded-DEFAULT bg-light-surface-container-low dark:bg-dark-surface-container p-4 text-center font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                  No student feedback matches this filter yet.
+                </div>
+              ) : (
+                <div className="rounded-DEFAULT border border-light-outline-variant dark:border-dark-outline-variant divide-y divide-light-outline-variant/60 dark:divide-dark-outline-variant/60 overflow-hidden">
+                  {displayedReviews.map((item) => {
+                    const hasEmail = Boolean(item.studentEmail && item.studentEmail.includes('@'));
+                    const isSelected = selectedFeedbackIds.has(item.id);
+                    const isIssue = item.rating <= 3 || item.tags.includes('Found a bug');
+                    return (
+                      <article
+                        key={item.id}
+                        className={`p-3.5 flex items-start gap-3 transition-colors ${
+                          isSelected ? 'bg-light-primary/8 dark:bg-dark-primary/12' : ''
+                        }`}
+                      >
+                        <input
+                          type="checkbox"
+                          disabled={!hasEmail}
+                          checked={isSelected}
+                          onChange={() => toggleFeedbackSelection(item.id)}
+                          aria-label={`Select review by ${item.studentName}`}
+                          className="mt-1 h-4 w-4 sm:h-4 sm:w-4 rounded accent-[#2E5C45] shrink-0 cursor-pointer disabled:opacity-35"
+                        />
+
+                        <div className="flex-1 min-w-0 flex flex-col gap-1.5">
+                          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1">
+                            <div className="flex flex-wrap items-center gap-1.5 text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                              <span
+                                className={`font-label text-label-md tabular-nums ${
+                                  isIssue
+                                    ? 'text-light-error dark:text-dark-error'
+                                    : 'text-[#C87D32] dark:text-[#E59B4C]'
+                                }`}
+                              >
+                                {'★'.repeat(item.rating)}
+                                {'☆'.repeat(Math.max(0, 5 - item.rating))} {item.rating}/5
+                              </span>
+                              <span aria-hidden="true">·</span>
+                              <span className="font-label text-light-on-surface dark:text-dark-on-surface">
+                                {item.studentName}
+                              </span>
+                              <span aria-hidden="true">·</span>
+                              <span className="uppercase">{item.planId}</span>
+                              {item.courseTitle && (
+                                <>
+                                  <span aria-hidden="true">·</span>
+                                  <span className="truncate max-w-[180px]">{item.courseTitle}</span>
+                                </>
+                              )}
+                            </div>
+                            <span className="font-body text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant whitespace-nowrap">
+                              {formatTimeShort(item.createdAt)} · {item.deviceType}
                             </span>
-                            <span aria-hidden="true">·</span>
-                            <span className="font-label text-light-on-surface dark:text-dark-on-surface">
-                              {item.studentName}
-                            </span>
-                            <span aria-hidden="true">·</span>
-                            <span className="uppercase">{item.planId}</span>
-                            {item.courseTitle && (
-                              <>
-                                <span aria-hidden="true">·</span>
-                                <span className="truncate max-w-[180px]">{item.courseTitle}</span>
-                              </>
+                          </div>
+
+                          {item.tags.length > 0 && (
+                            <p className="font-label text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                              {item.tags.join(' · ')}
+                            </p>
+                          )}
+
+                          {item.comment && (
+                            <p className="font-body text-body-sm text-light-on-surface dark:text-dark-on-surface text-pretty">
+                              {item.comment}
+                            </p>
+                          )}
+
+                          <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-xs">
+                            <div className="flex flex-wrap items-center gap-2 min-w-0">
+                              {hasEmail && (
+                                <span className="font-body text-light-on-surface-variant dark:text-dark-on-surface-variant truncate max-w-[220px]">
+                                  {item.studentEmail}
+                                </span>
+                              )}
+                              {item.founderFollowUpSentAt && (
+                                <span className="inline-flex items-center gap-1 rounded-sm bg-emerald-600/15 text-emerald-700 dark:text-emerald-300 px-2 py-0.5 font-label text-[11px]">
+                                  Followed up
+                                </span>
+                              )}
+                              {item.autoFollowUpSentAt && (
+                                <span className="inline-flex items-center gap-1 rounded-sm bg-light-surface-container-high dark:bg-dark-surface-container-high text-light-on-surface-variant dark:text-dark-on-surface-variant px-2 py-0.5 font-label text-[11px]">
+                                  Auto-replied
+                                </span>
+                              )}
+                            </div>
+
+                            {hasEmail && (
+                              <button
+                                type="button"
+                                onClick={() => openFeedbackFollowUpComposer([item])}
+                                className="min-h-[32px] inline-flex items-center gap-1 rounded-full border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container px-3 py-1 font-label text-xs text-light-primary dark:text-dark-primary hover:bg-light-surface-container transition-colors whitespace-nowrap shrink-0"
+                              >
+                                <span className="material-symbols-outlined text-[14px]" aria-hidden="true">
+                                  reply
+                                </span>
+                                <span>{item.founderFollowUpSentAt ? 'Follow up again' : 'Follow up'}</span>
+                              </button>
                             )}
                           </div>
-                          <span className="font-body text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant whitespace-nowrap">
-                            {formatTimeShort(item.createdAt)} · {item.deviceType}
-                          </span>
                         </div>
-
-                        {item.tags.length > 0 && (
-                          <p className="font-label text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                            {item.tags.join(' · ')}
-                          </p>
-                        )}
-
-                        {item.comment && (
-                          <p className="font-body text-body-sm text-light-on-surface dark:text-dark-on-surface text-pretty">
-                            {item.comment}
-                          </p>
-                        )}
-
-                        {item.studentEmail && (
-                          <div className="flex items-center gap-3 pt-0.5 text-xs">
-                            <a
-                              href={`mailto:${encodeURIComponent(item.studentEmail)}?subject=${encodeURIComponent(
-                                'Thanks for your ApexStudy AI feedback'
-                              )}`}
-                              className="font-label text-light-primary dark:text-dark-primary hover:underline"
-                            >
-                              Reply to {item.studentEmail}
-                            </a>
-                          </div>
-                        )}
                       </article>
-                    ))}
-                  </div>
-                );
-              })()}
+                    );
+                  })}
+                </div>
+              )}
             </div>
-          )}
+            );
+          })()}
 
           {/* Student Contacts & WhatsApp Opt-ins */}
           {contactsData && (() => {

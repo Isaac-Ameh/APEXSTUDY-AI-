@@ -42,7 +42,11 @@ import { isSupabaseConfigured, hasSupabaseServiceRole, supabaseAdmin } from './s
 import { verifyFounderRequest } from './clerkAuth.js';
 import { isPaystackConfigured } from './paystack.js';
 import { USD_TO_NGN_RATE } from './subscriptionEngine.js';
-import { handleGetAdminFeedback, handleSubmitFeedback } from './feedbackRouter.js';
+import {
+  handleAdminSendFeedbackFollowUp,
+  handleGetAdminFeedback,
+  handleSubmitFeedback,
+} from './feedbackRouter.js';
 import {
   handleAdminCreatePartner,
   handleAdminDeletePartner,
@@ -624,6 +628,7 @@ app.delete('/api/workspaces/:id', handleDeleteWorkspace);
 // Student Feedback Submission & Private Founder Feedback Inbox
 app.post('/api/feedback', handleSubmitFeedback);
 app.get('/api/admin/feedback', handleGetAdminFeedback);
+app.post('/api/admin/feedback/followup', handleAdminSendFeedbackFollowUp);
 
 // Private Founder Student Contacts & Scheduled Study Reminders Cron
 app.get('/api/admin/contacts', handleGetAdminContacts);

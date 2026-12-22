@@ -104,48 +104,207 @@ export function formatReminderTime12h(time24: string): string {
   return `${h12}:${m} ${suffix}`;
 }
 
-export async function sendResendEmail(params: {
+export interface ResendEmailPayload {
   to: string | string[];
   subject: string;
   html: string;
   text: string;
   replyTo?: string;
   from?: string;
-}): Promise<boolean> {
-  const apiKey = getResendApiKey();
-  if (!apiKey) return false;
+}
 
+export interface ResendSendResult {
+  ok: boolean;
+  status?: number;
+  error?: string;
+  id?: string;
+}
+
+function buildResendWirePayload(params: ResendEmailPayload): Record<string, unknown> | null {
   const recipients = Array.isArray(params.to) ? params.to : [params.to];
   const validRecipients = recipients.map((e) => e.trim()).filter((e) => e.includes('@'));
-  if (validRecipients.length === 0) return false;
+  if (validRecipients.length === 0) return null;
 
-  try {
-    const response = await fetch('https://api.resend.com/emails', {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${apiKey}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        from: params.from || getAppFromEmail(),
-        to: validRecipients,
-        ...(params.replyTo && params.replyTo.includes('@') ? { reply_to: params.replyTo } : {}),
-        subject: params.subject,
-        html: params.html,
-        text: params.text,
-      }),
-    });
+  return {
+    from: params.from || getAppFromEmail(),
+    to: validRecipients,
+    ...(params.replyTo && params.replyTo.includes('@') ? { reply_to: params.replyTo } : {}),
+    subject: params.subject,
+    html: params.html,
+    text: params.text,
+  };
+}
 
-    if (!response.ok) {
+export async function sendResendEmailDetailed(
+  params: ResendEmailPayload
+): Promise<ResendSendResult> {
+  const apiKey = getResendApiKey();
+  if (!apiKey) return { ok: false, status: 503, error: 'RESEND_API_KEY is not configured.' };
+
+  const wirePayload = buildResendWirePayload(params);
+  if (!wirePayload) return { ok: false, status: 400, error: 'No valid recipient email.' };
+
+  const retryDelaysMs = [750, 1500];
+  let lastStatus: number | undefined;
+  let lastError = 'Email request failed.';
+
+  for (let attempt = 0; attempt <= retryDelaysMs.length; attempt++) {
+    try {
+      const response = await fetch('https://api.resend.com/emails', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${apiKey}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(wirePayload),
+      });
+
+      lastStatus = response.status;
+      if (response.ok) {
+        const json = (await response.json().catch(() => ({}))) as { id?: string };
+        return { ok: true, status: response.status, id: json?.id };
+      }
+
       const errText = await response.text().catch(() => '');
-      console.warn(`[Email] Resend returned ${response.status}: ${errText.slice(0, 220)}`);
-      return false;
+      lastError = errText.slice(0, 220) || `HTTP ${response.status}`;
+      console.warn(`[Email] Resend returned ${response.status}: ${lastError}`);
+
+      const retryable = response.status === 429 || response.status >= 500;
+      if (retryable && attempt < retryDelaysMs.length) {
+        await new Promise((resolve) => setTimeout(resolve, retryDelaysMs[attempt]));
+        continue;
+      }
+      return { ok: false, status: response.status, error: lastError };
+    } catch (err) {
+      lastError = err instanceof Error ? err.message : String(err);
+      console.warn('[Email] Resend request failed:', lastError);
+      if (attempt < retryDelaysMs.length) {
+        await new Promise((resolve) => setTimeout(resolve, retryDelaysMs[attempt]));
+        continue;
+      }
+      return { ok: false, status: lastStatus, error: lastError };
     }
-    return true;
-  } catch (err) {
-    console.warn('[Email] Resend request failed:', err instanceof Error ? err.message : String(err));
-    return false;
   }
+
+  return { ok: false, status: lastStatus, error: lastError };
+}
+
+export async function sendResendEmail(params: ResendEmailPayload): Promise<boolean> {
+  const result = await sendResendEmailDetailed(params);
+  return result.ok;
+}
+
+/**
+ * Sends up to 100 individualized emails in a single Resend Batch API request
+ * (avoids per-second rate limits and delivers multi-recipient outreach instantly).
+ */
+export async function sendResendBatchEmails(
+  items: Array<{ emailKey: string; payload: ResendEmailPayload }>
+): Promise<{
+  sentKeys: string[];
+  failedKeys: string[];
+  errorMessage?: string;
+}> {
+  const apiKey = getResendApiKey();
+  if (!apiKey) {
+    return {
+      sentKeys: [],
+      failedKeys: items.map((i) => i.emailKey),
+      errorMessage: 'RESEND_API_KEY is not configured.',
+    };
+  }
+  if (items.length === 0) {
+    return { sentKeys: [], failedKeys: [] };
+  }
+
+  // Single recipient: use standard endpoint with retry
+  if (items.length === 1) {
+    const res = await sendResendEmailDetailed(items[0].payload);
+    return res.ok
+      ? { sentKeys: [items[0].emailKey], failedKeys: [] }
+      : { sentKeys: [], failedKeys: [items[0].emailKey], errorMessage: res.error };
+  }
+
+  const prepared: Array<{ emailKey: string; wire: Record<string, unknown>; payload: ResendEmailPayload }> = [];
+  const invalidKeys: string[] = [];
+  for (const item of items) {
+    const wire = buildResendWirePayload(item.payload);
+    if (!wire) {
+      invalidKeys.push(item.emailKey);
+    } else {
+      prepared.push({ emailKey: item.emailKey, wire, payload: item.payload });
+    }
+  }
+
+  if (prepared.length === 0) {
+    return { sentKeys: [], failedKeys: invalidKeys, errorMessage: 'No valid recipients.' };
+  }
+
+  const retryDelaysMs = [800, 1600];
+  let batchErr = '';
+
+  for (let attempt = 0; attempt <= retryDelaysMs.length; attempt++) {
+    try {
+      const response = await fetch('https://api.resend.com/emails/batch', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${apiKey}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(prepared.map((p) => p.wire)),
+      });
+
+      if (response.ok) {
+        return {
+          sentKeys: prepared.map((p) => p.emailKey),
+          failedKeys: invalidKeys,
+        };
+      }
+
+      const errText = await response.text().catch(() => '');
+      batchErr = errText.slice(0, 240) || `HTTP ${response.status}`;
+      console.warn(`[Email] Resend batch returned ${response.status}: ${batchErr}`);
+
+      const retryable = response.status === 429 || response.status >= 500;
+      if (retryable && attempt < retryDelaysMs.length) {
+        await new Promise((resolve) => setTimeout(resolve, retryDelaysMs[attempt]));
+        continue;
+      }
+      break;
+    } catch (err) {
+      batchErr = err instanceof Error ? err.message : String(err);
+      console.warn('[Email] Resend batch request failed:', batchErr);
+      if (attempt < retryDelaysMs.length) {
+        await new Promise((resolve) => setTimeout(resolve, retryDelaysMs[attempt]));
+        continue;
+      }
+    }
+  }
+
+  // Fallback: paced individual sends (600ms apart to stay strictly inside Resend's 2 req/sec limit)
+  const sentKeys: string[] = [];
+  const failedKeys: string[] = [...invalidKeys];
+  let lastSingleErr = batchErr;
+
+  for (let i = 0; i < prepared.length; i++) {
+    const item = prepared[i];
+    const singleRes = await sendResendEmailDetailed(item.payload);
+    if (singleRes.ok) {
+      sentKeys.push(item.emailKey);
+    } else {
+      failedKeys.push(item.emailKey);
+      if (singleRes.error) lastSingleErr = singleRes.error;
+    }
+    if (i < prepared.length - 1) {
+      await new Promise((resolve) => setTimeout(resolve, 600));
+    }
+  }
+
+  return {
+    sentKeys,
+    failedKeys,
+    errorMessage: failedKeys.length > 0 ? lastSingleErr : undefined,
+  };
 }
 
 export async function sendWelcomeWhatsAppEmail(params: {
@@ -440,13 +599,13 @@ export async function sendPartnerRemovedEmail(params: {
   });
 }
 
-export async function sendFounderOutreachEmail(params: {
+export function buildFounderOutreachEmailPayload(params: {
   toEmail: string;
   studentName?: string;
   subject: string;
   messageBody: string;
   includeWhatsAppButton?: boolean;
-}): Promise<boolean> {
+}): ResendEmailPayload {
   const firstName = (params.studentName || 'Student').trim().split(/\s+/)[0] || 'Student';
   const personalizedBody = params.messageBody.replace(/\{\{\s*name\s*\}\}/gi, firstName);
   const personalizedSubject = params.subject.replace(/\{\{\s*name\s*\}\}/gi, firstName);
@@ -506,13 +665,85 @@ export async function sendFounderOutreachEmail(params: {
   }
   textParts.push('', 'Just reply directly to this email if you need anything.');
 
-  return sendResendEmail({
+  return {
     to: params.toEmail,
     subject: personalizedSubject,
     html,
     text: textParts.join('\n'),
     replyTo,
-  });
+  };
+}
+
+export async function sendFounderOutreachEmail(params: {
+  toEmail: string;
+  studentName?: string;
+  subject: string;
+  messageBody: string;
+  includeWhatsAppButton?: boolean;
+}): Promise<boolean> {
+  return sendResendEmail(buildFounderOutreachEmailPayload(params));
+}
+
+export async function sendFeedbackAutoFollowUpEmail(params: {
+  toEmail: string;
+  studentName?: string;
+  rating: number;
+  tags: string[];
+  courseTitle?: string;
+}): Promise<boolean> {
+  const firstName = (params.studentName || 'Student').trim().split(/\s+/)[0] || 'Student';
+  const isIssueGroup = params.rating <= 3 || params.tags.includes('Found a bug');
+  const tagNote =
+    params.tags.length > 0 ? ` (${params.tags.slice(0, 2).join(', ')})` : '';
+  const courseNote = params.courseTitle?.trim()
+    ? ` while studying ${params.courseTitle.trim()}`
+    : '';
+
+  if (isIssueGroup) {
+    const subject = `Thanks for your honest feedback, ${firstName} — how can we make ApexStudy AI better?`;
+    const body = [
+      `Hi ${firstName},`,
+      '',
+      `Thank you for taking a moment to rate ApexStudy AI (${params.rating}/5${tagNote})${courseNote}. I'm really sorry the experience wasn't as smooth as it should be yet.`,
+      '',
+      `Could you hit Reply and share a quick note on what frustrated you or the #1 thing you think we should fix or change first? Even one sentence helps a lot—I read every reply personally and will prioritize fixing it for you.`,
+      '',
+      'Thank you for helping us build a better study tool,',
+      '— Isaac, Founder of ApexStudy AI',
+    ].join('\n');
+
+    return sendResendEmail(
+      buildFounderOutreachEmailPayload({
+        toEmail: params.toEmail,
+        studentName: params.studentName,
+        subject,
+        messageBody: body,
+        includeWhatsAppButton: false,
+      })
+    );
+  }
+
+  const subject = `Thank you for your ${params.rating}/5 review, ${firstName}!`;
+  const body = [
+    `Hi ${firstName},`,
+    '',
+    `Thank you so much for your ${params.rating}/5 review on ApexStudy AI${courseNote}! Hearing that it's helping you prepare for exams genuinely makes our day.`,
+    '',
+    `Is there any course, past-question pack, or feature you'd love us to add next? Just hit Reply anytime—and if a coursemate is prepping for tests, feel free to share apexstudyai.com.ng with them.`,
+    '',
+    'Wishing you A’s this semester,',
+    '— Isaac, Founder of ApexStudy AI',
+  ].join('\n');
+
+  return sendResendEmail(
+    buildFounderOutreachEmailPayload({
+      toEmail: params.toEmail,
+      studentName: params.studentName,
+      subject,
+      messageBody: body,
+      includeWhatsAppButton: false,
+    })
+  );
 }
 
 
