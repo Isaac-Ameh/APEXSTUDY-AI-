@@ -10,7 +10,15 @@
       "destination": "/api/index"
     },
     {
-      "source": "/((?!api/|assets/|src/assets/|robots\\.txt|sitemap\\.xml|favicon\\.svg|favicon\\.png|favicon\\.ico|logo\\.png|og-image\\.jpg).*)",
+      "source": "/privacy",
+      "destination": "/privacy.html"
+    },
+    {
+      "source": "/terms",
+      "destination": "/terms.html"
+    },
+    {
+      "source": "/((?!api/|assets/|src/assets/|privacy(?:\\.html)?$|terms(?:\\.html)?$|robots\\.txt|sitemap\\.xml|favicon\\.svg|favicon\\.png|favicon\\.ico|logo\\.png|og-image\\.jpg).*)",
       "destination": "/index.html"
     }
   ]

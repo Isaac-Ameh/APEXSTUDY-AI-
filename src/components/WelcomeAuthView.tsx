@@ -298,20 +298,18 @@ export function WelcomeAuthView() {
       <footer className="w-full max-w-5xl mx-auto px-5 md:px-8 py-4 border-t border-light-outline-variant/40 dark:border-dark-outline-variant/40 flex flex-wrap items-center justify-between gap-2 text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
         <span>© {new Date().getFullYear()} ApexStudy AI</span>
         <div className="flex items-center gap-4">
-          <button
-            type="button"
-            onClick={() => setLegalModal('terms')}
+          <a
+            href="/terms"
             className="hover:text-light-primary dark:hover:text-dark-primary transition-colors"
           >
             Terms of Service
-          </button>
-          <button
-            type="button"
-            onClick={() => setLegalModal('privacy')}
+          </a>
+          <a
+            href="/privacy"
             className="hover:text-light-primary dark:hover:text-dark-primary transition-colors"
           >
             Privacy Policy
-          </button>
+          </a>
         </div>
       </footer>
 
