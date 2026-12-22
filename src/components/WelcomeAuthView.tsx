@@ -10,7 +10,6 @@ import {
 } from '../lib/authRouting';
 import { captureReferralFromUrl } from '../lib/referrals';
 import { lookupReferralCodeApi } from '../lib/api';
-import { LegalDocTab, LegalModal } from './LegalModal';
 
 const VALUE_HIGHLIGHTS = [
   {
@@ -34,7 +33,6 @@ export function WelcomeAuthView() {
   const [stage, setStage] = useState<AuthEntryStage>(() => resolveAuthStageFromLocation());
   const [isHandlingCallback, setIsHandlingCallback] = useState<boolean>(() => isSsoCallbackUrl());
   const [invitedBy, setInvitedBy] = useState<{ name: string; partnerType: 'ambassador' | 'tutorial' } | null>(null);
-  const [legalModal, setLegalModal] = useState<LegalDocTab | null>(null);
   const prefersReducedMotion = useReducedMotion();
 
   useEffect(() => {
@@ -125,13 +123,13 @@ export function WelcomeAuthView() {
                     </div>
                   )}
                   <p className="font-label text-label-md text-[#8E4E00] dark:text-[#FFB778]">
-                    Personalized AI Tutor · University Course &amp; Exam Studio
+                    ApexStudy AI · Personalized AI Tutor &amp; University Exam Studio
                   </p>
                   <h1 className="font-display text-[32px] sm:text-[40px] lg:text-[46px] leading-[1.12] tracking-tight text-light-on-surface dark:text-dark-on-surface text-balance">
-                    Study to your apex with step-by-step AI tutoring.
+                    ApexStudy AI — study to your apex with step-by-step AI tutoring.
                   </h1>
                   <p className="font-body text-body-md sm:text-body-lg text-light-on-surface-variant dark:text-dark-on-surface-variant max-w-xl text-pretty">
-                    Your personalized university tutor for lecture notes, past questions, and timed quiz practice exams—tailored to your level, faculty, and learning style in under a minute.
+                    ApexStudy AI is a university study and exam preparation platform. Upload your lecture PDFs, slides, and past questions—or pick curated courses—for guided topic-by-topic lessons, interactive concept maps, and timed Objective + Theory practice exams.
                   </p>
                 </div>
 
@@ -296,7 +294,7 @@ export function WelcomeAuthView() {
       </main>
 
       <footer className="w-full max-w-5xl mx-auto px-5 md:px-8 py-4 border-t border-light-outline-variant/40 dark:border-dark-outline-variant/40 flex flex-wrap items-center justify-between gap-2 text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
-        <span>© {new Date().getFullYear()} ApexStudy AI</span>
+        <span>© {new Date().getFullYear()} ApexStudy AI · hello@apexstudyai.com.ng</span>
         <div className="flex items-center gap-4">
           <a
             href="/terms"
@@ -312,12 +310,6 @@ export function WelcomeAuthView() {
           </a>
         </div>
       </footer>
-
-      <LegalModal
-        open={legalModal !== null}
-        initialTab={legalModal || 'terms'}
-        onClose={() => setLegalModal(null)}
-      />
     </div>
   );
 }

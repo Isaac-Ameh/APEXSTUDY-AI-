@@ -1198,8 +1198,9 @@ function ClerkRootContent() {
     setSplashDone(true);
   }, []);
 
-  // Show the staged emblem -> full ApexStudy AI splash animation on normal app opens
-  const showSplash = !splashDone || !isLoaded;
+  // Show the staged splash animation only for returning signed-in users entering their study studio,
+  // keeping the public ApexStudy AI homepage immediately visible to visitors and verification crawlers.
+  const showSplash = isLoaded && isSignedIn && !splashDone;
 
   return (
     <>
@@ -1228,12 +1229,11 @@ function ClerkRootContent() {
           <SplashScreen
             key="apexstudy-splash"
             onComplete={handleSplashComplete}
-            statusText={splashDone && !isLoaded ? 'Connecting your account...' : undefined}
           />
         )}
       </AnimatePresence>
 
-      {isLoaded && (isSignedIn ? <AuthenticatedApp /> : <WelcomeAuthView />)}
+      {isLoaded && isSignedIn ? <AuthenticatedApp /> : <WelcomeAuthView />}
     </>
   );
 }
