@@ -1,4 +1,4 @@
-import { GEMINI_CONFIG, GROQ_CONFIG, XAI_CONFIG } from './config.js';
+import { CEREBRAS_CONFIG, GEMINI_CONFIG, GROQ_CONFIG, XAI_CONFIG } from './config.js';
 import { USD_TO_NGN_RATE } from '../subscriptionEngine.js';
 import { UsageAuditRecord } from './types.js';
 
@@ -15,6 +15,12 @@ const MODEL_PRICING: Record<string, ModelPricePerMillion> = {
   [GROQ_CONFIG.visionModel]: { inputUsd: 0.11, outputUsd: 0.34 },
   'meta-llama/llama-4-scout-17b-16e-instruct': { inputUsd: 0.11, outputUsd: 0.34 },
   'meta-llama/llama-4-maverick-17b-128e-instruct': { inputUsd: 0.2, outputUsd: 0.6 },
+  // Cerebras Developer pricing (per 1M tokens)
+  [CEREBRAS_CONFIG.primaryModel]: { inputUsd: 0.35, outputUsd: 0.75 },
+  'gpt-oss-120b': { inputUsd: 0.35, outputUsd: 0.75 },
+  [CEREBRAS_CONFIG.overflowModel]: { inputUsd: 0.99, outputUsd: 1.49 },
+  'qwen-3.8-27b': { inputUsd: 0.99, outputUsd: 1.49 },
+  'inkling-2-small': { inputUsd: 0.19, outputUsd: 1.5 },
   [GEMINI_CONFIG.primaryModel]: { inputUsd: 0.3, outputUsd: 2.5 },
   [GEMINI_CONFIG.fallbackModel]: { inputUsd: 0.1, outputUsd: 0.4 },
   [GEMINI_CONFIG.transcribeModel]: { inputUsd: 0.15, outputUsd: 0.5 },

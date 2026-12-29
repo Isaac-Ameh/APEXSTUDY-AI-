@@ -191,9 +191,12 @@ export function TargetedRevisionView({
   const [mobilePanelOpen, setMobilePanelOpen] = useState(false);
   const [showAllMissed, setShowAllMissed] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [userScrolledUp, setUserScrolledUp] = useState(false);
 
   const abortRef = useRef<AbortController | null>(null);
   const autoStartedRef = useRef<string | null>(null);
+  const scrollContainerRef = useRef<HTMLDivElement | null>(null);
+  const userScrolledUpRef = useRef(false);
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const workspaceRef = useRef(workspace);
@@ -302,12 +305,35 @@ export function TargetedRevisionView({
     [allMissedItems, attempt.aiReview, attempt.id, priorities, scoreSummary, timeUsedLabel]
   );
 
-  const scrollToBottom = useCallback(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
+  const scrollToBottom = useCallback((force = false) => {
+    if (force) {
+      userScrolledUpRef.current = false;
+      setUserScrolledUp(false);
+    }
+    if (!force && userScrolledUpRef.current) return;
+    const el = scrollContainerRef.current;
+    if (el) {
+      el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' });
+    } else {
+      messagesEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
+    }
+  }, []);
+
+  const handleChatScroll = useCallback(() => {
+    const el = scrollContainerRef.current;
+    if (!el) return;
+    const distanceFromBottom = el.scrollHeight - (el.scrollTop + el.clientHeight);
+    if (distanceFromBottom > 120) {
+      userScrolledUpRef.current = true;
+      setUserScrolledUp(true);
+    } else if (distanceFromBottom <= 50) {
+      userScrolledUpRef.current = false;
+      setUserScrolledUp(false);
+    }
   }, []);
 
   useEffect(() => {
-    scrollToBottom();
+    scrollToBottom(false);
   }, [messages.length, scrollToBottom]);
 
   // Core streaming runner for Targeted Revision turns
@@ -880,11 +906,11 @@ export function TargetedRevisionView({
             </div>
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             <button
               type="button"
               onClick={() => setMobilePanelOpen((v) => !v)}
-              className="lg:hidden inline-flex items-center gap-1.5 rounded-full border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container px-3 py-1.5 font-label text-label-sm text-light-on-surface dark:text-dark-on-surface whitespace-nowrap shrink-0"
+              className="lg:hidden min-h-[36px] inline-flex items-center gap-1.5 rounded-full border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container px-2.5 sm:px-3 py-1.5 font-label text-label-sm text-light-on-surface dark:text-dark-on-surface whitespace-nowrap shrink-0"
             >
               <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
                 analytics
@@ -895,7 +921,7 @@ export function TargetedRevisionView({
             <button
               type="button"
               onClick={onBackToStudySpace}
-              className="hidden sm:inline-flex items-center gap-1.5 rounded-full border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface px-3.5 py-1.5 font-label text-label-md hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container-high whitespace-nowrap shrink-0"
+              className="hidden lg:inline-flex items-center gap-1.5 rounded-full border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface px-3.5 py-1.5 font-label text-label-md hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container-high whitespace-nowrap shrink-0"
             >
               <span className="material-symbols-outlined text-[17px]" aria-hidden="true">
                 menu_book
@@ -906,12 +932,13 @@ export function TargetedRevisionView({
             <button
               type="button"
               onClick={onRetakeExam}
-              className="inline-flex items-center gap-1.5 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary px-4 py-1.5 md:py-2 font-label text-label-md hover:bg-light-primary-container whitespace-nowrap shrink-0"
+              className="min-h-[36px] inline-flex items-center gap-1.5 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary px-3 sm:px-4 py-1.5 md:py-2 font-label text-label-sm sm:text-label-md hover:bg-light-primary-container whitespace-nowrap shrink-0"
             >
-              <span className="material-symbols-outlined text-[17px]" aria-hidden="true">
+              <span className="material-symbols-outlined text-[16px] sm:text-[17px]" aria-hidden="true">
                 quiz
               </span>
-              <span>Retake exam</span>
+              <span className="sm:hidden">Retake</span>
+              <span className="hidden sm:inline">Retake exam</span>
             </button>
           </div>
         </div>
@@ -924,7 +951,7 @@ export function TargetedRevisionView({
           {diagnosticRailContent}
         </aside>
 
-        {/* Mobile Diagnostic Drawer */}
+        {/* Mobile & Tablet Diagnostic Drawer */}
         {mobilePanelOpen && (
           <div className="lg:hidden fixed inset-0 z-40 flex">
             <div
@@ -932,7 +959,7 @@ export function TargetedRevisionView({
               onClick={() => setMobilePanelOpen(false)}
               aria-hidden="true"
             />
-            <div className="relative z-10 w-[88vw] max-w-sm h-full bg-light-surface dark:bg-dark-surface border-r border-light-outline-variant dark:border-dark-outline-variant flex flex-col overflow-hidden">
+            <div className="relative z-10 w-[90vw] max-w-sm sm:max-w-md h-full bg-light-surface dark:bg-dark-surface border-r border-light-outline-variant dark:border-dark-outline-variant flex flex-col overflow-hidden shadow-xl">
               <div className="h-14 px-4 border-b border-light-outline-variant dark:border-dark-outline-variant flex items-center justify-between shrink-0">
                 <span className="font-headline text-title-md text-light-on-surface dark:text-dark-on-surface">
                   Exam Diagnostic &amp; Plan
@@ -941,12 +968,27 @@ export function TargetedRevisionView({
                   type="button"
                   onClick={() => setMobilePanelOpen(false)}
                   aria-label="Close diagnostic panel"
-                  className="w-9 h-9 inline-flex items-center justify-center rounded-full hover:bg-light-surface-container dark:hover:bg-dark-surface-container"
+                  className="w-10 h-10 inline-flex items-center justify-center rounded-full hover:bg-light-surface-container dark:hover:bg-dark-surface-container"
                 >
                   <span className="material-symbols-outlined text-[20px]">close</span>
                 </button>
               </div>
-              <div className="flex-1 overflow-y-auto">{diagnosticRailContent}</div>
+              <div className="flex-1 overflow-y-auto pb-4">{diagnosticRailContent}</div>
+              <div className="shrink-0 border-t border-light-outline-variant dark:border-dark-outline-variant px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] bg-light-surface-container-lowest dark:bg-dark-surface-container-low">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobilePanelOpen(false);
+                    onBackToStudySpace();
+                  }}
+                  className="w-full min-h-[42px] inline-flex items-center justify-center gap-2 rounded-full border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface px-4 py-2 font-label text-label-md hover:bg-light-surface-container-low"
+                >
+                  <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
+                    menu_book
+                  </span>
+                  <span>Back to Study Space</span>
+                </button>
+              </div>
             </div>
           </div>
         )}
@@ -997,14 +1039,18 @@ export function TargetedRevisionView({
           )}
 
           {/* Scrollable Revision Conversation */}
-          <div className="flex-1 overflow-y-auto px-4 md:px-6 py-5 md:py-6">
-            <div className="max-w-3xl mx-auto flex flex-col gap-5">
+          <div
+            ref={scrollContainerRef}
+            onScroll={handleChatScroll}
+            className="flex-1 overflow-y-auto overflow-x-hidden px-4 md:px-6 py-5 md:py-6"
+          >
+            <div className="max-w-3xl mx-auto flex flex-col gap-5 min-w-0">
               {errorBanner && (
                 <div
                   role="alert"
                   className="rounded-md bg-light-error-container text-light-on-error-container px-4 py-3 font-body text-body-sm flex items-center justify-between gap-3"
                 >
-                  <span>{errorBanner}</span>
+                  <span className="min-w-0 break-words">{errorBanner}</span>
                   <button
                     type="button"
                     onClick={() => setErrorBanner('')}
@@ -1021,7 +1067,7 @@ export function TargetedRevisionView({
                 if (isUser) {
                   return (
                     <div key={msg.id} className="flex justify-end">
-                      <div className="max-w-[85%] rounded-2xl bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface px-4 py-3 flex flex-col gap-2">
+                      <div className="max-w-[88%] sm:max-w-[85%] rounded-2xl bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface px-4 py-3 flex flex-col gap-2 min-w-0">
                         {msg.attachedImageUrl && (
                           <img
                             src={msg.attachedImageUrl}
@@ -1029,7 +1075,7 @@ export function TargetedRevisionView({
                             className="max-h-56 rounded-md object-contain border border-light-outline-variant dark:border-dark-outline-variant"
                           />
                         )}
-                        <p className="font-body text-body-md whitespace-pre-wrap">{msg.text}</p>
+                        <p className="font-body text-body-md whitespace-pre-wrap break-words">{msg.text}</p>
                       </div>
                     </div>
                   );
@@ -1125,7 +1171,21 @@ export function TargetedRevisionView({
           </div>
 
           {/* Quick Revision Prompts & Composer */}
-          <div className="shrink-0 border-t border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface px-3 md:px-6 pt-2.5 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+          <div className="relative shrink-0 border-t border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface px-3 md:px-6 pt-2.5 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+            {userScrolledUp && messages.length > 0 && (
+              <div className="absolute -top-12 inset-x-0 flex justify-center pointer-events-none">
+                <button
+                  type="button"
+                  onClick={() => scrollToBottom(true)}
+                  className="pointer-events-auto min-h-[38px] inline-flex items-center gap-1.5 rounded-full bg-light-surface-container-lowest dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant shadow-md px-4 py-1.5 font-label text-label-md text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container-low whitespace-nowrap"
+                >
+                  <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
+                    arrow_downward
+                  </span>
+                  <span>Jump to latest</span>
+                </button>
+              </div>
+            )}
             <div className="max-w-3xl mx-auto flex flex-col gap-2">
               {/* Focused Quick Actions */}
               <div className="flex items-center gap-2 overflow-x-auto pb-0.5 no-scrollbar">

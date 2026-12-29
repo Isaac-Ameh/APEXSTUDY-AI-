@@ -752,7 +752,7 @@ export function OnboardingView({ user, onComplete }: OnboardingViewProps) {
 
               {/* Optional Ambassador / Tutorial Referral Code */}
               <div className="rounded-md border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-low p-4 flex flex-col gap-2">
-                <div className="flex items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
                   <label
                     htmlFor="onboarding-referral-code"
                     className="font-label text-label-md text-light-on-surface dark:text-dark-on-surface"

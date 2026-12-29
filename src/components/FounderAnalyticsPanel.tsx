@@ -12,6 +12,7 @@ import {
   sendFounderFeedbackFollowUpApi,
 } from '../lib/api';
 import { FounderPartnersManager } from './FounderPartnersManager';
+import { FounderVideosManager } from './FounderVideosManager';
 
 function escapeCsvCell(raw: string): string {
   const safe = /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
@@ -648,31 +649,35 @@ export function FounderAnalyticsPanel({ founderEmail }: FounderAnalyticsPanelPro
                   </span>
                 </div>
                 <span className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                  Free students only · Never touches Paid Groq or Gemini
+                  Free students + Whisper mic · Never touches Paid Cerebras or Gemini
                 </span>
               </div>
 
               <div className="rounded-DEFAULT border border-light-outline-variant dark:border-dark-outline-variant p-3.5 flex flex-col gap-1">
                 <div className="flex items-center justify-between gap-2">
                   <span className="font-label text-label-md text-light-on-surface dark:text-dark-on-surface">
-                    Paid Groq Pool
+                    {data.routing.cerebrasConfigured ? 'Paid Cerebras Engine' : 'Paid Engine (Cerebras / Groq)'}
                   </span>
                   <span
                     className={`font-label text-label-sm ${
-                      data.routing.paidGroqKeyCount > 0
+                      data.routing.cerebrasConfigured || data.routing.paidGroqKeyCount > 0
                         ? 'text-emerald-700 dark:text-emerald-300'
                         : 'text-amber-700 dark:text-amber-300'
                     }`}
                   >
-                    {data.routing.paidGroqKeyCount > 0
-                      ? `${paidReady}/${data.routing.paidGroqKeyCount} ready`
-                      : 'Not configured'}
+                    {data.routing.cerebrasConfigured
+                      ? `${data.routing.cerebrasKeyCount || 1} key active`
+                      : data.routing.paidGroqKeyCount > 0
+                        ? `${paidReady}/${data.routing.paidGroqKeyCount} ready`
+                        : 'Not configured'}
                   </span>
                 </div>
                 <span className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                  {data.routing.paidRoutingMode === 'isolated_paid_pool'
-                    ? 'Pro & Plus route straight here (isolated)'
-                    : 'Waiting for GROQ_PAID_API_KEY secret'}
+                  {data.routing.cerebrasConfigured
+                    ? `Pro & Plus: ${data.routing.cerebrasModels?.primary || 'gpt-oss-120b'} → auto-overflow ${data.routing.cerebrasModels?.overflow || 'qwen-3.8-27b'}`
+                    : data.routing.paidRoutingMode === 'isolated_paid_pool'
+                      ? 'Pro & Plus route straight to Paid Groq (isolated)'
+                      : 'Add CEREBRAS_API_KEY in Vercel / Secrets to activate'}
                 </span>
               </div>
 
@@ -1816,6 +1821,9 @@ export function FounderAnalyticsPanel({ founderEmail }: FounderAnalyticsPanelPro
 
           {/* Campus Ambassadors & Tutorial Partners Manager */}
           <FounderPartnersManager />
+
+          {/* Curated Topic Videos Manager (Verified YouTube Embeds) */}
+          <FounderVideosManager />
         </>
       )}
     </section>

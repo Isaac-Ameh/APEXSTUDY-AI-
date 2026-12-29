@@ -1,4 +1,13 @@
-import { GEMINI_CONFIG, GROQ_CONFIG, hasIndependentFallbackConfigured, isGeminiConfigured, XAI_CONFIG } from './config.js';
+import {
+  CEREBRAS_CONFIG,
+  GEMINI_CONFIG,
+  GROQ_CONFIG,
+  hasIndependentFallbackConfigured,
+  isCerebrasConfigured,
+  isGeminiConfigured,
+  XAI_CONFIG,
+} from './config.js';
+import { CerebrasProvider } from './cerebrasProvider.js';
 import { CredentialManager } from './credentialManager.js';
 import { GeminiProvider } from './geminiProvider.js';
 import { GrokProvider } from './grokProvider.js';
@@ -23,6 +32,7 @@ export class AIOrchestrator implements AIProvider {
 
   private readonly inFlightGenerate = new Map<string, Promise<AIProviderGenerateResponse>>();
   private readonly activeStreamKeys = new Set<string>();
+  private readonly cerebrasProvider: CerebrasProvider | null;
   private readonly fallbackProvider: GrokProvider | null;
   private readonly geminiFallbackProvider: GeminiProvider | null;
 
@@ -32,8 +42,15 @@ export class AIOrchestrator implements AIProvider {
     readonly usageTracker = new UsageTracker(),
     private readonly primaryProvider = new GroqProvider(credentialManager, healthManager, usageTracker),
     fallbackProvider?: GrokProvider | null,
-    geminiFallbackProvider?: GeminiProvider | null
+    geminiFallbackProvider?: GeminiProvider | null,
+    cerebrasProvider?: CerebrasProvider | null
   ) {
+    this.cerebrasProvider =
+      cerebrasProvider !== undefined
+        ? cerebrasProvider
+        : isCerebrasConfigured()
+          ? new CerebrasProvider(usageTracker)
+          : null;
     this.geminiFallbackProvider =
       geminiFallbackProvider !== undefined
         ? geminiFallbackProvider
@@ -87,6 +104,26 @@ export class AIOrchestrator implements AIProvider {
     if (!request) return false;
     if (request.allowPaidFallback === false) return false;
     return request.studentPlan === 'pro' || request.studentPlan === 'plus';
+  }
+
+  /**
+   * Paid-tier Cerebras isolation:
+   * - Pro & Plus requests route directly to Cerebras (gpt-oss-120b -> instant qwen-3.8-27b 450 RPM/vision)
+   *   whenever CEREBRAS_API_KEY is configured.
+   * - Free-tier requests stay strictly on Free Groq keys (₦0 cost) unless CEREBRAS_USE_FOR_FREE=true
+   *   or zero Groq keys are configured.
+   */
+  private shouldUseCerebrasFirst(
+    request?: { studentPlan?: 'free' | 'pro' | 'plus'; allowPaidFallback?: boolean }
+  ): boolean {
+    if (!this.cerebrasProvider) return false;
+    if (this.isPaidTierRequest(request)) return true;
+    const hasAnyGroqKey =
+      this.credentialManager.getCount('free') > 0 || this.credentialManager.getCount('paid') > 0;
+    if (CEREBRAS_CONFIG.useForFreeTier || !hasAnyGroqKey) {
+      return true;
+    }
+    return false;
   }
 
   private canFallbackToGemini(
@@ -165,6 +202,23 @@ export class AIOrchestrator implements AIProvider {
 
     const work = (async () => {
       try {
+        if (this.shouldUseCerebrasFirst(request) && this.cerebrasProvider) {
+          try {
+            return await this.cerebrasProvider.generateResponse(request);
+          } catch (cerebrasErr) {
+            const cNorm = this.handleProviderError(cerebrasErr);
+            if (cNorm.category === 'ABORTED') throw cerebrasErr;
+            console.warn(
+              `[AI Orchestrator] Cerebras generate failed (${cNorm.code}); falling back cleanly.`
+            );
+            const hasGroqKeys =
+              this.credentialManager.getCount('paid') > 0 ||
+              this.credentialManager.getCount('free') > 0;
+            if (!hasGroqKeys) {
+              throw cerebrasErr;
+            }
+          }
+        }
         return await this.primaryProvider.generateResponse(request);
       } catch (err) {
         const normalized = this.handleProviderError(err);
@@ -308,6 +362,32 @@ export class AIOrchestrator implements AIProvider {
     }
 
     try {
+      if (this.shouldUseCerebrasFirst(request) && this.cerebrasProvider) {
+        let cerebrasEmittedToken = false;
+        try {
+          return await this.cerebrasProvider.streamResponse(request, {
+            ...callbacks,
+            onDelta: (delta) => {
+              if (delta) cerebrasEmittedToken = true;
+              callbacks.onDelta(delta);
+            },
+          });
+        } catch (cerebrasErr) {
+          const cNorm = this.handleProviderError(cerebrasErr);
+          if (cerebrasEmittedToken || cNorm.category === 'ABORTED') {
+            throw cerebrasErr;
+          }
+          console.warn(
+            `[AI Orchestrator] Cerebras stream failed before first token (${cNorm.code}); falling back cleanly.`
+          );
+          const hasGroqKeys =
+            this.credentialManager.getCount('paid') > 0 ||
+            this.credentialManager.getCount('free') > 0;
+          if (!hasGroqKeys) {
+            throw cerebrasErr;
+          }
+        }
+      }
       return await this.primaryProvider.streamResponse(request, callbacks);
     } catch (err) {
       const anyErr = err as { afterFirstToken?: boolean };
@@ -494,7 +574,10 @@ export class AIOrchestrator implements AIProvider {
     primary: ProviderHealthSnapshot;
     freeGroqKeyCount: number;
     paidGroqKeyCount: number;
-    paidRoutingMode: 'isolated_paid_pool' | 'shared_free_pool_fallback';
+    cerebrasConfigured: boolean;
+    cerebrasKeyCount: number;
+    cerebrasModels: { primary: string; overflow: string; vision: string };
+    paidRoutingMode: 'cerebras_paid_engine' | 'isolated_paid_pool' | 'shared_free_pool_fallback';
     independentFallbackConfigured: boolean;
     geminiConfigured: boolean;
     activeFallbackProvider: 'gemini' | 'grok' | null;
@@ -503,11 +586,25 @@ export class AIOrchestrator implements AIProvider {
   } {
     const freeGroqKeyCount = this.credentialManager.getCount('free');
     const paidGroqKeyCount = this.credentialManager.getCount('paid');
+    const cerebrasKeyCount = this.cerebrasProvider?.getKeyCount() ?? 0;
+    const cerebrasConfigured = cerebrasKeyCount > 0;
+    const paidRoutingMode = cerebrasConfigured
+      ? 'cerebras_paid_engine'
+      : paidGroqKeyCount > 0
+        ? 'isolated_paid_pool'
+        : 'shared_free_pool_fallback';
     return {
       primary: this.healthManager.getSnapshot('groq', this.credentialManager),
       freeGroqKeyCount,
       paidGroqKeyCount,
-      paidRoutingMode: paidGroqKeyCount > 0 ? 'isolated_paid_pool' : 'shared_free_pool_fallback',
+      cerebrasConfigured,
+      cerebrasKeyCount,
+      cerebrasModels: {
+        primary: CEREBRAS_CONFIG.primaryModel,
+        overflow: CEREBRAS_CONFIG.overflowModel,
+        vision: CEREBRAS_CONFIG.visionModel,
+      },
+      paidRoutingMode,
       independentFallbackConfigured: this.hasAnyFallbackProvider(),
       geminiConfigured: Boolean(this.geminiFallbackProvider),
       activeFallbackProvider: this.geminiFallbackProvider ? 'gemini' : this.fallbackProvider ? 'grok' : null,

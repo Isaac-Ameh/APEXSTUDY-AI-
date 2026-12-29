@@ -9,6 +9,7 @@ import { AnimatePresence } from 'motion/react';
 import {
   AppView,
   ExamAttempt,
+  ExamSetupPreset,
   LearningStyle,
   PaymentInvoiceRecord,
   PlanId,
@@ -725,6 +726,7 @@ function AuthenticatedApp() {
   const activePlanName = subscription?.planName || 'Free';
   const activeMaxUploadSizeMb = subscription?.maxUploadSizeMb ?? 35;
   const [openUpgradeModalOnSettings, setOpenUpgradeModalOnSettings] = useState(false);
+  const [examSetupPreset, setExamSetupPreset] = useState<ExamSetupPreset | null>(null);
 
   const handleOpenUpgrade = useCallback(() => {
     setWorkspaceLimitNotice(null);
@@ -1047,7 +1049,10 @@ function AuthenticatedApp() {
           onBack={() => setView('home')}
           onUpdateWorkspace={handleUpdateWorkspace}
           onDeleteWorkspace={handleDeleteWorkspace}
-          onOpenExamSetup={() => setView('exam-setup')}
+          onOpenExamSetup={(preset) => {
+            setExamSetupPreset(preset || null);
+            setView('exam-setup');
+          }}
           onFeedbackMilestone={(ctx) => {
             if (!user || feedbackPrompt) return;
             if (!canAutoPromptFeedback(user.id)) return;
@@ -1060,10 +1065,19 @@ function AuthenticatedApp() {
         <ExamSetupView
           workspace={activeWorkspace}
           defaultFormat={user.settings.defaultExamFormat}
-          onBack={() => setView('learning')}
+          initialPreset={examSetupPreset}
+          onClearPreset={() => setExamSetupPreset(null)}
+          onBack={() => {
+            setExamSetupPreset(null);
+            setView('learning');
+          }}
           onOpenUpgrade={handleOpenUpgrade}
-          onStartExam={handleStartExam}
+          onStartExam={(att) => {
+            setExamSetupPreset(null);
+            handleStartExam(att);
+          }}
           onViewAttemptResults={(att) => {
+            setExamSetupPreset(null);
             setActiveAttemptId(att.id);
             setView('exam-results');
           }}

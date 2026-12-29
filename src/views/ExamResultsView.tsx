@@ -1,6 +1,8 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { AIReviewReport, ExamAttempt, Workspace } from '../types';
 import { generateAIReviewApi } from '../lib/api';
+import { MathText } from '../components/MathText';
+import { OptionRichText, QuestionRichText } from '../components/QuestionRichText';
 
 interface ExamResultsViewProps {
   workspace: Workspace;
@@ -41,6 +43,7 @@ export function ExamResultsView({
   const [isGeneratingReview, setIsGeneratingReview] = useState(false);
   const [isStartingRevision, setIsStartingRevision] = useState(false);
   const [error, setError] = useState('');
+  const autoReviewedAttemptRef = useRef<string | null>(null);
 
   useEffect(() => {
     if (!onFeedbackMilestone) return;
@@ -53,6 +56,14 @@ export function ExamResultsView({
     }, 2500);
     return () => window.clearTimeout(timer);
   }, [attempt.id, onFeedbackMilestone, workspace.id, workspace.title]);
+
+  useEffect(() => {
+    if (attempt.status === 'in_progress' || attempt.aiReview) return;
+    if (autoReviewedAttemptRef.current === attempt.id) return;
+    autoReviewedAttemptRef.current = attempt.id;
+    void handleRequestAIReview();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [attempt.id, attempt.status, attempt.aiReview]);
 
   const hasActiveRevision = Boolean(
     workspace.activeRevisionSession &&
@@ -199,6 +210,9 @@ export function ExamResultsView({
           topicTitle: string;
           provenanceNote: string;
           prompt: string;
+          options: string[];
+          correctIndex: number;
+          selectedIndex?: number;
           studentAnswerLabel: string;
           correctAnswerLabel: string;
           explanation: string;
@@ -234,6 +248,9 @@ export function ExamResultsView({
         topicTitle: q.topicTitle,
         provenanceNote: q.provenanceNote,
         prompt: q.prompt,
+        options: q.options,
+        correctIndex: q.correctIndex,
+        selectedIndex: selected,
         studentAnswerLabel: isUnanswered
           ? 'Unanswered'
           : `${String.fromCharCode(65 + selected)}. ${q.options[selected]}`,
@@ -294,33 +311,33 @@ export function ExamResultsView({
                 arrow_back
               </span>
             </button>
-            <div className="flex items-center gap-3 min-w-0">
+            <div className="flex items-center gap-2.5 min-w-0">
               <h1 className="font-headline text-headline-sm text-light-on-surface dark:text-dark-on-surface truncate">
-                <span className="md:hidden">
+                <span className="lg:hidden">
                   {attempt.config.mode === 'quiz' ? 'Quiz Results' : 'Exam Results'}
                 </span>
-                <span className="hidden md:inline">
+                <span className="hidden lg:inline">
                   {workspace.courseCode || workspace.title} —{' '}
                   {attempt.config.mode === 'quiz' ? 'Topic Quiz Results' : 'Practice Exam Results'}
                 </span>
               </h1>
-              <span className="hidden md:inline-flex items-center rounded-full bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface-variant dark:text-dark-on-surface-variant px-3 py-1 font-label text-label-md shrink-0">
+              <span className="hidden lg:inline-flex items-center rounded-full bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface-variant dark:text-dark-on-surface-variant px-3 py-1 font-label text-label-md shrink-0">
                 {provenanceBadgeLabel}
               </span>
             </div>
           </div>
 
-          <span className="md:hidden inline-flex items-center rounded-full bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface-variant dark:text-dark-on-surface-variant px-2.5 py-0.5 font-label text-label-md shrink-0">
+          <span className="lg:hidden inline-flex items-center rounded-full bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface-variant dark:text-dark-on-surface-variant px-2.5 py-0.5 font-label text-label-sm sm:text-label-md shrink-0">
             {provenanceBadgeLabel}
           </span>
 
-          <div className="hidden md:flex items-center gap-2.5 shrink-0">
+          <div className="hidden lg:flex items-center gap-2.5 shrink-0">
             <button
               type="button"
               onClick={onRetakeExam}
               className="inline-flex items-center justify-center rounded-full border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface px-4 py-2 font-label text-label-md hover:bg-light-surface-container-low whitespace-nowrap"
             >
-              New exam
+              {attempt.config.mode === 'quiz' ? 'New quiz' : 'New exam'}
             </button>
             <button
               type="button"
@@ -333,10 +350,10 @@ export function ExamResultsView({
               </span>
               <span>
                 {isStartingRevision
-                  ? 'Preparing revision...'
+                  ? 'Preparing practice...'
                   : hasActiveRevision
-                    ? 'Resume targeted revision'
-                    : 'Start targeted revision'}
+                    ? 'Resume Targeted Practice'
+                    : 'Fix My Weak Topics'}
               </span>
             </button>
           </div>
@@ -344,7 +361,7 @@ export function ExamResultsView({
       </header>
 
       {/* Main Results & AI Review */}
-      <main className="flex-1 w-full max-w-5xl mx-auto px-4 md:px-6 pt-5 pb-24 md:py-10 flex flex-col gap-6 md:gap-10">
+      <main className="flex-1 w-full max-w-5xl mx-auto px-4 md:px-6 pt-5 pb-24 lg:py-10 flex flex-col gap-6 md:gap-10">
         {error && (
           <div
             role="alert"
@@ -478,7 +495,7 @@ export function ExamResultsView({
           </section>
         )}
 
-        {/* AI Review: Observed Facts vs Qualified Hypotheses */}
+        {/* AI Diagnostic Analysis + Fix My Weak Topics CTA */}
         <section className="rounded-md bg-light-surface-container-low dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant p-4 md:p-8 flex flex-col gap-4 md:gap-6">
           <header className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex flex-wrap items-center gap-2 md:gap-2.5">
@@ -486,81 +503,140 @@ export function ExamResultsView({
                 role="status"
                 className="inline-flex items-center gap-1.5 rounded-full bg-light-secondary-container text-light-on-secondary-container px-2.5 md:px-3 py-0.5 md:py-1 font-label text-label-md"
               >
-                AI Review
+                AI Diagnostic Analysis
               </span>
               <h2 className="font-headline text-headline-sm md:text-headline-md text-light-on-surface dark:text-dark-on-surface">
-                Attempt analysis &amp; revision priorities
+                What you missed &amp; what to fix next
               </h2>
             </div>
 
-            {!attempt.aiReview && (
+            {!attempt.aiReview && !isGeneratingReview && (
               <button
                 type="button"
-                disabled={isGeneratingReview}
                 onClick={() => void handleRequestAIReview()}
-                className="rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary px-4 md:px-5 py-2 font-label text-label-md md:text-label-lg hover:bg-light-primary-container disabled:opacity-60"
+                className="rounded-full border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-low text-light-on-surface dark:text-dark-on-surface px-4 py-2 font-label text-label-md hover:bg-light-surface-container"
               >
-                {isGeneratingReview ? 'Analyzing attempt...' : 'Generate AI Review'}
+                Retry AI Diagnostic
               </button>
             )}
           </header>
 
-          {attempt.aiReview ? (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 md:gap-6">
-              {/* Observed Performance */}
-              <div className="rounded-md bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-4 md:p-5 flex flex-col gap-2.5 md:gap-3">
-                <h3 className="font-headline text-headline-sm text-light-on-surface dark:text-dark-on-surface">
-                  Observed performance
-                </h3>
-                <ul className="flex flex-col gap-2 md:gap-2.5 font-body text-body-sm md:text-body-md text-light-on-surface dark:text-dark-on-surface list-disc list-inside">
-                  {attempt.aiReview.observedPerformance.map((obs, i) => (
-                    <li key={i}>
-                      <span className="font-medium">{obs.label}: </span>
-                      {obs.detail}
-                    </li>
-                  ))}
-                </ul>
+          {isGeneratingReview && !attempt.aiReview ? (
+            <div className="rounded-DEFAULT bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-4 md:p-5 flex items-center gap-3 text-light-on-surface-variant dark:text-dark-on-surface-variant">
+              <span
+                className="material-symbols-outlined text-[20px] animate-spin text-light-primary dark:text-dark-primary shrink-0"
+                aria-hidden="true"
+              >
+                progress_activity
+              </span>
+              <div className="flex flex-col gap-0.5">
+                <span className="font-label text-label-md text-light-on-surface dark:text-dark-on-surface">
+                  Running AI Diagnostic Analysis...
+                </span>
+                <span className="font-body text-body-sm">
+                  Spotting exact gaps across your answers so we can re-teach what you missed.
+                </span>
+              </div>
+            </div>
+          ) : attempt.aiReview ? (
+            <div className="flex flex-col gap-4 md:gap-5">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 md:gap-6">
+                {/* Observed Performance */}
+                <div className="rounded-md bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-4 md:p-5 flex flex-col gap-2.5 md:gap-3 min-w-0">
+                  <h3 className="font-headline text-headline-sm text-light-on-surface dark:text-dark-on-surface">
+                    Observed performance
+                  </h3>
+                  <ul className="flex flex-col gap-2 md:gap-2.5 font-body text-body-sm md:text-body-md text-light-on-surface dark:text-dark-on-surface list-disc list-inside">
+                    {attempt.aiReview.observedPerformance.map((obs, i) => (
+                      <li key={i} className="break-words">
+                        <span className="font-medium">{obs.label}: </span>
+                        <MathText text={obs.detail} />
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+
+                {/* Possible Patterns & Priority Topics */}
+                <div className="rounded-md bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-4 md:p-5 flex flex-col gap-2.5 md:gap-3 min-w-0">
+                  <h3 className="font-headline text-headline-sm text-light-on-surface dark:text-dark-on-surface">
+                    Weak topics to fix first
+                  </h3>
+                  <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant text-pretty break-words">
+                    <MathText text={attempt.aiReview.hypothesisSummary} />
+                  </p>
+                  <div className="flex flex-col gap-2 pt-1">
+                    {attempt.aiReview.priorities.map((pr, idx) => {
+                      const normalizedLevel = formatPriorityLabel(pr.priorityLevel, idx);
+                      return (
+                        <div
+                          key={idx}
+                          className="flex items-center justify-between gap-3 rounded-DEFAULT bg-light-surface-container-low dark:bg-dark-surface-container px-3 md:px-3.5 py-2 md:py-2.5"
+                        >
+                          <span className="font-body text-body-sm md:text-body-md text-light-on-surface dark:text-dark-on-surface min-w-0 break-words">
+                            {pr.title}
+                          </span>
+                          <span
+                            className={`font-label text-label-md shrink-0 whitespace-nowrap ${
+                              normalizedLevel === 'High priority'
+                                ? 'text-light-primary dark:text-dark-primary'
+                                : 'text-light-secondary dark:text-dark-secondary'
+                            }`}
+                          >
+                            {normalizedLevel}
+                          </span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
               </div>
 
-              {/* Possible Patterns & Priority Topics */}
-              <div className="rounded-md bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-4 md:p-5 flex flex-col gap-2.5 md:gap-3">
-                <h3 className="font-headline text-headline-sm text-light-on-surface dark:text-dark-on-surface">
-                  Priority revision topics
-                </h3>
-                <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant text-pretty">
-                  {attempt.aiReview.hypothesisSummary}
-                </p>
-                <div className="flex flex-col gap-2 pt-1">
-                  {attempt.aiReview.priorities.map((pr, idx) => {
-                    const normalizedLevel = formatPriorityLabel(pr.priorityLevel, idx);
-                    return (
-                      <div
-                        key={idx}
-                        className="flex items-center justify-between gap-3 rounded-DEFAULT bg-light-surface-container-low dark:bg-dark-surface-container px-3 md:px-3.5 py-2 md:py-2.5"
-                      >
-                        <span className="font-body text-body-sm md:text-body-md text-light-on-surface dark:text-dark-on-surface">
-                          {pr.title}
-                        </span>
-                        <span
-                          className={`font-label text-label-md shrink-0 whitespace-nowrap ${
-                            normalizedLevel === 'High priority'
-                              ? 'text-light-primary dark:text-dark-primary'
-                              : 'text-light-secondary dark:text-dark-secondary'
-                          }`}
-                        >
-                          {normalizedLevel}
-                        </span>
-                      </div>
-                    );
-                  })}
+              {/* Dedicated Fix My Weak Topics CTA inside Diagnostic Card */}
+              <div className="rounded-DEFAULT border border-light-primary/30 dark:border-dark-primary/35 bg-light-primary/[0.05] dark:bg-dark-primary/10 px-4 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="flex flex-col gap-0.5 min-w-0">
+                  <span className="font-label text-label-md text-light-on-surface dark:text-dark-on-surface">
+                    Ready to close these gaps?
+                  </span>
+                  <span className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                    Launch a focused AI re-teaching session on the exact concepts you missed.
+                  </span>
                 </div>
+                <button
+                  type="button"
+                  disabled={isStartingRevision}
+                  onClick={handleTargetedRevisionClick}
+                  className="min-h-[42px] inline-flex items-center justify-center gap-2 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary px-5 py-2 font-label text-label-md hover:opacity-95 disabled:opacity-60 shrink-0"
+                >
+                  <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
+                    auto_awesome
+                  </span>
+                  <span>
+                    {isStartingRevision
+                      ? 'Preparing practice...'
+                      : hasActiveRevision
+                        ? 'Resume Targeted Practice'
+                        : 'Fix My Weak Topics (Targeted Practice)'}
+                  </span>
+                </button>
               </div>
             </div>
           ) : (
-            <p className="font-body text-body-sm md:text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
-              Request an AI Review to separate observed question/topic performance from prioritized revision
-              recommendations, or jump straight into targeted revision.
-            </p>
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <p className="font-body text-body-sm md:text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                Diagnostic analysis could not load automatically, or you can jump straight into fixing your weak topics now.
+              </p>
+              <button
+                type="button"
+                disabled={isStartingRevision}
+                onClick={handleTargetedRevisionClick}
+                className="min-h-[42px] inline-flex items-center justify-center gap-2 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary px-5 py-2 font-label text-label-md hover:opacity-95 disabled:opacity-60 shrink-0"
+              >
+                <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
+                  auto_awesome
+                </span>
+                <span>Fix My Weak Topics (Targeted Practice)</span>
+              </button>
+            </div>
           )}
         </section>
 
@@ -615,20 +691,33 @@ export function ExamResultsView({
                         {item.topicTitle} · {item.provenanceNote}
                       </span>
                     </header>
-                    <p className="font-body text-body-sm md:text-body-md text-light-on-surface dark:text-dark-on-surface">
-                      {item.prompt}
-                    </p>
+                    <div className="font-body text-body-sm md:text-body-md text-light-on-surface dark:text-dark-on-surface min-w-0 max-w-full break-words">
+                      <QuestionRichText
+                        text={item.prompt}
+                        testableOptions={{
+                          options: item.options,
+                          correctIndex: item.correctIndex,
+                          selectedIndex: item.selectedIndex,
+                          enabled: true,
+                        }}
+                      />
+                    </div>
                     {item.status !== 'unanswered' && (
-                      <p className="font-body text-body-sm md:text-body-md text-light-on-surface dark:text-dark-on-surface">
-                        Your answer: <span className="font-mono text-mono-sm">{item.studentAnswerLabel}</span> · Correct:{' '}
-                        <span className="font-mono text-mono-sm text-light-primary dark:text-dark-primary">
-                          {item.correctAnswerLabel}
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-1 font-body text-body-sm md:text-body-md text-light-on-surface dark:text-dark-on-surface min-w-0 max-w-full break-words">
+                        <span>
+                          Your answer:{' '}
+                          <OptionRichText text={item.studentAnswerLabel} />
                         </span>
-                      </p>
+                        <span aria-hidden="true">·</span>
+                        <span className="text-light-primary dark:text-dark-primary">
+                          Correct:{' '}
+                          <OptionRichText text={item.correctAnswerLabel} />
+                        </span>
+                      </div>
                     )}
-                    <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant text-pretty">
-                      {item.explanation}
-                    </p>
+                    <div className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant text-pretty min-w-0 max-w-full break-words">
+                      <QuestionRichText text={item.explanation} />
+                    </div>
                   </article>
                 );
               }
@@ -658,19 +747,19 @@ export function ExamResultsView({
                       {item.topicTitle} · {item.provenanceNote}
                     </span>
                   </header>
-                  <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant whitespace-pre-line">
-                    {item.prompt}
-                  </p>
+                  <div className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant whitespace-pre-line min-w-0 max-w-full break-words">
+                    <QuestionRichText text={item.prompt} />
+                  </div>
                   {item.studentText && (
-                    <div className="rounded-DEFAULT bg-light-surface-container-low dark:bg-dark-surface-container p-3 md:p-3.5 font-body text-body-sm text-light-on-surface dark:text-dark-on-surface whitespace-pre-line">
+                    <div className="rounded-DEFAULT bg-light-surface-container-low dark:bg-dark-surface-container p-3 md:p-3.5 font-body text-body-sm text-light-on-surface dark:text-dark-on-surface whitespace-pre-line min-w-0 max-w-full break-words">
                       <span className="font-semibold">Your response: </span>
                       {item.studentText}
                     </div>
                   )}
-                  <p className="font-body text-body-sm text-light-on-surface dark:text-dark-on-surface text-pretty">
+                  <div className="font-body text-body-sm text-light-on-surface dark:text-dark-on-surface text-pretty min-w-0 max-w-full break-words">
                     <span className="font-semibold">Marking guide review: </span>
-                    {item.feedback}
-                  </p>
+                    <QuestionRichText text={item.feedback} />
+                  </div>
                 </article>
               );
             })}
@@ -678,32 +767,34 @@ export function ExamResultsView({
         </section>
       </main>
 
-      {/* Bottom Targeted Revision Bar (Mobile) */}
-      <div className="md:hidden fixed bottom-0 inset-x-0 z-30 bg-light-surface-container-lowest dark:bg-dark-surface-container-low border-t border-light-outline-variant dark:border-dark-outline-variant px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] flex items-center gap-2.5">
-        <button
-          type="button"
-          onClick={onRetakeExam}
-          className="min-h-[44px] inline-flex items-center justify-center rounded-full border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface px-4 py-2.5 font-label text-label-md shrink-0 whitespace-nowrap"
-        >
-          New exam
-        </button>
-        <button
-          type="button"
-          disabled={isStartingRevision}
-          onClick={handleTargetedRevisionClick}
-          className="flex-1 min-h-[44px] inline-flex items-center justify-center gap-2 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary px-4 py-2.5 font-label text-label-lg disabled:opacity-60 whitespace-nowrap"
-        >
-          <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
-            auto_awesome
-          </span>
-          <span className="truncate">
-            {isStartingRevision
-              ? 'Preparing...'
-              : hasActiveRevision
-                ? 'Resume revision'
-                : 'Start targeted revision'}
-          </span>
-        </button>
+      {/* Bottom Targeted Revision Bar (Mobile & Tablet) */}
+      <div className="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-light-surface-container-lowest dark:bg-dark-surface-container-low border-t border-light-outline-variant dark:border-dark-outline-variant px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] flex items-center justify-center gap-2.5">
+        <div className="w-full max-w-2xl flex items-center gap-2.5">
+          <button
+            type="button"
+            onClick={onRetakeExam}
+            className="min-h-[44px] inline-flex items-center justify-center rounded-full border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface px-4 py-2.5 font-label text-label-md shrink-0 whitespace-nowrap"
+          >
+            {attempt.config.mode === 'quiz' ? 'New quiz' : 'New exam'}
+          </button>
+          <button
+            type="button"
+            disabled={isStartingRevision}
+            onClick={handleTargetedRevisionClick}
+            className="flex-1 min-h-[44px] inline-flex items-center justify-center gap-2 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary px-4 py-2.5 font-label text-label-lg disabled:opacity-60 whitespace-nowrap"
+          >
+            <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
+              auto_awesome
+            </span>
+            <span className="truncate">
+              {isStartingRevision
+                ? 'Preparing...'
+                : hasActiveRevision
+                  ? 'Resume Targeted Practice'
+                  : 'Fix My Weak Topics'}
+            </span>
+          </button>
+        </div>
       </div>
     </div>
   );

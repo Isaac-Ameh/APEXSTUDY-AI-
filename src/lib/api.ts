@@ -128,6 +128,7 @@ export interface StreamTutorRequest {
   lessonMode?: LessonActionMode;
   topicStatus?: 'not_started' | 'in_progress' | 'completed';
   learningStyle?: LearningStyle;
+  easyMode?: boolean;
   studyGoal?: StudyGoal;
   courseTitle: string;
   courseCode?: string;
@@ -663,7 +664,10 @@ export interface FounderUsageDashboard {
   routing: {
     freeGroqKeyCount: number;
     paidGroqKeyCount: number;
-    paidRoutingMode: 'isolated_paid_pool' | 'shared_free_pool_fallback';
+    cerebrasConfigured?: boolean;
+    cerebrasKeyCount?: number;
+    cerebrasModels?: { primary: string; overflow: string; vision: string };
+    paidRoutingMode: 'cerebras_paid_engine' | 'isolated_paid_pool' | 'shared_free_pool_fallback';
     geminiConfigured: boolean;
     geminiPolicy: 'pro_and_plus_only';
     activeFallbackProvider: 'gemini' | 'grok' | null;
@@ -1077,6 +1081,119 @@ export async function deleteFounderPartnerApi(
   }
   return data as { ok: boolean; deleted: boolean; emailSent: boolean };
 }
+
+export interface SuggestedTopicVideo {
+  id: string;
+  videoId: string;
+  title: string;
+  channelTitle: string;
+  summary: string;
+  thumbnailUrl: string;
+  embedUrl: string;
+  watchUrl: string;
+  source: 'curated' | 'youtube_api';
+  durationSeconds?: number;
+  durationLabel?: string;
+  courseCode?: string;
+  topicKeyword?: string;
+  createdAt?: string;
+}
+
+export interface TopicVideoSuggestionsResponse {
+  ok: boolean;
+  source: 'curated' | 'youtube_cache' | 'youtube_api' | 'search_fallback';
+  youtubeApiConfigured: boolean;
+  durationPolicy?: string;
+  subTopicTitle?: string;
+  query: string;
+  youtubeSearchUrl: string;
+  videos: SuggestedTopicVideo[];
+}
+
+export interface FounderCuratedVideoRecord {
+  id: string;
+  videoId: string;
+  courseCode: string;
+  topicKeyword: string;
+  title: string;
+  channelTitle: string;
+  summary: string;
+  thumbnailUrl: string;
+  embedUrl: string;
+  watchUrl: string;
+  durationSeconds?: number;
+  durationLabel?: string;
+  createdByEmail: string;
+  createdAt: string;
+}
+
+export async function fetchTopicVideosApi(params: {
+  courseCode?: string;
+  topicTitle?: string;
+  subTopicTitle?: string;
+  courseTitle?: string;
+}): Promise<TopicVideoSuggestionsResponse> {
+  const qs = new URLSearchParams();
+  if (params.courseCode?.trim()) qs.set('courseCode', params.courseCode.trim());
+  if (params.topicTitle?.trim()) qs.set('topicTitle', params.topicTitle.trim());
+  if (params.subTopicTitle?.trim()) qs.set('subTopicTitle', params.subTopicTitle.trim());
+  if (params.courseTitle?.trim()) qs.set('courseTitle', params.courseTitle.trim());
+
+  const res = await fetch(`/api/videos/suggest?${qs.toString()}`);
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(data?.error || `Failed to load topic videos (${res.status})`);
+  }
+  return data as TopicVideoSuggestionsResponse;
+}
+
+export async function fetchFounderCuratedVideosApi(): Promise<{
+  ok: boolean;
+  youtubeApiConfigured: boolean;
+  videos: FounderCuratedVideoRecord[];
+}> {
+  const authHeaders = await getAuthHeaders();
+  const res = await fetch('/api/admin/videos', {
+    method: 'GET',
+    headers: authHeaders,
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(data?.error || `Failed to load curated videos (${res.status})`);
+  }
+  return data as {
+    ok: boolean;
+    youtubeApiConfigured: boolean;
+    videos: FounderCuratedVideoRecord[];
+  };
+}
+
+export async function saveFounderCuratedVideoApi(payload: {
+  youtubeUrl: string;
+  courseCode?: string;
+  topicKeyword?: string;
+  title?: string;
+  channelTitle?: string;
+  summary?: string;
+}): Promise<{ ok: boolean; verifiedViaOEmbed?: boolean; video: FounderCuratedVideoRecord }> {
+  return postJson('/api/admin/videos', payload);
+}
+
+export async function deleteFounderCuratedVideoApi(
+  id: string
+): Promise<{ ok: boolean; deleted: boolean; id: string }> {
+  const authHeaders = await getAuthHeaders();
+  const res = await fetch(`/api/admin/videos/${encodeURIComponent(id)}`, {
+    method: 'DELETE',
+    headers: authHeaders,
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(data?.error || `Failed to remove curated video (${res.status})`);
+  }
+  return data as { ok: boolean; deleted: boolean; id: string };
+}
+
 
 
 

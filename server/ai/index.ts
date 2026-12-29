@@ -22,10 +22,17 @@ export function getConfiguredModels(): { primary: string; secondary: string } {
   };
 }
 
-export { validateAiEnvironmentAtStartup, GEMINI_CONFIG, isGeminiConfigured } from './config.js';
+export {
+  validateAiEnvironmentAtStartup,
+  CEREBRAS_CONFIG,
+  isCerebrasConfigured,
+  GEMINI_CONFIG,
+  isGeminiConfigured,
+} from './config.js';
 export { CredentialManager } from './credentialManager.js';
 export { ProviderHealthManager } from './healthManager.js';
 export { GroqProvider, parseDurationToMs, parseGroqRateLimitHeaders, computeJitterBackoffMs } from './groqProvider.js';
+export { CerebrasProvider } from './cerebrasProvider.js';
 export { GeminiProvider } from './geminiProvider.js';
 export { GrokProvider } from './grokProvider.js';
 export { selectGroqModel, mapEndpointToComplexity, getExplicitDowngradeModel } from './modelRouter.js';

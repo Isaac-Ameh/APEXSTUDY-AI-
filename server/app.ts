@@ -59,6 +59,12 @@ import {
   handlePartnerUpdatePayoutDetails,
   handlePublicReferralLookup,
 } from './referralService.js';
+import {
+  handleAdminDeleteCuratedVideo,
+  handleAdminListCuratedVideos,
+  handleAdminUpsertCuratedVideo,
+  handleSuggestTopicVideos,
+} from './videoService.js';
 import { clerkMiddleware } from '@clerk/express';
 
 function sanitizeClerkKey(raw: string | undefined, expectedPrefixes: string[]): string | null {
@@ -260,6 +266,9 @@ app.get('/api/health', async (_req, res) => {
     groqKeysAvailable,
     groqFreeKeyCount: report.freeGroqKeyCount,
     groqPaidKeyCount: report.paidGroqKeyCount,
+    cerebrasConfigured: report.cerebrasConfigured,
+    cerebrasKeyCount: report.cerebrasKeyCount,
+    cerebrasModels: report.cerebrasModels,
     paidRoutingMode: report.paidRoutingMode,
     geminiConfigured: report.geminiConfigured,
     independentFallbackConfigured: report.independentFallbackConfigured,
@@ -534,6 +543,9 @@ app.get('/api/admin/usage-dashboard', async (req, res) => {
     routing: {
       freeGroqKeyCount: healthReport.freeGroqKeyCount,
       paidGroqKeyCount: healthReport.paidGroqKeyCount,
+      cerebrasConfigured: healthReport.cerebrasConfigured,
+      cerebrasKeyCount: healthReport.cerebrasKeyCount,
+      cerebrasModels: healthReport.cerebrasModels,
       paidRoutingMode: healthReport.paidRoutingMode,
       geminiConfigured: healthReport.geminiConfigured,
       geminiPolicy: 'pro_and_plus_only',
@@ -647,6 +659,12 @@ app.patch('/api/admin/partners/:id', handleAdminUpdatePartner);
 app.delete('/api/admin/partners/:id', handleAdminDeletePartner);
 app.post('/api/admin/partners/:id/mark-paid', handleAdminMarkPartnerPaid);
 app.post('/api/admin/partners/:id/resend-invite', handleAdminResendPartnerInvite);
+
+// Verified Topic Video Recommendations & Private Founder Video Manager
+app.get('/api/videos/suggest', handleSuggestTopicVideos);
+app.get('/api/admin/videos', handleAdminListCuratedVideos);
+app.post('/api/admin/videos', handleAdminUpsertCuratedVideo);
+app.delete('/api/admin/videos/:id', handleAdminDeleteCuratedVideo);
 
 // 1. Extract & validate uploaded material
 app.post('/api/materials/extract', async (req, res) => {
@@ -1773,6 +1791,7 @@ const handleTutorStream = async (req: any, res: any) => {
       lessonMode,
       topicStatus,
       learningStyle,
+      easyMode,
       studyGoal,
       courseTitle,
       courseCode,
@@ -1806,6 +1825,7 @@ const handleTutorStream = async (req: any, res: any) => {
       lessonMode?: 'start' | 'continue' | 'quiz' | 'restart';
       topicStatus?: 'not_started' | 'in_progress' | 'completed';
       learningStyle?: 'step_by_step' | 'exam_focused' | 'interactive_quiz' | 'deep_rigorous';
+      easyMode?: boolean;
       studyGoal?: 'first_class' | 'ace_exams' | 'understand_basics' | 'stay_consistent';
       courseTitle?: string;
       courseCode?: string;
@@ -1953,8 +1973,16 @@ const handleTutorStream = async (req: any, res: any) => {
 - Start with a sharp, lucid plain-English framing and learning objectives, then deliver comprehensive, authoritative rigor: complete principles, derivations/proofs (\`apex-proof\`), authoritative statutory/case reasoning (\`apex-case\`), worked examples, boundary conditions, and exceptions.
 - Include a discipline-accurate visual or structured model when it sharpens understanding (BEFORE the check), and finish with a challenging grounded synthesis check in ONE \`apex-quiz\` card.`,
     };
+    const easyModeDirective = easyMode
+      ? `EASY MODE ACTIVE (STUDENT REQUESTED SIMPLER EXPLANATIONS — CRITICAL):
+- Explain everything in warm, plain everyday English with short paragraphs (2–3 sentences max) and crisp scannable bullets.
+- Whenever introducing a technical term, immediately define it in plain words or one relatable everyday Nigerian analogy before using it.
+- Break any formula or code step into tiny, bite-sized steps with zero assumed background—while still keeping all facts 100% accurate to the uploaded course notes and exam essentials.`
+      : '';
+
     const activeStyleDirective = [
       sourceGroundingRule,
+      easyModeDirective,
       arrangedStructureRule,
       styleDirectiveMap[activeStyle] || styleDirectiveMap.step_by_step,
     ]
@@ -2965,7 +2993,9 @@ ${notesBlock || 'Standard 100-level university curriculum.'}
 Requirements:
 - Return a single JSON object {"objectiveQuestions": [...]} containing EXACTLY ${count} items (never return a top-level bare array).
 - Each item: {"topicTitle", "prompt", "options" (4 choices), "correctIndex" (0..3), "explanation", "sourceBasis": "past_paper_style" | "course_note_practice"}.
-- Use clean Unicode math notation (∪, ∩, ∖, ∈, ∉, ⊆, x², √, π, ≤, ≥, ×, ≠, △, ∅) instead of raw \\(...\\) LaTeX backslashes.
+- Use clean Unicode math notation (∪, ∩, ∖, ∈, ∉, ⊆, x², √, π, ≤, ≥, ×, ≠, △, ∅) or clean $...$ KaTeX formulas instead of raw broken LaTeX backslashes.
+- Whenever a question includes XML, HTML, JSON, SQL, or code snippets, format the snippet inside a cleanly indented fenced code block (e.g. \`\`\`xml ... \`\`\` or \`\`\`sql ... \`\`\`) on its own lines rather than flattening it into a single paragraph.
+- SINGLE UNAMBIGUOUS ANSWER CHECK (CRITICAL): Verify before outputting every MCQ that EXACTLY ONE option evaluates to the correct answer on the given snippet/data. NEVER include an alternative valid expression/query/path that returns the same result on the given fragment (e.g. never put both /book/chapters/chapter[2]/@number and //chapter[2]/@number when both evaluate to "2" on that XML) — every distractor MUST be genuinely wrong or invalid.
 - NEVER claim a question is from a past paper when it was built from course notes for an uncovered topic.${avoidSection}`;
 
       const extractObjArray = (rawText: string): RawObjQ[] => {
@@ -3052,7 +3082,7 @@ Requirements:
 - Return a single JSON object {"theoryQuestions": [...]} containing EXACTLY ${count} theory questions (never return a top-level bare array).
 - EVERY theory question MUST have 2 to 3 structured sub-parts in \`subParts\` ("babies") labeled "(a)", "(b)", "(c)" (e.g. (a) definition/state law [2-3 marks], (b) explain mechanism / prove / classify [3-4 marks], (c) worked calculation / application / compare [3-4 marks]), whose marks sum to 10 marks per main question.
 - Set \`sourceBasis\` to \`"past_paper_style"\` when modeled on past questions for that topic, or \`"course_note_practice"\` when built from lecture notes for an uncovered topic.
-- Use clean Unicode math symbols rather than raw LaTeX backslashes, and provide a thorough \`markingGuide\` awarding explicit partial marks for each sub-part.${avoidBlock}`;
+- Use clean Unicode math symbols or clean $...$ KaTeX formulas rather than raw broken LaTeX backslashes, put any XML/JSON/SQL/code snippets in cleanly indented fenced code blocks, and provide a thorough \`markingGuide\` awarding explicit partial marks for each sub-part.${avoidBlock}`;
 
       const theoryEndpointTag = mode === 'quiz' ? 'exams.generate.quiz.theory' : 'exams.generate.exam.theory';
       const extractTheoryList = (rawText: string): RawTheoryQ[] => {

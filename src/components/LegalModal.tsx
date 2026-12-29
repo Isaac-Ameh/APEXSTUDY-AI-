@@ -41,20 +41,20 @@ export const LegalModal: React.FC<LegalModalProps> = ({
       onClick={onClose}
     >
       <div
-        className="w-full max-w-2xl max-h-[88vh] flex flex-col rounded-2xl bg-[#FAF9F5] border border-[#E6E3DB] shadow-2xl overflow-hidden text-[#1A2E25]"
+        className="w-full max-w-2xl max-h-[88dvh] flex flex-col rounded-2xl bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant shadow-2xl overflow-hidden text-light-on-surface dark:text-dark-on-surface"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="flex items-center justify-between gap-3 px-5 py-4 border-b border-[#E6E3DB] bg-white">
+        <div className="flex items-center justify-between gap-3 px-5 py-4 border-b border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container">
           <div className="flex items-center gap-2.5 min-w-0">
-            <span className="material-symbols-outlined text-[20px] text-[#2E5C45]">
+            <span className="material-symbols-outlined text-[20px] text-light-primary dark:text-dark-primary shrink-0">
               {tab === 'terms' ? 'gavel' : 'shield_lock'}
             </span>
             <div className="min-w-0">
-              <h2 className="text-[16px] font-semibold tracking-tight text-[#1A2E25] truncate">
+              <h2 className="text-[16px] font-semibold tracking-tight text-light-on-surface dark:text-dark-on-surface truncate">
                 ApexStudy AI Legal &amp; Policies
               </h2>
-              <p className="text-[11px] text-[#5C6B63]">
+              <p className="text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
                 Plain-English terms designed for Nigerian university students
               </p>
             </div>
@@ -63,21 +63,21 @@ export const LegalModal: React.FC<LegalModalProps> = ({
             type="button"
             onClick={onClose}
             aria-label="Close legal policy modal"
-            className="p-1.5 rounded-lg text-[#5C6B63] hover:text-[#1A2E25] hover:bg-[#F2F0E9] transition-colors shrink-0"
+            className="inline-flex items-center justify-center w-10 h-10 -mr-1.5 rounded-full text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface hover:bg-light-surface-container dark:hover:bg-dark-surface-container-high transition-colors shrink-0"
           >
             <span className="material-symbols-outlined text-[20px]">close</span>
           </button>
         </div>
 
         {/* Tab switcher */}
-        <div className="flex items-center gap-2 px-5 py-2.5 border-b border-[#E6E3DB] bg-[#FAF9F5]">
+        <div className="flex flex-wrap items-center gap-2 px-5 py-2.5 border-b border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low">
           <button
             type="button"
             onClick={() => setTab('terms')}
-            className={`px-3.5 py-1.5 rounded-lg text-[13px] font-medium transition-colors ${
+            className={`min-h-[38px] px-3.5 py-1.5 rounded-lg text-[13px] font-medium transition-colors ${
               tab === 'terms'
-                ? 'bg-[#1A2E25] text-white'
-                : 'text-[#4B5A52] hover:bg-[#ECEAE2]'
+                ? 'bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary'
+                : 'text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container dark:hover:bg-dark-surface-container-high'
             }`}
           >
             Terms of Service
@@ -85,10 +85,10 @@ export const LegalModal: React.FC<LegalModalProps> = ({
           <button
             type="button"
             onClick={() => setTab('privacy')}
-            className={`px-3.5 py-1.5 rounded-lg text-[13px] font-medium transition-colors ${
+            className={`min-h-[38px] px-3.5 py-1.5 rounded-lg text-[13px] font-medium transition-colors ${
               tab === 'privacy'
-                ? 'bg-[#1A2E25] text-white'
-                : 'text-[#4B5A52] hover:bg-[#ECEAE2]'
+                ? 'bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary'
+                : 'text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container dark:hover:bg-dark-surface-container-high'
             }`}
           >
             Privacy Policy
@@ -96,10 +96,10 @@ export const LegalModal: React.FC<LegalModalProps> = ({
         </div>
 
         {/* Body */}
-        <div className="flex-1 overflow-y-auto px-5 py-5 space-y-5 text-[13.5px] leading-relaxed text-[#33443C]">
+        <div className="flex-1 overflow-y-auto px-5 py-5 space-y-5 text-[13.5px] leading-relaxed text-light-on-surface-variant dark:text-dark-on-surface-variant">
           {tab === 'terms' ? (
             <>
-              <div className="rounded-xl bg-[#EEF4F0] border border-[#D4E3DA] px-4 py-3 text-[13px] text-[#1A2E25]">
+              <div className="rounded-xl bg-light-surface-variant/60 dark:bg-dark-primary-container/35 border border-light-primary/25 dark:border-dark-primary/30 px-4 py-3 text-[13px] text-light-on-surface dark:text-dark-on-surface">
                 <strong>The short version:</strong> You pay only when you choose to upgrade—no
                 surprise automatic card or OPay debits. Completed payments are non-refundable once
                 your upgraded access unlocks, and your Study Spaces stay safe even if you return to
@@ -107,7 +107,7 @@ export const LegalModal: React.FC<LegalModalProps> = ({
               </div>
 
               <section className="space-y-1.5">
-                <h3 className="text-[14px] font-semibold text-[#1A2E25]">
+                <h3 className="text-[14px] font-semibold text-light-on-surface dark:text-dark-on-surface">
                   1. Using ApexStudy AI
                 </h3>
                 <p>
@@ -118,13 +118,13 @@ export const LegalModal: React.FC<LegalModalProps> = ({
               </section>
 
               <section className="space-y-1.5">
-                <h3 className="text-[14px] font-semibold text-[#1A2E25]">
+                <h3 className="text-[14px] font-semibold text-light-on-surface dark:text-dark-on-surface">
                   2. Pay-As-You-Go Plans &amp; Zero Surprise Auto-Debits
                 </h3>
                 <p>
                   ApexStudy AI offers a Free tier alongside optional paid Pro and Plus plans
-                  (Monthly or Semester). Paid plans are strictly <strong>pay-as-you-go</strong>: we
-                  do <strong>not</strong> store your card details to trigger surprise automatic
+                  (Monthly or Semester). Paid plans are strictly <strong className="text-light-on-surface dark:text-dark-on-surface">pay-as-you-go</strong>: we
+                  do <strong className="text-light-on-surface dark:text-dark-on-surface">not</strong> store your card details to trigger surprise automatic
                   renewals. Instead, we send a friendly email reminder 3 days before your plan ends
                   so you can renew only if you want to. If you choose not to renew, your account
                   automatically returns to the Free plan and all your saved Study Spaces and notes
@@ -133,20 +133,20 @@ export const LegalModal: React.FC<LegalModalProps> = ({
               </section>
 
               <section className="space-y-1.5">
-                <h3 className="text-[14px] font-semibold text-[#1A2E25]">
+                <h3 className="text-[14px] font-semibold text-light-on-surface dark:text-dark-on-surface">
                   3. Non-Refundable Completed Payments
                 </h3>
                 <p>
                   Because AI study credits, higher model capacity, and plan quotas are provisioned
-                  immediately upon successful checkout, <strong>all completed payments are
+                  immediately upon successful checkout, <strong className="text-light-on-surface dark:text-dark-on-surface">all completed payments are
                   non-refundable</strong> once your plan access is unlocked.
                 </p>
                 <p>
-                  <strong>Fair exception:</strong> If you experience a verified duplicate charge or
+                  <strong className="text-light-on-surface dark:text-dark-on-surface">Fair exception:</strong> If you experience a verified duplicate charge or
                   your bank/OPay account was debited without your plan activating, email{' '}
                   <a
                     href="mailto:hello@apexstudyai.com.ng"
-                    className="font-medium text-[#2E5C45] underline underline-offset-2"
+                    className="font-medium text-light-primary dark:text-dark-primary underline underline-offset-2"
                   >
                     hello@apexstudyai.com.ng
                   </a>{' '}
@@ -156,12 +156,12 @@ export const LegalModal: React.FC<LegalModalProps> = ({
               </section>
 
               <section className="space-y-1.5">
-                <h3 className="text-[14px] font-semibold text-[#1A2E25]">
+                <h3 className="text-[14px] font-semibold text-light-on-surface dark:text-dark-on-surface">
                   4. Campus Ambassador &amp; Referral Discounts
                 </h3>
                 <p>
                   Students who sign up through an active Campus Ambassador or Tutorial Partner link
-                  receive <strong>10% off their first paid upgrade</strong>. The discount applies
+                  receive <strong className="text-light-on-surface dark:text-dark-on-surface">10% off their first paid upgrade</strong>. The discount applies
                   once per new student account on its first paid transaction only. Subsequent
                   renewals are billed at standard plan prices. Self-referrals, duplicate accounts,
                   or referral abuse may result in discount or commission cancellation.
@@ -169,7 +169,7 @@ export const LegalModal: React.FC<LegalModalProps> = ({
               </section>
 
               <section className="space-y-1.5">
-                <h3 className="text-[14px] font-semibold text-[#1A2E25]">
+                <h3 className="text-[14px] font-semibold text-light-on-surface dark:text-dark-on-surface">
                   5. Academic Integrity &amp; AI Accuracy
                 </h3>
                 <p>
@@ -182,7 +182,7 @@ export const LegalModal: React.FC<LegalModalProps> = ({
               </section>
 
               <section className="space-y-1.5">
-                <h3 className="text-[14px] font-semibold text-[#1A2E25]">
+                <h3 className="text-[14px] font-semibold text-light-on-surface dark:text-dark-on-surface">
                   6. Service Updates &amp; Support
                 </h3>
                 <p>
@@ -191,7 +191,7 @@ export const LegalModal: React.FC<LegalModalProps> = ({
                   billing period. Questions? Reach us anytime at{' '}
                   <a
                     href="mailto:hello@apexstudyai.com.ng"
-                    className="font-medium text-[#2E5C45] underline underline-offset-2"
+                    className="font-medium text-light-primary dark:text-dark-primary underline underline-offset-2"
                   >
                     hello@apexstudyai.com.ng
                   </a>
@@ -201,39 +201,39 @@ export const LegalModal: React.FC<LegalModalProps> = ({
             </>
           ) : (
             <>
-              <div className="rounded-xl bg-[#EEF4F0] border border-[#D4E3DA] px-4 py-3 text-[13px] text-[#1A2E25]">
+              <div className="rounded-xl bg-light-surface-variant/60 dark:bg-dark-primary-container/35 border border-light-primary/25 dark:border-dark-primary/30 px-4 py-3 text-[13px] text-light-on-surface dark:text-dark-on-surface">
                 <strong>Our privacy promise:</strong> Your lecture notes, study chats, and personal
                 details belong to you. We never sell student data or spam your inbox.
               </div>
 
               <section className="space-y-1.5">
-                <h3 className="text-[14px] font-semibold text-[#1A2E25]">
+                <h3 className="text-[14px] font-semibold text-light-on-surface dark:text-dark-on-surface">
                   1. Information We Collect
                 </h3>
                 <ul className="list-disc pl-5 space-y-1">
                   <li>
-                    <strong>Account details:</strong> Your name and email address (handled securely
+                    <strong className="text-light-on-surface dark:text-dark-on-surface">Account details:</strong> Your name and email address (handled securely
                     via Clerk authentication).
                   </li>
                   <li>
-                    <strong>Academic profile:</strong> University, faculty, department, study
+                    <strong className="text-light-on-surface dark:text-dark-on-surface">Academic profile:</strong> University, faculty, department, study
                     level, and optional WhatsApp number you choose to provide during onboarding or
                     in Settings.
                   </li>
                   <li>
-                    <strong>Study content:</strong> Uploaded PDFs, lecture handouts, generated
+                    <strong className="text-light-on-surface dark:text-dark-on-surface">Study content:</strong> Uploaded PDFs, lecture handouts, generated
                     notes, flashcards, quiz attempts, and AI study conversations stored in your
                     private Study Spaces.
                   </li>
                   <li>
-                    <strong>Reminder &amp; billing records:</strong> Your optional daily study
+                    <strong className="text-light-on-surface dark:text-dark-on-surface">Reminder &amp; billing records:</strong> Your optional daily study
                     reminder time/timezone and Paystack transaction references for paid plans.
                   </li>
                 </ul>
               </section>
 
               <section className="space-y-1.5">
-                <h3 className="text-[14px] font-semibold text-[#1A2E25]">
+                <h3 className="text-[14px] font-semibold text-light-on-surface dark:text-dark-on-surface">
                   2. How We Use Your Data
                 </h3>
                 <p>
@@ -246,7 +246,7 @@ export const LegalModal: React.FC<LegalModalProps> = ({
               </section>
 
               <section className="space-y-1.5">
-                <h3 className="text-[14px] font-semibold text-[#1A2E25]">
+                <h3 className="text-[14px] font-semibold text-light-on-surface dark:text-dark-on-surface">
                   3. Trusted Infrastructure Partners
                 </h3>
                 <p>
@@ -254,26 +254,26 @@ export const LegalModal: React.FC<LegalModalProps> = ({
                 </p>
                 <ul className="list-disc pl-5 space-y-1">
                   <li>
-                    <strong>Clerk:</strong> Secure sign-in and session protection.
+                    <strong className="text-light-on-surface dark:text-dark-on-surface">Clerk:</strong> Secure sign-in and session protection.
                   </li>
                   <li>
-                    <strong>Supabase:</strong> Cloud database storage for your profile and Study
+                    <strong className="text-light-on-surface dark:text-dark-on-surface">Supabase:</strong> Cloud database storage for your profile and Study
                     Spaces.
                   </li>
                   <li>
-                    <strong>Paystack:</strong> PCI-DSS compliant Nigerian payment processing.
+                    <strong className="text-light-on-surface dark:text-dark-on-surface">Paystack:</strong> PCI-DSS compliant Nigerian payment processing.
                     ApexStudy AI never sees or stores your card number, CVV, bank login, or OPay
                     PIN.
                   </li>
                   <li>
-                    <strong>Resend &amp; AI Inference Providers:</strong> Delivering emails and
+                    <strong className="text-light-on-surface dark:text-dark-on-surface">Resend &amp; AI Inference Providers:</strong> Delivering emails and
                     generating your requested study summaries, quizzes, and exam simulations.
                   </li>
                 </ul>
               </section>
 
               <section className="space-y-1.5">
-                <h3 className="text-[14px] font-semibold text-[#1A2E25]">
+                <h3 className="text-[14px] font-semibold text-light-on-surface dark:text-dark-on-surface">
                   4. Privacy of Uploaded Notes &amp; Control Over Your Data
                 </h3>
                 <p>
@@ -286,7 +286,7 @@ export const LegalModal: React.FC<LegalModalProps> = ({
                   To request full deletion of your account and associated cloud records, email{' '}
                   <a
                     href="mailto:hello@apexstudyai.com.ng"
-                    className="font-medium text-[#2E5C45] underline underline-offset-2"
+                    className="font-medium text-light-primary dark:text-dark-primary underline underline-offset-2"
                   >
                     hello@apexstudyai.com.ng
                   </a>{' '}
@@ -298,14 +298,14 @@ export const LegalModal: React.FC<LegalModalProps> = ({
         </div>
 
         {/* Footer */}
-        <div className="flex items-center justify-between gap-3 px-5 py-3.5 border-t border-[#E6E3DB] bg-white">
-          <span className="text-[11.5px] text-[#6B7A72]">
+        <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-3.5 border-t border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container">
+          <span className="text-[11.5px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
             Effective 2026 · ApexStudy AI (Nigeria)
           </span>
           <button
             type="button"
             onClick={onClose}
-            className="px-4 py-1.5 rounded-lg bg-[#1A2E25] text-white text-[13px] font-medium hover:bg-[#243E32] transition-colors"
+            className="min-h-[40px] px-4 py-1.5 rounded-lg bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary text-[13px] font-medium hover:opacity-90 transition-opacity"
           >
             Got it
           </button>

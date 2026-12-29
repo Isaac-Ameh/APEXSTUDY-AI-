@@ -5,6 +5,8 @@ import {
   ExamFormat,
   ExamQuestionObjective,
   ExamQuestionTheory,
+  ExamSetupPreset,
+  OutlineTopic,
   Workspace,
 } from '../types';
 import { PREPARED_COURSES } from '../data/preparedCourses';
@@ -12,9 +14,50 @@ import { generateExamQuestionsApi } from '../lib/api';
 import { FriendlyErrorInfo, classifyAppError } from '../lib/errorHelpers';
 import { SmartErrorBanner } from '../components/SmartErrorBanner';
 
+function getTopicLearntInfo(topic: OutlineTopic): {
+  isLearnt: boolean;
+  learntCount: number;
+  totalParts: number;
+  badgeText: string;
+} {
+  const totalParts = Array.isArray(topic.parts) ? topic.parts.length : 0;
+  const learntSet = new Set<number>(Array.isArray(topic.completedParts) ? topic.completedParts : []);
+  if (typeof topic.currentPartIndex === 'number' && topic.currentPartIndex > 0) {
+    for (let i = 0; i < topic.currentPartIndex; i++) {
+      learntSet.add(i);
+    }
+  }
+  if (topic.status === 'completed') {
+    if (totalParts > 0) {
+      for (let i = 0; i < totalParts; i++) learntSet.add(i);
+    }
+    return {
+      isLearnt: true,
+      learntCount: totalParts || 1,
+      totalParts,
+      badgeText: totalParts > 0 ? `Learnt · ${totalParts}/${totalParts} parts` : 'Learnt',
+    };
+  }
+  const learntCount =
+    totalParts > 0
+      ? Array.from(learntSet).filter((idx) => idx >= 0 && idx < totalParts).length
+      : learntSet.size;
+  if (learntCount > 0) {
+    return {
+      isLearnt: true,
+      learntCount,
+      totalParts,
+      badgeText: totalParts > 0 ? `Learnt · ${learntCount}/${totalParts} parts` : 'Learnt',
+    };
+  }
+  return { isLearnt: false, learntCount: 0, totalParts, badgeText: '' };
+}
+
 interface ExamSetupViewProps {
   workspace: Workspace;
   defaultFormat: ExamFormat;
+  initialPreset?: ExamSetupPreset | null;
+  onClearPreset?: () => void;
   onBack: () => void;
   onOpenUpgrade?: () => void;
   onStartExam: (attempt: ExamAttempt) => void;
@@ -45,25 +88,44 @@ const TIMER_PRESETS_QUIZ: Array<{ value: number | null; label: string }> = [
 export function ExamSetupView({
   workspace,
   defaultFormat,
+  initialPreset,
+  onClearPreset,
   onBack,
   onOpenUpgrade,
   onStartExam,
   onViewAttemptResults,
 }: ExamSetupViewProps) {
-  const initialFormat: ExamFormat =
-    workspace.examStyle === 'objective'
+  const initialFormat: ExamFormat = initialPreset?.subTopicTitle
+    ? 'objective'
+    : workspace.examStyle === 'objective'
       ? 'objective'
       : workspace.examStyle === 'theory'
         ? 'theory'
         : defaultFormat;
 
-  const [mode, setMode] = useState<AssessmentMode>('exam');
+  const isPresetQuiz = initialPreset?.mode === 'quiz' || Boolean(initialPreset?.subTopicTitle);
+
+  const [mode, setMode] = useState<AssessmentMode>(isPresetQuiz ? 'quiz' : 'exam');
   const [format, setFormat] = useState<ExamFormat>(initialFormat);
-  const [objectiveCount, setObjectiveCount] = useState<number>(40);
-  const [theoryCount, setTheoryCount] = useState<number>(5);
-  const [timeLimitMinutes, setTimeLimitMinutes] = useState<number | null>(90);
+  const [objectiveCount, setObjectiveCount] = useState<number>(isPresetQuiz ? 15 : 40);
+  const [theoryCount, setTheoryCount] = useState<number>(isPresetQuiz ? 2 : 5);
+  const [timeLimitMinutes, setTimeLimitMinutes] = useState<number | null>(isPresetQuiz ? 15 : 90);
   const [customMinutesInput, setCustomMinutesInput] = useState<string>('');
+  const [focusedSubTopic, setFocusedSubTopic] = useState<string>(
+    initialPreset?.subTopicTitle?.trim() || ''
+  );
+
+  const learntTopicIds = useMemo(
+    () => workspace.topics.filter((t) => getTopicLearntInfo(t).isLearnt).map((t) => t.id),
+    [workspace.topics]
+  );
+
   const [selectedTopicIds, setSelectedTopicIds] = useState<string[]>(() => {
+    if (initialPreset?.topicId && workspace.topics.some((t) => t.id === initialPreset.topicId)) {
+      return [initialPreset.topicId];
+    }
+    const learnt = workspace.topics.filter((t) => getTopicLearntInfo(t).isLearnt).map((t) => t.id);
+    if (learnt.length > 0) return learnt;
     const active = workspace.topics
       .filter((t) => t.status === 'completed' || t.status === 'in_progress')
       .map((t) => t.id);
@@ -76,6 +138,10 @@ export function ExamSetupView({
 
   const allSelected =
     workspace.topics.length > 0 && selectedTopicIds.length === workspace.topics.length;
+  const onlyLearntSelected =
+    learntTopicIds.length > 0 &&
+    selectedTopicIds.length === learntTopicIds.length &&
+    learntTopicIds.every((id) => selectedTopicIds.includes(id));
 
   const activeObjCount = format === 'theory' ? 0 : objectiveCount;
   const activeTheoryCount = format === 'objective' ? 0 : theoryCount;
@@ -257,7 +323,12 @@ export function ExamSetupView({
           .filter(Boolean)
           .join('\n\n');
 
+        const subTopicDirective = focusedSubTopic
+          ? `DIAGNOSTIC SUB-TOPIC FOCUS: Prioritize testing "${focusedSubTopic}" deeply with conceptual, application, and common-misconception questions directly tied to this sub-topic.`
+          : '';
+
         const groundingContext = [
+          subTopicDirective,
           notesMaterials,
           preparedCourse?.groundingNotes,
           `Selected Topic Details:\n${topicSummaryContext}`,
@@ -433,17 +504,17 @@ export function ExamSetupView({
               </h1>
               <span
                 role="status"
-                className="hidden md:inline-flex items-center rounded-full bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface-variant dark:text-dark-on-surface-variant px-3 py-1 font-label text-label-md shrink-0"
+                className="hidden xl:inline-flex items-center rounded-full bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface-variant dark:text-dark-on-surface-variant px-3 py-1 font-label text-label-md shrink-0"
               >
                 Past-question &amp; material grounded
               </span>
             </div>
           </div>
 
-          <span className="md:hidden font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant shrink-0">
+          <span className="lg:hidden font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant shrink-0 truncate max-w-[140px]">
             {workspace.courseCode || 'Course'}
           </span>
-          <span className="hidden md:inline font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant shrink-0">
+          <span className="hidden lg:inline font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant shrink-0 truncate max-w-[260px]">
             {workspace.title}
           </span>
         </div>
@@ -641,52 +712,112 @@ export function ExamSetupView({
 
           {/* 2. Topic Scope */}
           <section className="rounded-md bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-4 md:p-6 flex flex-col gap-3 md:gap-4">
-            <div className="flex items-center justify-between gap-3 md:gap-4">
+            {focusedSubTopic && (
+              <div className="rounded-DEFAULT border border-light-primary/35 dark:border-dark-primary/40 bg-light-primary/[0.06] dark:bg-dark-primary/12 px-3.5 py-2.5 flex items-center justify-between gap-2.5">
+                <div className="flex items-center gap-2 min-w-0">
+                  <span
+                    className="material-symbols-outlined text-[18px] text-light-primary dark:text-dark-primary shrink-0"
+                    aria-hidden="true"
+                  >
+                    target
+                  </span>
+                  <span className="font-body text-body-sm text-light-on-surface dark:text-dark-on-surface truncate">
+                    Diagnostic focus:{' '}
+                    <strong className="font-medium text-light-primary dark:text-dark-primary">
+                      {focusedSubTopic}
+                    </strong>
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setFocusedSubTopic('');
+                    onClearPreset?.();
+                  }}
+                  className="font-label text-xs text-light-on-surface-variant hover:text-light-on-surface shrink-0"
+                >
+                  Clear
+                </button>
+              </div>
+            )}
+
+            <div className="flex flex-wrap items-center justify-between gap-2.5 md:gap-4">
               <div className="flex flex-col gap-0.5 min-w-0">
                 <h3 className="font-label text-label-lg md:font-headline md:text-headline-sm text-light-on-surface dark:text-dark-on-surface">
                   Topics included
                 </h3>
                 <p className="hidden md:block font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                  Both Objective and Theory questions will come strictly from your chosen topics.
+                  Topics you have already learnt are auto-highlighted and pre-selected.
                 </p>
               </div>
-              <button
-                type="button"
-                onClick={toggleAllTopics}
-                className="min-h-[40px] rounded-full border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface px-3.5 py-1.5 font-label text-label-md hover:bg-light-surface-container-low shrink-0 whitespace-nowrap"
-              >
-                {allSelected ? 'Keep only Topic 1' : `Select all (${workspace.topics.length})`}
-              </button>
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                {learntTopicIds.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setSelectedTopicIds(learntTopicIds)}
+                    className={`min-h-[38px] inline-flex items-center gap-1 rounded-full border px-3 py-1.5 font-label text-label-sm whitespace-nowrap transition-colors ${
+                      onlyLearntSelected
+                        ? 'border-light-primary dark:border-dark-primary bg-light-primary/10 dark:bg-dark-primary/20 text-light-primary dark:text-dark-primary'
+                        : 'border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container-low'
+                    }`}
+                  >
+                    <span className="material-symbols-outlined text-[15px]" aria-hidden="true">
+                      check_circle
+                    </span>
+                    <span>Learnt ({learntTopicIds.length})</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={toggleAllTopics}
+                  className="min-h-[38px] rounded-full border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface px-3.5 py-1.5 font-label text-label-sm hover:bg-light-surface-container-low whitespace-nowrap"
+                >
+                  {allSelected ? 'Keep only Topic 1' : `Select all (${workspace.topics.length})`}
+                </button>
+              </div>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 md:gap-3">
               {workspace.topics.map((topic, idx) => {
                 const checked = selectedTopicIds.includes(topic.id);
+                const learnt = getTopicLearntInfo(topic);
                 const statusSub =
                   topic.status === 'completed'
                     ? `Completed${topic.masteryPercent ? ` · ${topic.masteryPercent}% mastery` : ''}`
                     : topic.status === 'in_progress'
-                      ? 'In progress · Recommended focus'
+                      ? 'In progress · Active study topic'
                       : 'Course outline topic';
                 return (
                   <label
                     key={topic.id}
-                    className={`flex items-center gap-3 rounded-DEFAULT px-3.5 md:px-4 py-3 cursor-pointer transition-colors duration-state-change ease-state-change ${
+                    className={`flex items-start gap-3 rounded-DEFAULT px-3.5 md:px-4 py-3 cursor-pointer transition-colors duration-state-change ease-state-change ${
                       checked
-                        ? 'border-2 border-light-primary dark:border-dark-primary bg-light-surface-container-low dark:bg-dark-surface-container'
-                        : 'border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface-container-low hover:bg-light-surface-container-low'
+                        ? 'border-2 border-light-primary dark:border-dark-primary bg-light-primary/[0.05] dark:bg-dark-primary/12'
+                        : learnt.isLearnt
+                          ? 'border border-emerald-600/40 dark:border-emerald-400/35 bg-emerald-50/40 dark:bg-emerald-950/20 hover:bg-emerald-50/70'
+                          : 'border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface-container-low hover:bg-light-surface-container-low'
                     }`}
                   >
                     <input
                       type="checkbox"
                       checked={checked}
                       onChange={() => toggleTopic(topic.id)}
-                      className="w-5 h-5 sm:w-4 sm:h-4 rounded-sm text-light-primary border-light-outline focus:ring-light-primary shrink-0"
+                      className="w-5 h-5 sm:w-4 sm:h-4 mt-0.5 rounded-sm text-light-primary border-light-outline focus:ring-light-primary shrink-0"
                     />
-                    <div className="flex flex-col min-w-0">
-                      <span className="font-body text-body-md md:font-label md:text-label-lg text-light-on-surface dark:text-dark-on-surface line-clamp-2 sm:truncate">
-                        {idx + 1}. {topic.title}
-                      </span>
+                    <div className="flex flex-col gap-1 min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center justify-between gap-1.5">
+                        <span className="font-body text-body-md md:font-label md:text-label-lg text-light-on-surface dark:text-dark-on-surface line-clamp-2 sm:truncate min-w-0">
+                          {idx + 1}. {topic.title}
+                        </span>
+                        {learnt.isLearnt && (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-emerald-700/12 dark:bg-emerald-400/15 text-emerald-800 dark:text-emerald-300 px-2 py-0.5 font-label text-[11px] shrink-0 whitespace-nowrap">
+                            <span className="material-symbols-outlined text-[13px]" aria-hidden="true">
+                              check_circle
+                            </span>
+                            <span>{learnt.badgeText}</span>
+                          </span>
+                        )}
+                      </div>
                       <span
                         className={`font-body text-body-sm ${
                           topic.status === 'in_progress'
@@ -954,28 +1085,30 @@ export function ExamSetupView({
         </aside>
       </main>
 
-      {/* Fixed Mobile Bottom Summary & Start Bar */}
-      <div className="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-light-surface-container-lowest dark:bg-dark-surface-container-low border-t border-light-outline-variant dark:border-dark-outline-variant px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] flex items-center justify-between gap-3">
-        <div className="flex flex-col min-w-0">
-          <span className="font-label text-label-md text-light-on-surface dark:text-dark-on-surface tabular-nums truncate">
-            {mode === 'quiz' ? 'Quiz' : 'Exam'} · {summaryQuestionsLabel}
-          </span>
-          <span className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">
-            {timeLimitMinutes !== null ? `${timeLimitMinutes} min timed` : 'Untimed'} · {selectedTopics.length} topics
-          </span>
-        </div>
+      {/* Fixed Mobile & Tablet Bottom Summary & Start Bar */}
+      <div className="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-light-surface-container-lowest dark:bg-dark-surface-container-low border-t border-light-outline-variant dark:border-dark-outline-variant px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+        <div className="max-w-3xl mx-auto w-full flex items-center justify-between gap-3">
+          <div className="flex flex-col min-w-0">
+            <span className="font-label text-label-md text-light-on-surface dark:text-dark-on-surface tabular-nums truncate">
+              {mode === 'quiz' ? 'Quiz' : 'Exam'} · {summaryQuestionsLabel}
+            </span>
+            <span className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">
+              {timeLimitMinutes !== null ? `${timeLimitMinutes} min timed` : 'Untimed'} · {selectedTopics.length} topics
+            </span>
+          </div>
 
-        <button
-          type="button"
-          disabled={selectedTopics.length === 0 || isGenerating}
-          onClick={handleStartExam}
-          className="inline-flex items-center justify-center gap-1.5 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary px-5 py-2.5 font-label text-label-lg shrink-0 disabled:opacity-60 whitespace-nowrap"
-        >
-          <span>{isGenerating ? 'Preparing...' : mode === 'quiz' ? 'Start quiz' : 'Start exam'}</span>
-          <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
-            arrow_forward
-          </span>
-        </button>
+          <button
+            type="button"
+            disabled={selectedTopics.length === 0 || isGenerating}
+            onClick={handleStartExam}
+            className="min-h-[44px] inline-flex items-center justify-center gap-1.5 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary px-5 py-2.5 font-label text-label-lg shrink-0 disabled:opacity-60 whitespace-nowrap"
+          >
+            <span>{isGenerating ? 'Preparing...' : mode === 'quiz' ? 'Start quiz' : 'Start exam'}</span>
+            <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
+              arrow_forward
+            </span>
+          </button>
+        </div>
       </div>
     </div>
   );

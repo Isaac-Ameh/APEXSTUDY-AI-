@@ -157,9 +157,16 @@ export interface OutlineTopic {
   summary: string;
   parts?: string[];
   currentPartIndex?: number;
+  completedParts?: number[];
   sourceRef?: string;
   status: 'not_started' | 'in_progress' | 'completed';
   masteryPercent?: number;
+}
+
+export interface ExamSetupPreset {
+  mode?: 'exam' | 'quiz';
+  topicId?: string;
+  subTopicTitle?: string;
 }
 
 export interface UploadedMaterial {

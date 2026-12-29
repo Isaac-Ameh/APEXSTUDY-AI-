@@ -959,12 +959,13 @@ export function InteractiveVisualCard({ payload }: { payload: VisualPayload }) {
           })}
         </div>
 
-        <svg
-          viewBox={`0 0 ${W} ${H}`}
-          className="w-full h-auto max-h-[280px] select-none"
-          role="img"
-          aria-label={payload.title}
-        >
+        <div className="rounded-DEFAULT bg-[#FBF9F5] p-1">
+          <svg
+            viewBox={`0 0 ${W} ${H}`}
+            className="w-full h-auto max-h-[280px] select-none"
+            role="img"
+            aria-label={payload.title}
+          >
           <defs>
             <clipPath id={`cclipA-${uid}`}>
               <circle cx={cxA} cy={cyA} r={R} />
@@ -1110,6 +1111,7 @@ export function InteractiveVisualCard({ payload }: { payload: VisualPayload }) {
             </text>
           </g>
         </svg>
+        </div>
 
         {/* Clean Conceptual Readout Card */}
         <div className="rounded-DEFAULT border border-light-outline-variant dark:border-dark-outline-variant bg-white dark:bg-dark-surface-container-low p-3.5 sm:p-4 flex flex-col gap-2">
@@ -1294,22 +1296,22 @@ export function InteractiveVisualCard({ payload }: { payload: VisualPayload }) {
             {/* Debit Column */}
             <div className="md:pr-4 flex flex-col justify-between gap-2">
               <div className="flex flex-col gap-1.5">
-                <div className="flex items-center justify-between text-xs uppercase tracking-wide text-light-on-surface-variant dark:text-dark-on-surface-variant font-label pb-1 border-b border-light-outline-variant/70">
+                <div className="flex items-center justify-between gap-2 text-xs uppercase tracking-wide text-light-on-surface-variant dark:text-dark-on-surface-variant font-label pb-1 border-b border-light-outline-variant/70 dark:border-dark-outline-variant/70">
                   <span>Debit Particulars</span>
-                  <span>{currency ? `Amount (${currency})` : 'Amount'}</span>
+                  <span className="whitespace-nowrap">{currency ? `Amount (${currency})` : 'Amount'}</span>
                 </div>
                 {debits.length === 0 ? (
-                  <p className="font-body text-body-sm text-light-on-surface-variant italic py-2">No debit entries</p>
+                  <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant italic py-2">No debit entries</p>
                 ) : (
                   debits.map((row, i) => (
                     <div key={`dr-${i}`} className="flex items-baseline justify-between gap-3 py-1 font-body text-body-sm">
                       <div className="min-w-0 flex items-baseline gap-2">
                         {row.date && (
-                          <span className="font-mono text-xs text-light-on-surface-variant shrink-0">{row.date}</span>
+                          <span className="font-mono text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant shrink-0">{row.date}</span>
                         )}
-                        <span className="text-light-on-surface dark:text-dark-on-surface">{row.particulars}</span>
+                        <span className="text-light-on-surface dark:text-dark-on-surface break-words">{row.particulars}</span>
                       </div>
-                      <span className="font-mono text-mono-sm tabular-nums text-light-on-surface dark:text-dark-on-surface shrink-0">
+                      <span className="font-mono text-mono-sm tabular-nums whitespace-nowrap text-light-on-surface dark:text-dark-on-surface shrink-0">
                         {row.amount}
                       </span>
                     </div>
@@ -1317,9 +1319,9 @@ export function InteractiveVisualCard({ payload }: { payload: VisualPayload }) {
                 )}
               </div>
               {cfg.debitTotal && (
-                <div className="flex items-center justify-between pt-2 mt-1 border-t border-light-on-surface/60 border-b-4 border-double font-mono text-mono-sm font-bold tabular-nums text-light-on-surface dark:text-dark-on-surface">
+                <div className="flex items-center justify-between gap-2 pt-2 mt-1 border-t border-light-on-surface/60 dark:border-dark-on-surface/60 border-b-4 border-double font-mono text-mono-sm font-bold tabular-nums text-light-on-surface dark:text-dark-on-surface">
                   <span>Total</span>
-                  <span>
+                  <span className="whitespace-nowrap">
                     {currency}
                     {cfg.debitTotal}
                   </span>
@@ -1330,22 +1332,22 @@ export function InteractiveVisualCard({ payload }: { payload: VisualPayload }) {
             {/* Credit Column */}
             <div className="md:pl-4 flex flex-col justify-between gap-2">
               <div className="flex flex-col gap-1.5">
-                <div className="flex items-center justify-between text-xs uppercase tracking-wide text-light-on-surface-variant dark:text-dark-on-surface-variant font-label pb-1 border-b border-light-outline-variant/70">
+                <div className="flex items-center justify-between gap-2 text-xs uppercase tracking-wide text-light-on-surface-variant dark:text-dark-on-surface-variant font-label pb-1 border-b border-light-outline-variant/70 dark:border-dark-outline-variant/70">
                   <span>Credit Particulars</span>
-                  <span>{currency ? `Amount (${currency})` : 'Amount'}</span>
+                  <span className="whitespace-nowrap">{currency ? `Amount (${currency})` : 'Amount'}</span>
                 </div>
                 {credits.length === 0 ? (
-                  <p className="font-body text-body-sm text-light-on-surface-variant italic py-2">No credit entries</p>
+                  <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant italic py-2">No credit entries</p>
                 ) : (
                   credits.map((row, i) => (
                     <div key={`cr-${i}`} className="flex items-baseline justify-between gap-3 py-1 font-body text-body-sm">
                       <div className="min-w-0 flex items-baseline gap-2">
                         {row.date && (
-                          <span className="font-mono text-xs text-light-on-surface-variant shrink-0">{row.date}</span>
+                          <span className="font-mono text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant shrink-0">{row.date}</span>
                         )}
-                        <span className="text-light-on-surface dark:text-dark-on-surface">{row.particulars}</span>
+                        <span className="text-light-on-surface dark:text-dark-on-surface break-words">{row.particulars}</span>
                       </div>
-                      <span className="font-mono text-mono-sm tabular-nums text-light-on-surface dark:text-dark-on-surface shrink-0">
+                      <span className="font-mono text-mono-sm tabular-nums whitespace-nowrap text-light-on-surface dark:text-dark-on-surface shrink-0">
                         {row.amount}
                       </span>
                     </div>
@@ -1353,9 +1355,9 @@ export function InteractiveVisualCard({ payload }: { payload: VisualPayload }) {
                 )}
               </div>
               {cfg.creditTotal && (
-                <div className="flex items-center justify-between pt-2 mt-1 border-t border-light-on-surface/60 border-b-4 border-double font-mono text-mono-sm font-bold tabular-nums text-light-on-surface dark:text-dark-on-surface">
+                <div className="flex items-center justify-between gap-2 pt-2 mt-1 border-t border-light-on-surface/60 dark:border-dark-on-surface/60 border-b-4 border-double font-mono text-mono-sm font-bold tabular-nums text-light-on-surface dark:text-dark-on-surface">
                   <span>Total</span>
-                  <span>
+                  <span className="whitespace-nowrap">
                     {currency}
                     {cfg.creditTotal}
                   </span>
@@ -1449,7 +1451,7 @@ export function InteractiveVisualCard({ payload }: { payload: VisualPayload }) {
                 {cols.map((col, idx) => (
                   <th
                     key={idx}
-                    className={`px-3.5 py-2.5 font-label text-label-sm uppercase tracking-wide text-light-on-surface-variant dark:text-dark-on-surface-variant ${
+                    className={`px-3.5 py-2.5 font-label text-label-sm uppercase tracking-wide text-light-on-surface-variant dark:text-dark-on-surface-variant whitespace-nowrap ${
                       idx > 0 ? 'text-right' : 'text-left'
                     }`}
                   >
@@ -1473,7 +1475,7 @@ export function InteractiveVisualCard({ payload }: { payload: VisualPayload }) {
                   }
                 >
                   <td
-                    className={`px-3.5 py-2.5 font-body text-body-sm text-light-on-surface dark:text-dark-on-surface ${
+                    className={`px-3.5 py-2.5 font-body text-body-sm text-light-on-surface dark:text-dark-on-surface min-w-[140px] ${
                       row.isSectionHeader ? 'font-label uppercase tracking-wide text-xs text-light-primary dark:text-dark-primary' : ''
                     } ${row.isTotal ? 'font-bold' : ''}`}
                   >
@@ -1482,7 +1484,7 @@ export function InteractiveVisualCard({ payload }: { payload: VisualPayload }) {
                   {row.values.map((val, vIdx) => (
                     <td
                       key={vIdx}
-                      className={`px-3.5 py-2.5 text-right font-mono text-mono-sm tabular-nums text-light-on-surface dark:text-dark-on-surface ${
+                      className={`px-3.5 py-2.5 text-right font-mono text-mono-sm tabular-nums whitespace-nowrap text-light-on-surface dark:text-dark-on-surface ${
                         row.isTotal ? 'font-bold underline decoration-double underline-offset-4' : ''
                       }`}
                     >
@@ -1626,7 +1628,7 @@ export function InteractiveVisualCard({ payload }: { payload: VisualPayload }) {
     const MUTED_FILL = '#FBF9F5';
 
     return (
-      <div className="flex flex-col gap-3 p-3 sm:p-4 bg-[#FBF9F5]">
+      <div className="flex flex-col gap-3 p-3 sm:p-4 bg-[#FBF9F5] dark:bg-dark-surface-container">
         {/* Interactive Set Operation Switcher + 2D/3D Toggle */}
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-1.5">
@@ -1652,8 +1654,8 @@ export function InteractiveVisualCard({ payload }: { payload: VisualPayload }) {
                   onClick={() => setSelectedVennOp(btn.key)}
                   className={`min-h-[38px] rounded-DEFAULT px-3 py-1.5 font-mono text-mono-sm transition-colors ${
                     active
-                      ? 'bg-light-primary text-light-on-primary font-semibold'
-                      : 'border border-light-outline-variant bg-white text-light-on-surface hover:bg-light-surface-container-low'
+                      ? 'bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-semibold'
+                      : 'border border-light-outline-variant dark:border-dark-outline-variant bg-white dark:bg-dark-surface-container-low text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container-high'
                   }`}
                 >
                   {btn.label}
@@ -1668,8 +1670,8 @@ export function InteractiveVisualCard({ payload }: { payload: VisualPayload }) {
             onClick={() => setVennMode((m) => (m === '2d' ? '3d' : '2d'))}
             className={`min-h-[38px] inline-flex items-center gap-1 rounded-full border px-3.5 py-1.5 font-label text-label-sm transition-colors shrink-0 ${
               vennMode === '3d'
-                ? 'border-light-primary bg-light-primary text-light-on-primary'
-                : 'border-light-outline-variant bg-white text-light-on-surface hover:bg-light-surface-container-low'
+                ? 'border-light-primary dark:border-dark-primary bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary'
+                : 'border-light-outline-variant dark:border-dark-outline-variant bg-white dark:bg-dark-surface-container-low text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container-high'
             }`}
           >
             <span className="material-symbols-outlined text-[15px]" aria-hidden="true">
@@ -1690,6 +1692,7 @@ export function InteractiveVisualCard({ payload }: { payload: VisualPayload }) {
             onFallbackTo2D={() => setVennMode('2d')}
           />
         ) : (
+          <div className="rounded-DEFAULT bg-[#FBF9F5] p-1">
           <svg viewBox={`0 0 ${W} ${H}`} className="w-full h-auto max-h-[340px] select-none" role="img" aria-label={payload.title}>
             <defs>
               <clipPath id={`clipA-${uid}`}>
@@ -1826,22 +1829,23 @@ export function InteractiveVisualCard({ payload }: { payload: VisualPayload }) {
               </g>
             )}
           </svg>
+          </div>
         )}
 
         {/* Active Region Readout */}
-        <div className="rounded-DEFAULT border border-light-outline-variant bg-white px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2">
+        <div className="rounded-DEFAULT border border-light-outline-variant dark:border-dark-outline-variant bg-white dark:bg-dark-surface-container-low px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2">
           <div className="min-w-0">
-            <span className="font-mono text-mono-sm text-light-primary font-semibold mr-2">
+            <span className="font-mono text-mono-sm text-light-primary dark:text-dark-primary font-semibold mr-2">
               {activeInfo.formula}
             </span>
-            <span className="font-label text-label-md text-light-on-surface">
+            <span className="font-label text-label-md text-light-on-surface dark:text-dark-on-surface">
               {activeInfo.title}
             </span>
-            <p className="font-body text-body-sm text-light-on-surface-variant">
+            <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
               {activeInfo.meaning}
             </p>
           </div>
-          <div className="font-mono text-mono-sm text-light-on-surface bg-light-surface-container-low px-2.5 py-1 rounded-sm shrink-0">
+          <div className="font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface bg-light-surface-container-low dark:bg-dark-surface-container px-2.5 py-1 rounded-sm shrink-0">
             {'{ '}
             {activeInfo.elements.length > 0 ? activeInfo.elements.join(', ') : '∅'}
             {' }'}
@@ -2140,7 +2144,7 @@ export function InteractiveVisualCard({ payload }: { payload: VisualPayload }) {
 
   const renderDeck = (isExpandedView = false) => (
     <div className="flex flex-col gap-4">
-      <div className="rounded-DEFAULT border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface overflow-hidden">
+      <div className="rounded-DEFAULT border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface-container overflow-hidden">
         {renderVisualCanvas(isExpandedView)}
       </div>
 
@@ -2193,7 +2197,7 @@ export function InteractiveVisualCard({ payload }: { payload: VisualPayload }) {
             </div>
           )}
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
                 onClick={() => {
@@ -2214,7 +2218,7 @@ export function InteractiveVisualCard({ payload }: { payload: VisualPayload }) {
                   setIsPlaying(false);
                   setActiveStepIdx((p) => Math.max(0, p - 1));
                 }}
-                className="min-h-[38px] rounded-full border border-light-outline-variant dark:border-dark-outline-variant px-3 py-1.5 font-label text-label-sm disabled:opacity-40"
+                className="min-h-[38px] rounded-full border border-light-outline-variant dark:border-dark-outline-variant px-3 py-1.5 font-label text-label-sm text-light-on-surface dark:text-dark-on-surface disabled:opacity-40"
               >
                 Prev
               </button>
@@ -2225,7 +2229,7 @@ export function InteractiveVisualCard({ payload }: { payload: VisualPayload }) {
                   setIsPlaying(false);
                   setActiveStepIdx((p) => Math.min(steps.length - 1, p + 1));
                 }}
-                className="min-h-[38px] rounded-full border border-light-outline-variant dark:border-dark-outline-variant px-3 py-1.5 font-label text-label-sm disabled:opacity-40"
+                className="min-h-[38px] rounded-full border border-light-outline-variant dark:border-dark-outline-variant px-3 py-1.5 font-label text-label-sm text-light-on-surface dark:text-dark-on-surface disabled:opacity-40"
               >
                 Next step
               </button>

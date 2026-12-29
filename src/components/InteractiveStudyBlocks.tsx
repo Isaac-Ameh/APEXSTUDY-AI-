@@ -1,4 +1,4 @@
-import { Fragment, ReactNode, useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   CaseBriefPayload,
   CaseBriefSection,
@@ -9,54 +9,11 @@ import {
   TimelinePayload,
 } from '../types';
 import { gradeInlineCheckApi, InlineTheoryGradeResult } from '../lib/api';
+import { OptionRichText, QuestionRichText } from './QuestionRichText';
+import { RichInlineText } from './MathText';
 
-/**
- * Lightweight inline formatter for **bold**, *italic*, and `code` inside JSON-backed interactive cards.
- * Uses pure React nodes (no raw HTML injection) so stray markdown asterisks never appear in quizzes/cards.
- */
 function InlineRichText({ text }: { text: string }) {
-  if (!text) return null;
-  const tokens: ReactNode[] = [];
-  const pattern = /(\*\*[^*\n]+\*\*|`[^`\n]+`|\*[^*\n]+\*)/g;
-  let lastIndex = 0;
-  let match: RegExpExecArray | null;
-  let key = 0;
-
-  while ((match = pattern.exec(text)) !== null) {
-    if (match.index > lastIndex) {
-      tokens.push(<Fragment key={key++}>{text.slice(lastIndex, match.index)}</Fragment>);
-    }
-    const raw = match[0];
-    if (raw.startsWith('**') && raw.endsWith('**')) {
-      tokens.push(
-        <strong key={key++} className="font-semibold text-light-on-surface dark:text-dark-on-surface">
-          {raw.slice(2, -2)}
-        </strong>
-      );
-    } else if (raw.startsWith('`') && raw.endsWith('`')) {
-      tokens.push(
-        <code
-          key={key++}
-          className="rounded-sm bg-light-surface-container dark:bg-dark-surface-container px-1 py-0.5 font-mono text-[0.9em]"
-        >
-          {raw.slice(1, -1)}
-        </code>
-      );
-    } else if (raw.startsWith('*') && raw.endsWith('*')) {
-      tokens.push(
-        <em key={key++} className="italic">
-          {raw.slice(1, -1)}
-        </em>
-      );
-    }
-    lastIndex = pattern.lastIndex;
-  }
-
-  if (lastIndex < text.length) {
-    tokens.push(<Fragment key={key++}>{text.slice(lastIndex)}</Fragment>);
-  }
-
-  return <>{tokens}</>;
+  return <RichInlineText text={text} />;
 }
 
 /**
@@ -229,7 +186,7 @@ export function QuickCheckBlock({ payload }: { payload: QuizCheckPayload }) {
             <button
               type="button"
               onClick={handleResetAll}
-              className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-primary dark:hover:text-dark-primary"
+              className="min-h-[36px] rounded-full px-2.5 py-1 font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container dark:hover:bg-dark-surface-container hover:text-light-primary dark:hover:text-dark-primary transition-colors"
             >
               Reset
             </button>
@@ -246,9 +203,21 @@ export function QuickCheckBlock({ payload }: { payload: QuizCheckPayload }) {
         </p>
       )}
 
-      <p className="font-body text-body-md font-medium text-light-on-surface dark:text-dark-on-surface text-pretty leading-[1.6]">
-        <InlineRichText text={q.question} />
-      </p>
+      <div className="font-body text-body-md font-medium text-light-on-surface dark:text-dark-on-surface text-pretty leading-[1.6] min-w-0 max-w-full">
+        <QuestionRichText
+          text={q.question}
+          testableOptions={
+            !theoryMode
+              ? {
+                  options,
+                  correctIndex: safeCorrectIdx,
+                  selectedIndex: selectedOption,
+                  enabled: hasAnsweredObjective,
+                }
+              : undefined
+          }
+        />
+      </div>
 
       {!theoryMode ? (
         <div className="flex flex-col gap-2" role="radiogroup" aria-label="Answer choices">
@@ -297,8 +266,8 @@ export function QuickCheckBlock({ payload }: { payload: QuizCheckPayload }) {
                 >
                   {hasAnsweredObjective && isRightOption ? '✓' : hasAnsweredObjective && isPicked ? '✕' : letter}
                 </span>
-                <span className="font-body text-body-sm sm:text-body-md text-pretty flex-1 leading-[1.5]">
-                  <InlineRichText text={opt} />
+                <span className="font-body text-body-sm sm:text-body-md text-pretty flex-1 leading-[1.5] min-w-0">
+                  <OptionRichText text={opt} />
                 </span>
               </button>
             );
@@ -398,9 +367,9 @@ export function QuickCheckBlock({ payload }: { payload: QuizCheckPayload }) {
             </span>
           </div>
           {q.explanation && (
-            <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant leading-[1.6]">
-              <InlineRichText text={q.explanation} />
-            </p>
+            <div className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant leading-[1.6] min-w-0 max-w-full">
+              <QuestionRichText text={q.explanation} />
+            </div>
           )}
         </div>
       )}
@@ -476,9 +445,9 @@ export function QuickCheckBlock({ payload }: { payload: QuizCheckPayload }) {
                 onClick={() =>
                   setShowModelByIdx((prev) => ({ ...prev, [safeIdx]: !prev[safeIdx] }))
                 }
-                className="inline-flex items-center gap-1 font-label text-label-sm text-light-primary dark:text-dark-primary hover:underline"
+                className="min-h-[38px] inline-flex items-center gap-1 rounded-DEFAULT px-2.5 py-1 -ml-2.5 font-label text-label-sm text-light-primary dark:text-dark-primary hover:bg-light-surface-container/70 dark:hover:bg-dark-surface-container/70 transition-colors"
               >
-                <span className="material-symbols-outlined text-[15px]" aria-hidden="true">
+                <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
                   {showModelByIdx[safeIdx] ? 'expand_less' : 'expand_more'}
                 </span>
                 <span>{showModelByIdx[safeIdx] ? 'Hide model answer' : 'View model answer'}</span>
@@ -609,12 +578,12 @@ export function FlashcardDeckBlock({ payload }: { payload: FlashcardDeckPayload 
             : 'border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface hover:border-light-primary/50 dark:hover:border-dark-primary/50'
         }`}
       >
-        <div className="flex items-center justify-between gap-2 w-full">
+        <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 w-full">
           <span className="font-label text-label-sm uppercase tracking-wider text-light-secondary dark:text-dark-secondary">
             {flipped ? 'Answer / Explanation' : card.tag || 'Prompt — think before flipping'}
           </span>
           {mastered[actualCardIdx] && (
-            <span className="inline-flex items-center gap-1 font-label text-label-sm text-light-primary dark:text-dark-primary">
+            <span className="inline-flex items-center gap-1 font-label text-label-sm text-light-primary dark:text-dark-primary shrink-0">
               <span className="material-symbols-outlined text-[15px]" aria-hidden="true">
                 check_circle
               </span>
@@ -623,12 +592,12 @@ export function FlashcardDeckBlock({ payload }: { payload: FlashcardDeckPayload 
           )}
         </div>
 
-        <div className="font-body text-body-md sm:text-body-lg text-light-on-surface dark:text-dark-on-surface text-pretty leading-[1.6]">
+        <div className="font-body text-body-md sm:text-body-lg text-light-on-surface dark:text-dark-on-surface text-pretty leading-[1.6] min-w-0 max-w-full break-words">
           <InlineRichText text={flipped ? card.back : card.front} />
         </div>
 
-        <div className="flex items-center justify-between gap-2 w-full text-light-on-surface-variant dark:text-dark-on-surface-variant font-label text-label-sm">
-          <span>
+        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 w-full text-light-on-surface-variant dark:text-dark-on-surface-variant font-label text-label-sm">
+          <span className="min-w-0 break-words">
             {!flipped && card.hint ? (
               <>
                 Hint: <InlineRichText text={card.hint} />
@@ -637,7 +606,7 @@ export function FlashcardDeckBlock({ payload }: { payload: FlashcardDeckPayload 
               ''
             )}
           </span>
-          <span className="inline-flex items-center gap-1 shrink-0">
+          <span className="inline-flex items-center gap-1 shrink-0 ml-auto">
             <span className="material-symbols-outlined text-[15px]" aria-hidden="true">
               flip
             </span>
@@ -667,7 +636,7 @@ export function FlashcardDeckBlock({ payload }: { payload: FlashcardDeckPayload 
         </div>
 
         {flipped && (
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
               onClick={() => {
@@ -675,7 +644,7 @@ export function FlashcardDeckBlock({ payload }: { payload: FlashcardDeckPayload 
                 if (index < cards.length - 1) goTo(index + 1);
                 else setFlipped(false);
               }}
-              className="min-h-[40px] rounded-full border border-light-outline-variant dark:border-dark-outline-variant px-3.5 py-1.5 font-label text-label-sm text-light-secondary dark:text-dark-secondary hover:bg-light-surface-container"
+              className="min-h-[40px] rounded-full border border-light-outline-variant dark:border-dark-outline-variant px-3.5 py-1.5 font-label text-label-sm text-light-secondary dark:text-dark-secondary hover:bg-light-surface-container dark:hover:bg-dark-surface-container transition-colors"
             >
               Review again
             </button>
@@ -770,7 +739,7 @@ export function CaseBriefBlock({ payload }: { payload: CaseBriefPayload }) {
             className={`min-h-[38px] inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 font-label text-label-sm shrink-0 transition-colors ${
               recallMode
                 ? 'border-light-primary bg-light-primary text-light-on-primary dark:border-dark-primary dark:bg-dark-primary dark:text-dark-on-primary'
-                : 'border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container'
+                : 'border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container dark:hover:bg-dark-surface-container'
             }`}
           >
             <span className="material-symbols-outlined text-[15px]" aria-hidden="true">
@@ -791,7 +760,7 @@ export function CaseBriefBlock({ payload }: { payload: CaseBriefPayload }) {
                 key={`${sec.label}-${idx}`}
                 className="rounded-DEFAULT border border-light-outline-variant/70 dark:border-dark-outline-variant/70 bg-light-surface dark:bg-dark-surface p-3.5 flex flex-col gap-1.5"
               >
-                <div className="flex items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="font-label text-label-sm uppercase tracking-wider text-light-primary dark:text-dark-primary">
                     {sec.label}
                   </span>
@@ -801,7 +770,7 @@ export function CaseBriefBlock({ payload }: { payload: CaseBriefPayload }) {
                       onClick={() =>
                         setRevealedIdx((prev) => ({ ...prev, [idx]: !prev[idx] }))
                       }
-                      className="font-label text-label-sm text-light-secondary dark:text-dark-secondary hover:underline"
+                      className="min-h-[36px] rounded-full px-2.5 py-1 font-label text-label-sm text-light-secondary dark:text-dark-secondary hover:bg-light-surface-container dark:hover:bg-dark-surface-container transition-colors"
                     >
                       {isHidden ? 'Tap to reveal' : 'Hide'}
                     </button>
@@ -938,7 +907,7 @@ export function CompareMatrixBlock({ payload }: { payload: CompareMatrixPayload 
           className={`min-h-[38px] inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 font-label text-label-sm shrink-0 transition-colors ${
             quizMode
               ? 'border-light-primary bg-light-primary text-light-on-primary dark:border-dark-primary dark:bg-dark-primary dark:text-dark-on-primary'
-              : 'border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container'
+              : 'border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container dark:hover:bg-dark-surface-container'
           }`}
         >
           <span className="material-symbols-outlined text-[15px]" aria-hidden="true">
@@ -1144,7 +1113,7 @@ export function TimelineProcessBlock({ payload }: { payload: TimelinePayload }) 
 
       {/* Playback & scrubber controls */}
       <footer className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
             onClick={() => {

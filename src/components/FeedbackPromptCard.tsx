@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { APEXSTUDY_SUPPORT_WHATSAPP_URL } from './ApexBrandLogo';
 import { FeedbackTriggerSource, submitFeedbackApi } from '../lib/api';
 import { buildFounderWhatsAppUrl, detectDeviceType } from '../lib/feedbackPrompt';
@@ -82,6 +82,17 @@ export function FeedbackPromptCard({
   const displayRating = hoveredRating || rating;
   const needsDirectFounderHelp = rating > 0 && (rating <= 3 || selectedTags.includes('Found a bug'));
 
+  useEffect(() => {
+    if (!context.manual) return;
+    const handleKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !submitting) {
+        onDismiss();
+      }
+    };
+    window.addEventListener('keydown', handleKey);
+    return () => window.removeEventListener('keydown', handleKey);
+  }, [context.manual, submitting, onDismiss]);
+
   const toggleTag = (tag: string) => {
     setSelectedTags((prev) =>
       prev.includes(tag) ? prev.filter((item) => item !== tag) : prev.length < 5 ? [...prev, tag] : prev
@@ -134,6 +145,7 @@ export function FeedbackPromptCard({
       role="dialog"
       aria-modal={context.manual ? 'true' : undefined}
       aria-label={step === 'form' ? heading.title : 'Thank you for your feedback'}
+      onClick={context.manual && !submitting ? onDismiss : undefined}
       className={
         context.manual
           ? 'fixed inset-0 z-50 bg-black/40 flex items-end sm:items-center justify-center p-0 sm:p-4'
@@ -141,6 +153,7 @@ export function FeedbackPromptCard({
       }
     >
       <div
+        onClick={context.manual ? (e) => e.stopPropagation() : undefined}
         className={`pointer-events-auto w-full sm:w-[410px] max-h-[88dvh] overflow-y-auto rounded-t-lg sm:rounded-md bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant shadow-lg p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:pb-5 flex flex-col gap-4 transition-transform duration-200 ${
           context.manual ? 'sm:max-w-md' : ''
         }`}

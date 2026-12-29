@@ -80,7 +80,7 @@ function SimpleMathMarkdown({ text, compact = false }: { text: string; compact?:
   );
 
   return (
-    <div className={`flex flex-col ${compact ? 'gap-1.5' : 'gap-2.5'}`}>
+    <div className={`apex-math-text min-w-0 max-w-full overflow-x-clip flex flex-col ${compact ? 'gap-1.5' : 'gap-2.5'}`}>
       <ReactMarkdown
         remarkPlugins={[remarkGfm, remarkMath]}
         rehypePlugins={[[rehypeKatex, { strict: false, throwOnError: false }]]}
@@ -360,13 +360,13 @@ export function SyntaxCodeBlock({
               · {lines.length} {lines.length === 1 ? 'line' : 'lines'}
             </span>
           </div>
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-1.5">
             <button
               type="button"
               onClick={() => setExpanded(true)}
-              className="inline-flex items-center gap-1 font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface"
+              className="min-h-[36px] inline-flex items-center gap-1 rounded-full border border-light-outline-variant/70 dark:border-dark-outline-variant/70 px-2.5 py-1 font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container dark:hover:bg-dark-surface-container-high hover:text-light-on-surface dark:hover:text-dark-on-surface transition-colors"
             >
-              <span className="material-symbols-outlined text-[14px]" aria-hidden="true">
+              <span className="material-symbols-outlined text-[15px]" aria-hidden="true">
                 open_in_full
               </span>
               <span>Expand</span>
@@ -374,9 +374,9 @@ export function SyntaxCodeBlock({
             <button
               type="button"
               onClick={handleCopy}
-              className="inline-flex items-center gap-1 font-label text-label-sm text-light-primary dark:text-dark-primary hover:underline"
+              className="min-h-[36px] inline-flex items-center gap-1 rounded-full border border-light-outline-variant/70 dark:border-dark-outline-variant/70 px-2.5 py-1 font-label text-label-sm text-light-primary dark:text-dark-primary hover:bg-light-surface-container dark:hover:bg-dark-surface-container-high transition-colors"
             >
-              <span className="material-symbols-outlined text-[14px]" aria-hidden="true">
+              <span className="material-symbols-outlined text-[15px]" aria-hidden="true">
                 {copied ? 'check' : 'content_copy'}
               </span>
               <span>{copied ? 'Copied' : 'Copy'}</span>
@@ -397,7 +397,7 @@ export function SyntaxCodeBlock({
             <button
               type="button"
               onClick={handleCopy}
-              className="inline-flex items-center gap-1 font-label text-label-md text-light-primary dark:text-dark-primary hover:underline"
+              className="min-h-[38px] inline-flex items-center gap-1.5 rounded-full border border-light-outline-variant dark:border-dark-outline-variant px-3.5 py-1 font-label text-label-md text-light-primary dark:text-dark-primary hover:bg-light-surface-container dark:hover:bg-dark-surface-container-high transition-colors"
             >
               <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
                 {copied ? 'check' : 'content_copy'}
@@ -566,10 +566,10 @@ export function PseudocodeTraceBlock({ payload }: { payload: TracePayload }) {
           <table className="w-full text-left border-collapse font-mono text-mono-sm tabular-nums">
             <thead>
               <tr className="border-b border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                <th className="py-1.5 pr-3 font-label text-label-sm">Step</th>
-                <th className="py-1.5 pr-3 font-label text-label-sm">Line</th>
+                <th className="py-1.5 pr-3 font-label text-label-sm whitespace-nowrap">Step</th>
+                <th className="py-1.5 pr-3 font-label text-label-sm whitespace-nowrap">Line</th>
                 {variables.map((v) => (
-                  <th key={v} className="py-1.5 pr-3 font-label text-label-sm">
+                  <th key={v} className="py-1.5 pr-3 font-label text-label-sm whitespace-nowrap">
                     {v}
                   </th>
                 ))}
@@ -591,10 +591,10 @@ export function PseudocodeTraceBlock({ payload }: { payload: TracePayload }) {
                         : 'hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container text-light-on-surface-variant dark:text-dark-on-surface-variant'
                     }`}
                   >
-                    <td className="py-1.5 pr-3">{s.step}</td>
-                    <td className="py-1.5 pr-3">{s.line}</td>
+                    <td className="py-1.5 pr-3 whitespace-nowrap">{s.step}</td>
+                    <td className="py-1.5 pr-3 whitespace-nowrap">{s.line}</td>
                     {variables.map((v) => (
-                      <td key={v} className="py-1.5 pr-3">
+                      <td key={v} className="py-1.5 pr-3 whitespace-nowrap">
                         {s.values?.[v] !== undefined ? String(s.values[v]) : '—'}
                       </td>
                     ))}
@@ -617,7 +617,7 @@ export function PseudocodeTraceBlock({ payload }: { payload: TracePayload }) {
             </p>
           )}
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
                 onClick={() => {
@@ -638,7 +638,7 @@ export function PseudocodeTraceBlock({ payload }: { payload: TracePayload }) {
                   setIsPlaying(false);
                   setActiveStepIdx((p) => Math.max(0, p - 1));
                 }}
-                className="min-h-[38px] rounded-full border border-light-outline-variant dark:border-dark-outline-variant px-3 py-1.5 font-label text-label-sm disabled:opacity-40"
+                className="min-h-[38px] rounded-full border border-light-outline-variant dark:border-dark-outline-variant px-3 py-1.5 font-label text-label-sm text-light-on-surface dark:text-dark-on-surface disabled:opacity-40"
               >
                 Prev
               </button>
@@ -649,7 +649,7 @@ export function PseudocodeTraceBlock({ payload }: { payload: TracePayload }) {
                   setIsPlaying(false);
                   setActiveStepIdx((p) => Math.min(steps.length - 1, p + 1));
                 }}
-                className="min-h-[38px] rounded-full border border-light-outline-variant dark:border-dark-outline-variant px-3 py-1.5 font-label text-label-sm disabled:opacity-40"
+                className="min-h-[38px] rounded-full border border-light-outline-variant dark:border-dark-outline-variant px-3 py-1.5 font-label text-label-sm text-light-on-surface dark:text-dark-on-surface disabled:opacity-40"
               >
                 Next
               </button>
@@ -695,7 +695,7 @@ export function PseudocodeTraceBlock({ payload }: { payload: TracePayload }) {
           <button
             type="button"
             onClick={() => setExpanded(true)}
-            className="inline-flex items-center gap-1 font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface"
+            className="min-h-[38px] inline-flex items-center gap-1 rounded-full border border-light-outline-variant dark:border-dark-outline-variant px-3 py-1.5 font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container dark:hover:bg-dark-surface-container hover:text-light-on-surface dark:hover:text-dark-on-surface transition-colors shrink-0"
           >
             <span className="material-symbols-outlined text-[15px]" aria-hidden="true">
               open_in_full
@@ -766,14 +766,14 @@ export function ProofBlock({ payload }: { payload: ProofPayload }) {
             <button
               type="button"
               onClick={() => setRevealedCount((c) => Math.min(steps.length, c + 1))}
-              className="rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary px-4 py-1.5 font-label text-label-md"
+              className="min-h-[40px] rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary px-4 py-1.5 font-label text-label-md"
             >
               Reveal next step ({revealedCount}/{steps.length})
             </button>
             <button
               type="button"
               onClick={() => setRevealedCount(steps.length)}
-              className="rounded-full border border-light-outline-variant dark:border-dark-outline-variant px-4 py-1.5 font-label text-label-md text-light-on-surface dark:text-dark-on-surface"
+              className="min-h-[40px] rounded-full border border-light-outline-variant dark:border-dark-outline-variant px-4 py-1.5 font-label text-label-md text-light-on-surface dark:text-dark-on-surface"
             >
               Show all steps
             </button>

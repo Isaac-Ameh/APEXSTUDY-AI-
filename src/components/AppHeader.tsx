@@ -91,7 +91,7 @@ export function AppHeader({
             rel="noopener noreferrer"
             aria-label="ApexStudy AI Support on WhatsApp"
             title="ApexStudy AI Support"
-            className="hidden min-[400px]:inline-flex items-center justify-center gap-1.5 min-h-[34px] sm:min-h-[38px] w-8 sm:w-auto sm:px-2.5 lg:px-3 rounded-full border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container-low hover:text-light-primary dark:hover:text-dark-primary transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary shrink-0"
+            className="inline-flex items-center justify-center gap-1.5 w-8 h-8 sm:w-auto sm:h-auto sm:min-h-[38px] sm:px-2.5 lg:px-3 rounded-full border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container-low hover:text-light-primary dark:hover:text-dark-primary transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary shrink-0"
           >
             <span className="material-symbols-outlined text-[17px] sm:text-[18px]" aria-hidden="true">
               support_agent

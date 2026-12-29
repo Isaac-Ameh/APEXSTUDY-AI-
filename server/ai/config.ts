@@ -49,6 +49,34 @@ export const XAI_CONFIG = {
   enabledAsIndependentFallback: process.env.ENABLE_INDEPENDENT_FALLBACK === 'true',
 } as const;
 
+export const CEREBRAS_CONFIG = {
+  baseUrl: (process.env.CEREBRAS_BASE_URL || 'https://api.cerebras.ai/v1').replace(/\/+$/, ''),
+  primaryModel: (() => {
+    const raw = (process.env.CEREBRAS_PRIMARY_MODEL || 'gpt-oss-120b').trim();
+    if (!raw || raw.startsWith('csk-') || raw.startsWith('gsk_') || raw.startsWith('sk-')) {
+      return 'gpt-oss-120b';
+    }
+    return raw;
+  })(),
+  overflowModel: (() => {
+    const raw = (process.env.CEREBRAS_OVERFLOW_MODEL || 'qwen-3.8-27b').trim();
+    if (!raw || raw.startsWith('csk-') || raw.startsWith('gsk_') || raw.startsWith('sk-')) {
+      return 'qwen-3.8-27b';
+    }
+    return raw;
+  })(),
+  visionModel: (() => {
+    const raw = (process.env.CEREBRAS_VISION_MODEL || 'qwen-3.8-27b').trim();
+    if (!raw || raw.startsWith('csk-') || raw.startsWith('gsk_') || raw.startsWith('sk-')) {
+      return 'qwen-3.8-27b';
+    }
+    return raw;
+  })(),
+  requestTimeoutMs: 90_000,
+  primaryRateLimitCooldownMs: 15_000,
+  useForFreeTier: process.env.CEREBRAS_USE_FOR_FREE === 'true',
+} as const;
+
 // Backwards-compatible alias
 export const AI_CONFIG = {
   provider: (process.env.AI_PROVIDER || 'groq').toLowerCase(),
@@ -250,9 +278,75 @@ export function isGeminiConfigured(): boolean {
   return Boolean(getGeminiApiKey());
 }
 
+function sanitizeCerebrasSecret(raw: string | undefined): string {
+  if (!raw) return '';
+  let value = raw.trim().replace(/^["']+|["']+$/g, '').trim();
+  const eqIndex = value.indexOf('=');
+  if (eqIndex > 0) {
+    const prefix = value.slice(0, eqIndex).trim();
+    if (/^CEREBRAS_(?:API_)?KEY(_\d+)?$/i.test(prefix)) {
+      value = value.slice(eqIndex + 1).trim().replace(/^["']+|["']+$/g, '').trim();
+    }
+  }
+  if (!value || PLACEHOLDER_RE.test(value)) return '';
+  return value;
+}
+
+export function loadCerebrasApiKeysFromEnv(): Array<{ id: string; secret: string }> {
+  const keys: Array<{ id: string; secret: string }> = [];
+  const seen = new Set<string>();
+
+  const pushKey = (id: string, raw: string | undefined) => {
+    const secret = sanitizeCerebrasSecret(raw);
+    if (!secret || seen.has(secret)) return;
+    seen.add(secret);
+    keys.push({ id, secret });
+  };
+
+  // Numbered keys: CEREBRAS_API_KEY_1..N / CEREBRAS_KEY_1..N
+  const numbered: Array<{ slot: number; envKey: string }> = [];
+  for (const envKey of Object.keys(process.env)) {
+    const match = envKey.match(/^CEREBRAS_(?:API_)?KEY_(\d+)$/);
+    if (!match) continue;
+    const slot = Number(match[1]);
+    if (Number.isInteger(slot) && slot > 0) {
+      numbered.push({ slot, envKey });
+    }
+  }
+  numbered.sort((a, b) => a.slot - b.slot || a.envKey.localeCompare(b.envKey));
+  for (const { slot, envKey } of numbered) {
+    pushKey(`cerebras_key_${slot}`, process.env[envKey]);
+  }
+
+  // Single key env vars
+  pushKey('cerebras_key_primary', process.env.CEREBRAS_API_KEY);
+  pushKey('cerebras_key_secondary', process.env.CEREBRAS_KEY);
+
+  // Bulk list env vars
+  let bulkIdx = 1;
+  for (const bulkRaw of [process.env.CEREBRAS_KEYS || '', process.env.CEREBRAS_API_KEYS || '']) {
+    if (!bulkRaw.trim()) continue;
+    for (const token of bulkRaw.split(/[\s,;]+/).map((t) => t.trim()).filter(Boolean)) {
+      const prevLen = keys.length;
+      pushKey(`cerebras_key_pool_${bulkIdx}`, token);
+      if (keys.length > prevLen) bulkIdx += 1;
+    }
+  }
+
+  return keys;
+}
+
+export function isCerebrasConfigured(): boolean {
+  return loadCerebrasApiKeysFromEnv().length > 0;
+}
+
 export function hasIndependentFallbackConfigured(): boolean {
   const key = (process.env.XAI_API_KEY || '').trim();
-  return (XAI_CONFIG.enabledAsIndependentFallback && Boolean(key) && !PLACEHOLDER_RE.test(key)) || isGeminiConfigured();
+  return (
+    (XAI_CONFIG.enabledAsIndependentFallback && Boolean(key) && !PLACEHOLDER_RE.test(key)) ||
+    isGeminiConfigured() ||
+    isCerebrasConfigured()
+  );
 }
 
 export function validateAiEnvironmentAtStartup(): {
@@ -260,12 +354,15 @@ export function validateAiEnvironmentAtStartup(): {
   groqCredentialCount: number;
   groqFreeCredentialCount: number;
   groqPaidCredentialCount: number;
+  cerebrasCredentialCount: number;
+  cerebrasConfigured: boolean;
   primaryModel: string;
   secondaryModel: string;
   geminiConfigured: boolean;
   independentFallbackAvailable: boolean;
 } {
   const creds = loadGroqCredentialsFromEnv();
+  const cerebrasCreds = loadCerebrasApiKeysFromEnv();
   const freeCount = creds.filter((c) => c.pool === 'free').length;
   const paidCount = creds.filter((c) => c.pool === 'paid').length;
   const summary = {
@@ -273,15 +370,17 @@ export function validateAiEnvironmentAtStartup(): {
     groqCredentialCount: creds.length,
     groqFreeCredentialCount: freeCount,
     groqPaidCredentialCount: paidCount,
+    cerebrasCredentialCount: cerebrasCreds.length,
+    cerebrasConfigured: cerebrasCreds.length > 0,
     primaryModel: GROQ_CONFIG.primaryModel,
     secondaryModel: GROQ_CONFIG.secondaryModel,
     geminiConfigured: isGeminiConfigured(),
     independentFallbackAvailable: hasIndependentFallbackConfigured(),
   };
 
-  if (creds.length === 0 && !summary.geminiConfigured) {
+  if (creds.length === 0 && !summary.geminiConfigured && !summary.cerebrasConfigured) {
     console.warn(
-      '[AI Config] No GROQ_KEYS, GROQ_API_KEYS, GROQ_API_KEY_1..N, GROQ_PAID_API_KEY, or GEMINI_API_KEY configured. Set keys in environment variables to enable live inference.'
+      '[AI Config] No GROQ_KEYS, GROQ_API_KEY_1..N, CEREBRAS_API_KEY, or GEMINI_API_KEY configured. Set keys in environment variables to enable live inference.'
     );
   } else {
     console.info('[AI Config] Initialized', JSON.stringify(summary));

@@ -2,6 +2,7 @@ import { ChangeEvent, FormEvent, memo, useCallback, useEffect, useMemo, useRef, 
 import {
   AssessmentPreference,
   ConversationMessage,
+  ExamSetupPreset,
   LearningState,
   LearningStyle,
   LessonActionMode,
@@ -20,6 +21,10 @@ import { getLearningStyleLabel, LEARNING_STYLE_OPTIONS } from '../lib/onboarding
 import { DiagramCard } from '../components/DiagramCard';
 import { MarkdownRenderer } from '../components/MarkdownRenderer';
 import { SmartErrorBanner } from '../components/SmartErrorBanner';
+import { StudySpaceGuideCard } from '../components/StudySpaceGuideCard';
+import { TopicVideoPanel } from '../components/TopicVideoPanel';
+import { VisualStorySlides } from '../components/VisualStorySlides';
+import { stopGlobalSpeech, useSpeechReader } from '../lib/speechReader';
 
 interface LearningWorkspaceViewProps {
   workspace: Workspace;
@@ -36,7 +41,7 @@ interface LearningWorkspaceViewProps {
   onBack: () => void;
   onUpdateWorkspace: (updated: Workspace) => void;
   onDeleteWorkspace?: (workspaceId: string) => void;
-  onOpenExamSetup: () => void;
+  onOpenExamSetup: (preset?: ExamSetupPreset) => void;
   onFeedbackMilestone?: (ctx: {
     triggerSource: 'lesson_complete' | 'ai_session';
     courseTitle: string;
@@ -111,6 +116,8 @@ interface MessageRowProps {
   onRetryMessage: (msgId: string) => void;
   onEditAndResendUserMessage: (msgId: string, newText: string) => void;
   onReportMessage: (msgId: string, reason: string) => void;
+  onOpenVideoDrawer: () => void;
+  onSimplifyLesson: (topicTitle?: string) => void;
 }
 
 const ConversationMessageRow = memo(function ConversationMessageRow({
@@ -132,12 +139,16 @@ const ConversationMessageRow = memo(function ConversationMessageRow({
   onRetryMessage,
   onEditAndResendUserMessage,
   onReportMessage,
+  onOpenVideoDrawer,
+  onSimplifyLesson,
 }: MessageRowProps) {
   const [copiedMsg, setCopiedMsg] = useState(false);
   const [isEditingUser, setIsEditingUser] = useState(false);
   const [editDraft, setEditDraft] = useState(msg.text || '');
   const [showReportMenu, setShowReportMenu] = useState(false);
   const [showModelAnswer, setShowModelAnswer] = useState(false);
+  const [showVisualSlides, setShowVisualSlides] = useState(false);
+  const speech = useSpeechReader(`tutor-msg-${msg.id}`);
 
   const currentTopic = workspace.topics[workspace.currentTopicIndex] || workspace.topics[0];
 
@@ -416,6 +427,19 @@ const ConversationMessageRow = memo(function ConversationMessageRow({
             </span>
             <span className="font-body text-body-sm">{stageLabels[loadingStage]}</span>
           </div>
+        ) : showVisualSlides && status === 'complete' ? (
+          <VisualStorySlides
+            messageId={msg.id}
+            markdown={content}
+            topicTitle={activeTopicObj?.title || workspace.title}
+            isStreaming={isStreaming}
+            onExitSlides={() => setShowVisualSlides(false)}
+            onOpenVideos={onOpenVideoDrawer}
+            onSimplifyEvenMore={() => {
+              setShowVisualSlides(false);
+              onSimplifyLesson(activeTopicObj?.title);
+            }}
+          />
         ) : (
           <MarkdownRenderer content={content} isStreaming={status === 'streaming'} />
         )}
@@ -502,13 +526,94 @@ const ConversationMessageRow = memo(function ConversationMessageRow({
               </div>
             ) : null}
 
-            {/* Tutor Message Utility Bar: Copy, Regenerate, Report */}
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="flex flex-wrap items-center gap-4">
+            {/* Tutor Message Utility Bar: Visual Slides, Listen, Watch Video, Copy, Regenerate, Report */}
+            <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center justify-between gap-2.5 min-w-0">
+              <div className="flex flex-wrap items-center gap-2 min-w-0">
+                {content.length >= 160 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      speech.stop();
+                      setShowVisualSlides((prev) => !prev);
+                    }}
+                    className={`min-h-[34px] inline-flex items-center gap-1.5 rounded-full border px-3 py-1 font-label text-label-sm whitespace-nowrap transition-colors ${
+                      showVisualSlides
+                        ? 'border-light-primary dark:border-dark-primary bg-light-primary/10 dark:bg-dark-primary/20 text-light-primary dark:text-dark-primary'
+                        : 'border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface hover:border-light-primary'
+                    }`}
+                  >
+                    <span className="material-symbols-outlined text-[15px]" aria-hidden="true">
+                      {showVisualSlides ? 'article' : 'view_carousel'}
+                    </span>
+                    <span>{showVisualSlides ? 'Full notes' : 'Visual slides'}</span>
+                  </button>
+                )}
+
+                {speech.supported && content.length >= 40 && !showVisualSlides && (
+                  <div className="inline-flex items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={() => speech.toggle(content)}
+                      className={`min-h-[34px] inline-flex items-center gap-1.5 rounded-full border px-3 py-1 font-label text-label-sm whitespace-nowrap transition-colors ${
+                        speech.isActive
+                          ? 'border-light-primary dark:border-dark-primary bg-light-primary/10 dark:bg-dark-primary/20 text-light-primary dark:text-dark-primary'
+                          : 'border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface hover:border-light-primary'
+                      }`}
+                    >
+                      <span className="material-symbols-outlined text-[15px]" aria-hidden="true">
+                        {speech.isSpeaking ? 'pause_circle' : 'volume_up'}
+                      </span>
+                      <span>
+                        {speech.isSpeaking ? 'Pause audio' : speech.isPaused ? 'Resume' : 'Listen'}
+                      </span>
+                    </button>
+                    {speech.isActive && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const nextRate = speech.rate < 1 ? 1 : speech.rate < 1.25 ? 1.25 : 0.85;
+                            speech.setRate(nextRate, content);
+                          }}
+                          title="Change playback speed"
+                          className="min-h-[34px] rounded-full border border-light-outline-variant dark:border-dark-outline-variant px-2.5 py-1 font-mono text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-primary whitespace-nowrap"
+                        >
+                          {speech.rate}×
+                        </button>
+                        <button
+                          type="button"
+                          onClick={speech.stop}
+                          aria-label="Stop listening"
+                          className="inline-flex items-center justify-center w-8 h-8 rounded-full border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface-variant hover:text-light-on-surface"
+                        >
+                          <span className="material-symbols-outlined text-[14px]" aria-hidden="true">
+                            stop
+                          </span>
+                        </button>
+                      </>
+                    )}
+                  </div>
+                )}
+
+                {content.length >= 160 && (
+                  <button
+                    type="button"
+                    onClick={onOpenVideoDrawer}
+                    className="min-h-[34px] inline-flex items-center gap-1.5 rounded-full border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container px-3 py-1 font-label text-label-sm text-light-on-surface dark:text-dark-on-surface hover:border-light-primary whitespace-nowrap"
+                  >
+                    <span className="material-symbols-outlined text-[15px] text-light-secondary dark:text-dark-secondary" aria-hidden="true">
+                      smart_display
+                    </span>
+                    <span>Watch video</span>
+                  </button>
+                )}
+              </div>
+
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 pt-0.5 sm:pt-0">
                 <button
                   type="button"
                   onClick={() => handleCopyText(content)}
-                  className="inline-flex items-center gap-1 font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-primary dark:hover:text-dark-primary"
+                  className="min-h-[32px] inline-flex items-center gap-1 font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-primary dark:hover:text-dark-primary whitespace-nowrap"
                 >
                   <span className="material-symbols-outlined text-[15px]" aria-hidden="true">
                     {copiedMsg ? 'check' : 'content_copy'}
@@ -519,7 +624,7 @@ const ConversationMessageRow = memo(function ConversationMessageRow({
                   type="button"
                   disabled={isStreaming}
                   onClick={() => onRetryMessage(msg.id)}
-                  className="inline-flex items-center gap-1 font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-primary dark:hover:text-dark-primary disabled:opacity-50"
+                  className="min-h-[32px] inline-flex items-center gap-1 font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-primary dark:hover:text-dark-primary disabled:opacity-50 whitespace-nowrap"
                 >
                   <span className="material-symbols-outlined text-[15px]" aria-hidden="true">
                     refresh
@@ -527,7 +632,7 @@ const ConversationMessageRow = memo(function ConversationMessageRow({
                   <span>Regenerate</span>
                 </button>
                 {msg.reported ? (
-                  <span className="inline-flex items-center gap-1 font-label text-label-sm text-light-secondary dark:text-dark-secondary">
+                  <span className="min-h-[32px] inline-flex items-center gap-1 font-label text-label-sm text-light-secondary dark:text-dark-secondary whitespace-nowrap">
                     <span className="material-symbols-outlined text-[14px]" aria-hidden="true">
                       flag
                     </span>
@@ -537,7 +642,7 @@ const ConversationMessageRow = memo(function ConversationMessageRow({
                   <button
                     type="button"
                     onClick={() => setShowReportMenu((prev) => !prev)}
-                    className="inline-flex items-center gap-1 font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-secondary dark:hover:text-dark-secondary"
+                    className="min-h-[32px] inline-flex items-center gap-1 font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-secondary dark:hover:text-dark-secondary whitespace-nowrap"
                   >
                     <span className="material-symbols-outlined text-[15px]" aria-hidden="true">
                       flag
@@ -1060,9 +1165,9 @@ export function LearningWorkspaceView({
   const [materialDrawerError, setMaterialDrawerError] = useState<FriendlyErrorInfo | null>(null);
   const [userScrolledUp, setUserScrolledUp] = useState(false);
   const [showReturnBanner, setShowReturnBanner] = useState(false);
-  const [showQuickTip, setShowQuickTip] = useState(() => {
+  const [showStudyGuide, setShowStudyGuide] = useState(() => {
     try {
-      return window.localStorage.getItem('apexstudy_dismissed_workspace_tip') !== '1';
+      return window.localStorage.getItem('apexstudy_study_guide_dismissed_v1') !== '1';
     } catch {
       return true;
     }
@@ -1073,8 +1178,23 @@ export function LearningWorkspaceView({
   const [confirmClearChat, setConfirmClearChat] = useState(false);
   const [confirmDeleteSpace, setConfirmDeleteSpace] = useState(false);
 
-  const [activeDrawer, setActiveDrawer] = useState<'none' | 'outline' | 'materials' | 'settings'>('none');
+  const [activeDrawer, setActiveDrawer] = useState<'none' | 'outline' | 'materials' | 'videos' | 'settings'>('none');
   const [showMobileMenu, setShowMobileMenu] = useState(false);
+  const [showInlineVideo, setShowInlineVideo] = useState(false);
+  const [easyMode, setEasyMode] = useState<boolean>(() => {
+    try {
+      return window.localStorage.getItem('apexstudy_easy_mode') === '1';
+    } catch {
+      return false;
+    }
+  });
+  const [showEasyModeOffer, setShowEasyModeOffer] = useState(false);
+
+  useEffect(() => {
+    return () => {
+      stopGlobalSpeech();
+    };
+  }, [workspace.id]);
   const [attachedImage, setAttachedImage] = useState<{
     name: string;
     base64: string;
@@ -1103,6 +1223,7 @@ export function LearningWorkspaceView({
   workspaceRef.current = workspace;
 
   const userScrolledUpRef = useRef(false);
+  const prevMessageCountRef = useRef(workspace.messages.length);
   const abortControllerRef = useRef<AbortController | null>(null);
   const lastStreamArgsRef = useRef<Map<string, StreamTutorRequest>>(new Map());
   const revisionConsumedRef = useRef(false);
@@ -1110,6 +1231,37 @@ export function LearningWorkspaceView({
   const currentTopic = workspace.topics[workspace.currentTopicIndex] || workspace.topics[0];
   const allTopicsCompleted = workspace.topics.length > 0 && workspace.topics.every((t) => t.status === 'completed');
   const hasLessonStarted = workspace.messages.some((m) => m.kind !== 'orientation');
+
+  const currentTopicParts = currentTopic?.parts || [];
+  const activePartIdx =
+    currentTopicParts.length > 0 && typeof currentTopic?.currentPartIndex === 'number'
+      ? Math.min(Math.max(0, currentTopic.currentPartIndex), currentTopicParts.length - 1)
+      : 0;
+  const activeSubTopicTitle =
+    currentTopicParts[activePartIdx] || currentTopic?.title || workspace.title;
+
+  const currentTopicLearntSet = useMemo(() => {
+    const set = new Set<number>(Array.isArray(currentTopic?.completedParts) ? currentTopic.completedParts : []);
+    if (!currentTopic) return set;
+    const total = currentTopicParts.length;
+    if (currentTopic.status === 'completed') {
+      if (total > 0) {
+        for (let i = 0; i < total; i++) set.add(i);
+      } else {
+        set.add(0);
+      }
+    } else if (typeof currentTopic.currentPartIndex === 'number' && currentTopic.currentPartIndex > 0) {
+      for (let i = 0; i < currentTopic.currentPartIndex; i++) {
+        set.add(i);
+      }
+    }
+    return set;
+  }, [currentTopic, currentTopicParts.length]);
+
+  useEffect(() => {
+    // Collapse inline video strip whenever topic or sub-topic changes to save mobile data
+    setShowInlineVideo(false);
+  }, [currentTopic?.id, activePartIdx]);
 
   const applyWorkspaceUpdate = useCallback(
     (updater: (latest: Workspace) => Workspace) => {
@@ -1157,28 +1309,78 @@ export function LearningWorkspaceView({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [workspace.id]);
 
-  // Track user scroll position so we never yank them downward if they scroll up to re-read
+  const handleDismissStudyGuide = useCallback(() => {
+    setShowStudyGuide(false);
+    try {
+      window.localStorage.setItem('apexstudy_study_guide_dismissed_v1', '1');
+    } catch {
+      // ignore storage errors
+    }
+  }, []);
+
+  const handleToggleStudyGuide = useCallback(() => {
+    setShowStudyGuide((prev) => {
+      const next = !prev;
+      try {
+        if (next) {
+          window.localStorage.removeItem('apexstudy_study_guide_dismissed_v1');
+        } else {
+          window.localStorage.setItem('apexstudy_study_guide_dismissed_v1', '1');
+        }
+      } catch {
+        // ignore storage errors
+      }
+      if (next) {
+        window.requestAnimationFrame(() => {
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        });
+      }
+      return next;
+    });
+  }, []);
+
+  // Track user scroll position so we never yank them downward and always offer "Jump to latest"
   useEffect(() => {
-    const handleScroll = () => {
-      const doc = document.documentElement;
-      const distanceFromBottom = doc.scrollHeight - (window.scrollY + window.innerHeight);
-      if (distanceFromBottom > 96) {
+    const checkScrollPosition = () => {
+      const scrollHeight = Math.max(
+        document.documentElement.scrollHeight,
+        document.body.scrollHeight
+      );
+      const distanceFromBottom = scrollHeight - (window.scrollY + window.innerHeight);
+      if (distanceFromBottom > 140) {
         userScrolledUpRef.current = true;
         setUserScrolledUp(true);
-      } else if (distanceFromBottom <= 48) {
+      } else if (distanceFromBottom <= 60) {
         userScrolledUpRef.current = false;
         setUserScrolledUp(false);
       }
     };
-    window.addEventListener('scroll', handleScroll, { passive: true });
-    return () => window.removeEventListener('scroll', handleScroll);
-  }, []);
 
-  // Scroll to bottom on message count increase when user hasn't scrolled up
+    checkScrollPosition();
+    const timer = window.setTimeout(checkScrollPosition, 220);
+    window.addEventListener('scroll', checkScrollPosition, { passive: true });
+    window.addEventListener('resize', checkScrollPosition, { passive: true });
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener('scroll', checkScrollPosition);
+      window.removeEventListener('resize', checkScrollPosition);
+    };
+  }, [workspace.messages.length, showStudyGuide]);
+
+  // Scroll to bottom when new messages arrive (and on initial entry only if the Study Space guide is already hidden)
   useEffect(() => {
-    if (!userScrolledUpRef.current) {
-      bottomRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
+    const prevCount = prevMessageCountRef.current;
+    const currentCount = workspace.messages.length;
+    prevMessageCountRef.current = currentCount;
+
+    if (currentCount > prevCount) {
+      if (!userScrolledUpRef.current) {
+        bottomRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
+      }
+    } else if (!showStudyGuide && currentCount > 1) {
+      bottomRef.current?.scrollIntoView({ behavior: 'auto', block: 'end' });
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [workspace.messages.length]);
 
   // Abort active SSE connection on unmount
@@ -1227,6 +1429,7 @@ export function LearningWorkspaceView({
       const enrichedRequest: StreamTutorRequest = {
         ...request,
         learningStyle: request.learningStyle || learningStyle || 'step_by_step',
+        easyMode: typeof request.easyMode === 'boolean' ? request.easyMode : easyMode,
         studyGoal: request.studyGoal || studyGoal,
         topicStatus: request.topicStatus || targetTopicBefore?.status,
         topicParts: request.topicParts ?? targetTopicBefore?.parts,
@@ -1409,8 +1612,13 @@ export function LearningWorkspaceView({
             if (finalTopicIdx !== targetTopicIdx) {
               lessonTopicAdvanced = true;
               if (idx === targetTopicIdx) {
+                const allPartIdxs =
+                  Array.isArray(t.parts) && t.parts.length > 0
+                    ? t.parts.map((_, pIdx) => pIdx)
+                    : [0];
                 return {
                   ...t,
+                  completedParts: allPartIdxs,
                   status: 'completed' as const,
                   masteryPercent: Math.max(t.masteryPercent || 0, 90),
                 };
@@ -1435,11 +1643,32 @@ export function LearningWorkspaceView({
                 ? Math.min(88, Math.round(((nextPartIndex + 1) / nextParts.length) * 85))
                 : undefined;
 
+            const mergedCompletedParts = new Set<number>(
+              Array.isArray(t.completedParts) ? t.completedParts : []
+            );
+            if (typeof nextPartIndex === 'number' && nextPartIndex > 0) {
+              for (let p = 0; p < nextPartIndex; p++) {
+                mergedCompletedParts.add(p);
+              }
+            }
+            if (streamStateMeta.evaluationPassed && typeof nextPartIndex === 'number') {
+              mergedCompletedParts.add(nextPartIndex);
+            }
+            if (streamStateMeta.topicCompleted) {
+              if (nextParts && nextParts.length > 0) {
+                nextParts.forEach((_, pIdx) => mergedCompletedParts.add(pIdx));
+              } else {
+                mergedCompletedParts.add(0);
+              }
+            }
+            const nextCompletedParts = Array.from(mergedCompletedParts).sort((a, b) => a - b);
+
             if (streamStateMeta.topicCompleted) {
               return {
                 ...t,
                 parts: nextParts,
                 currentPartIndex: nextPartIndex,
+                completedParts: nextCompletedParts,
                 status: 'completed' as const,
                 masteryPercent: Math.max(t.masteryPercent || 0, 90),
               };
@@ -1453,6 +1682,7 @@ export function LearningWorkspaceView({
                 ...t,
                 parts: nextParts,
                 currentPartIndex: nextPartIndex,
+                completedParts: nextCompletedParts,
                 status: t.status === 'completed' ? ('completed' as const) : ('in_progress' as const),
                 masteryPercent: nextMastery,
               };
@@ -1462,6 +1692,7 @@ export function LearningWorkspaceView({
                 ...t,
                 parts: nextParts,
                 currentPartIndex: nextPartIndex,
+                completedParts: nextCompletedParts,
                 status: t.status === 'completed' ? ('completed' as const) : ('in_progress' as const),
                 masteryPercent: Math.max(t.masteryPercent || 0, partProgressMastery || 35),
               };
@@ -1634,7 +1865,7 @@ export function LearningWorkspaceView({
         }
       }
     },
-    [applyWorkspaceUpdate, learningStyle, studentId, studyGoal]
+    [applyWorkspaceUpdate, easyMode, learningStyle, studentId, studyGoal]
   );
 
   // Trigger streamed targeted revision if routed here from Practice Exam AI Review
@@ -2247,6 +2478,34 @@ export function LearningWorkspaceView({
   }, [applyWorkspaceUpdate, isRefreshingOutline, isStreaming]);
 
   const handleOpenOutlineDrawer = useCallback(() => setActiveDrawer('outline'), []);
+  const handleOpenVideoDrawer = useCallback(() => setActiveDrawer('videos'), []);
+  const handleSimplifyLesson = useCallback(
+    (topicTitle?: string) => {
+      setShowEasyModeOffer(false);
+      const target = topicTitle || currentTopic?.title || workspaceRef.current.title;
+      sendStudentPrompt(
+        `I'm feeling tired and stressed right now. Give me a super simple 30-second gist of "${target}" using one everyday Nigerian analogy, 3 ultra-short bullet takeaways, and zero heavy jargon.`
+      );
+    },
+    [currentTopic?.title, sendStudentPrompt]
+  );
+
+  const handleToggleEasyMode = useCallback(() => {
+    setEasyMode((prev) => {
+      const next = !prev;
+      try {
+        window.localStorage.setItem('apexstudy_easy_mode', next ? '1' : '0');
+      } catch {
+        // ignore storage restrictions
+      }
+      if (next && hasLessonStarted) {
+        setShowEasyModeOffer(true);
+      } else {
+        setShowEasyModeOffer(false);
+      }
+      return next;
+    });
+  }, [hasLessonStarted]);
 
   return (
     <div className="min-h-screen flex flex-col bg-light-surface dark:bg-dark-surface">
@@ -2297,7 +2556,7 @@ export function LearningWorkspaceView({
                     type="button"
                     onClick={() => setIsEditingTitle(true)}
                     aria-label="Rename study space"
-                    className="hidden md:inline-flex items-center justify-center w-7 h-7 rounded-full text-light-outline transition-colors duration-state-change ease-state-change hover:bg-light-surface-container hover:text-light-on-surface shrink-0"
+                    className="hidden lg:inline-flex items-center justify-center w-7 h-7 rounded-full text-light-outline transition-colors duration-state-change ease-state-change hover:bg-light-surface-container hover:text-light-on-surface shrink-0"
                   >
                     <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
                       edit
@@ -2309,12 +2568,30 @@ export function LearningWorkspaceView({
           </div>
 
           <nav aria-label="Study Space tools" className="flex items-center shrink-0">
-            {/* Desktop Tool Controls */}
-            <div className="hidden md:flex items-center gap-2">
+            {/* Desktop Tool Controls (>= 1024px) */}
+            <div className="hidden lg:flex items-center gap-1.5 xl:gap-2">
+              <button
+                type="button"
+                role="switch"
+                aria-checked={easyMode}
+                onClick={handleToggleEasyMode}
+                title={easyMode ? 'Easy Mode is On — simpler language & analogies' : 'Turn on Easy Mode for simpler, jargon-free explanations'}
+                className={`inline-flex items-center justify-center gap-1.5 rounded-full border px-3 xl:px-3.5 py-1.5 font-label text-label-md transition-colors duration-state-change ease-state-change whitespace-nowrap shrink-0 ${
+                  easyMode
+                    ? 'border-amber-600/45 dark:border-amber-400/50 bg-amber-500/12 dark:bg-amber-400/15 text-amber-900 dark:text-amber-200'
+                    : 'border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-low hover:text-light-on-surface'
+                }`}
+              >
+                <span className="material-symbols-outlined text-[17px]" aria-hidden="true">
+                  lightbulb
+                </span>
+                <span>{easyMode ? 'Easy: On' : 'Easy Mode'}</span>
+              </button>
+
               <button
                 type="button"
                 onClick={() => setActiveDrawer((d) => (d === 'outline' ? 'none' : 'outline'))}
-                className="inline-flex items-center justify-center gap-2 rounded-full border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface px-4 py-1.5 font-label text-label-lg transition-colors duration-state-change ease-state-change hover:bg-light-surface-container-low whitespace-nowrap"
+                className="inline-flex items-center justify-center gap-1.5 rounded-full border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface px-3.5 py-1.5 font-label text-label-md xl:text-label-lg transition-colors duration-state-change ease-state-change hover:bg-light-surface-container-low whitespace-nowrap"
               >
                 <span className="material-symbols-outlined text-[18px] text-light-on-surface-variant" aria-hidden="true">
                   list_alt
@@ -2325,7 +2602,7 @@ export function LearningWorkspaceView({
               <button
                 type="button"
                 onClick={() => setActiveDrawer((d) => (d === 'materials' ? 'none' : 'materials'))}
-                className="inline-flex items-center justify-center gap-2 rounded-full border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface px-4 py-1.5 font-label text-label-lg transition-colors duration-state-change ease-state-change hover:bg-light-surface-container-low whitespace-nowrap"
+                className="inline-flex items-center justify-center gap-1.5 rounded-full border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface px-3.5 py-1.5 font-label text-label-md xl:text-label-lg transition-colors duration-state-change ease-state-change hover:bg-light-surface-container-low whitespace-nowrap"
               >
                 <span className="material-symbols-outlined text-[18px] text-light-on-surface-variant" aria-hidden="true">
                   folder_open
@@ -2341,8 +2618,19 @@ export function LearningWorkspaceView({
 
               <button
                 type="button"
-                onClick={onOpenExamSetup}
-                className="inline-flex items-center justify-center gap-2 rounded-full border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface px-4 py-1.5 font-label text-label-lg transition-colors duration-state-change ease-state-change hover:bg-light-surface-container-low whitespace-nowrap"
+                onClick={() => setActiveDrawer((d) => (d === 'videos' ? 'none' : 'videos'))}
+                className="inline-flex items-center justify-center gap-1.5 rounded-full border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface px-3.5 py-1.5 font-label text-label-md xl:text-label-lg transition-colors duration-state-change ease-state-change hover:bg-light-surface-container-low whitespace-nowrap"
+              >
+                <span className="material-symbols-outlined text-[18px] text-light-secondary dark:text-dark-secondary" aria-hidden="true">
+                  smart_display
+                </span>
+                <span>Videos</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => onOpenExamSetup()}
+                className="inline-flex items-center justify-center gap-1.5 rounded-full border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface px-3.5 py-1.5 font-label text-label-md xl:text-label-lg transition-colors duration-state-change ease-state-change hover:bg-light-surface-container-low whitespace-nowrap"
               >
                 <span className="material-symbols-outlined text-[18px] text-light-primary dark:text-dark-primary" aria-hidden="true">
                   quiz
@@ -2355,19 +2643,38 @@ export function LearningWorkspaceView({
                   type="button"
                   onClick={() => setConfirmClearChat(true)}
                   aria-label="Clear chat and start fresh"
-                  className="inline-flex items-center justify-center gap-1.5 rounded-full border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container text-light-on-surface-variant dark:text-dark-on-surface-variant px-3.5 py-1.5 font-label text-label-lg transition-colors duration-state-change ease-state-change hover:bg-light-surface-container-low hover:text-light-on-surface whitespace-nowrap"
+                  title="Clear chat and start fresh"
+                  className="inline-flex items-center justify-center gap-1.5 rounded-full border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container text-light-on-surface-variant dark:text-dark-on-surface-variant px-2.5 xl:px-3.5 py-1.5 font-label text-label-md transition-colors duration-state-change ease-state-change hover:bg-light-surface-container-low hover:text-light-on-surface whitespace-nowrap"
                 >
                   <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
                     restart_alt
                   </span>
-                  <span className="hidden lg:inline">Clear chat</span>
+                  <span className="hidden xl:inline">Clear chat</span>
                 </button>
               )}
 
               <button
                 type="button"
+                onClick={handleToggleStudyGuide}
+                aria-label={showStudyGuide ? 'Hide Study Space guide' : 'Show Study Space guide'}
+                aria-pressed={showStudyGuide}
+                title={showStudyGuide ? 'Hide Study Space guide' : 'How this Study Space works'}
+                className={`inline-flex items-center justify-center w-9 h-9 rounded-full transition-colors duration-state-change ease-state-change ${
+                  showStudyGuide
+                    ? 'bg-light-primary/12 dark:bg-dark-primary/20 text-light-primary dark:text-dark-primary'
+                    : 'text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container dark:hover:bg-dark-surface-container'
+                }`}
+              >
+                <span className="material-symbols-outlined text-[20px]" aria-hidden="true">
+                  help
+                </span>
+              </button>
+
+              <button
+                type="button"
                 onClick={() => setActiveDrawer((d) => (d === 'settings' ? 'none' : 'settings'))}
                 aria-label="Study Space settings"
+                title="Study Space settings"
                 className="inline-flex items-center justify-center w-9 h-9 rounded-full text-light-on-surface-variant dark:text-dark-on-surface-variant transition-colors duration-state-change ease-state-change hover:bg-light-surface-container dark:hover:bg-dark-surface-container"
               >
                 <span className="material-symbols-outlined text-[20px]" aria-hidden="true">
@@ -2376,8 +2683,30 @@ export function LearningWorkspaceView({
               </button>
             </div>
 
-            {/* Mobile Tool Icon Strip (Stitch course_learning_conversation_mobile) */}
-            <div className="flex md:hidden items-center gap-0.5 relative" ref={mobileMenuRef}>
+            {/* Mobile & Tablet Tool Strip (< 1024px) */}
+            <div className="flex lg:hidden items-center gap-1 relative" ref={mobileMenuRef}>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={easyMode}
+                aria-label={easyMode ? 'Easy Mode is On. Tap to turn off' : 'Turn on Easy Mode'}
+                onClick={() => {
+                  setShowMobileMenu(false);
+                  handleToggleEasyMode();
+                }}
+                className={`inline-flex items-center justify-center gap-1 rounded-full border px-2.5 sm:px-3 h-8 sm:h-9 font-label text-[11.5px] sm:text-label-md transition-colors whitespace-nowrap shrink-0 ${
+                  easyMode
+                    ? 'border-amber-600/45 dark:border-amber-400/50 bg-amber-500/12 dark:bg-amber-400/15 text-amber-900 dark:text-amber-200 font-semibold'
+                    : 'border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container text-light-on-surface-variant dark:text-dark-on-surface-variant'
+                }`}
+              >
+                <span className="material-symbols-outlined text-[15px] sm:text-[16px]" aria-hidden="true">
+                  lightbulb
+                </span>
+                <span>{easyMode ? 'Easy On' : 'Easy'}</span>
+              </button>
+
+              {/* Outline visible directly on tablets (>= 640px); tucked into More menu on narrow phones so the course title never crushes */}
               <button
                 type="button"
                 aria-label="View outline"
@@ -2385,11 +2714,27 @@ export function LearningWorkspaceView({
                   setShowMobileMenu(false);
                   setActiveDrawer((d) => (d === 'outline' ? 'none' : 'outline'));
                 }}
-                className="inline-flex items-center justify-center w-10 h-10 rounded-full text-light-on-surface-variant dark:text-dark-on-surface-variant transition-colors duration-state-change ease-state-change hover:bg-light-surface-container dark:hover:bg-dark-surface-container"
+                className="hidden sm:inline-flex items-center justify-center gap-1.5 rounded-full md:border md:border-light-outline-variant md:dark:border-dark-outline-variant md:bg-light-surface-container-lowest md:dark:bg-dark-surface-container w-9 h-9 md:w-auto md:px-3 text-light-on-surface-variant md:text-light-on-surface dark:text-dark-on-surface-variant md:dark:text-dark-on-surface font-label text-label-md transition-colors duration-state-change ease-state-change hover:bg-light-surface-container dark:hover:bg-dark-surface-container whitespace-nowrap"
               >
-                <span className="material-symbols-outlined text-[20px]" aria-hidden="true">
+                <span className="material-symbols-outlined text-[19px]" aria-hidden="true">
                   list_alt
                 </span>
+                <span className="hidden md:inline">Outline</span>
+              </button>
+
+              <button
+                type="button"
+                aria-label="Watch topic videos"
+                onClick={() => {
+                  setShowMobileMenu(false);
+                  setActiveDrawer((d) => (d === 'videos' ? 'none' : 'videos'));
+                }}
+                className="inline-flex items-center justify-center gap-1.5 rounded-full md:border md:border-light-outline-variant md:dark:border-dark-outline-variant md:bg-light-surface-container-lowest md:dark:bg-dark-surface-container w-9 h-9 md:w-auto md:px-3 text-light-secondary dark:text-dark-secondary font-label text-label-md transition-colors duration-state-change ease-state-change hover:bg-light-surface-container dark:hover:bg-dark-surface-container whitespace-nowrap"
+              >
+                <span className="material-symbols-outlined text-[20px] md:text-[18px]" aria-hidden="true">
+                  smart_display
+                </span>
+                <span className="hidden md:inline text-light-on-surface dark:text-dark-on-surface">Videos</span>
               </button>
 
               <button
@@ -2399,19 +2744,39 @@ export function LearningWorkspaceView({
                   setShowMobileMenu(false);
                   onOpenExamSetup();
                 }}
-                className="inline-flex items-center justify-center w-10 h-10 rounded-full text-light-primary dark:text-dark-primary transition-colors duration-state-change ease-state-change hover:bg-light-surface-container dark:hover:bg-dark-surface-container"
+                className="inline-flex items-center justify-center gap-1.5 rounded-full md:border md:border-light-outline-variant md:dark:border-dark-outline-variant md:bg-light-surface-container-lowest md:dark:bg-dark-surface-container w-9 h-9 md:w-auto md:px-3 text-light-primary dark:text-dark-primary font-label text-label-md transition-colors duration-state-change ease-state-change hover:bg-light-surface-container dark:hover:bg-dark-surface-container whitespace-nowrap"
+              >
+                <span className="material-symbols-outlined text-[20px] md:text-[18px]" aria-hidden="true">
+                  quiz
+                </span>
+                <span className="hidden md:inline text-light-on-surface dark:text-dark-on-surface">Exam</span>
+              </button>
+
+              <button
+                type="button"
+                aria-label={showStudyGuide ? 'Hide Study Space guide' : 'Show Study Space guide'}
+                aria-pressed={showStudyGuide}
+                onClick={() => {
+                  setShowMobileMenu(false);
+                  handleToggleStudyGuide();
+                }}
+                className={`hidden sm:inline-flex items-center justify-center w-9 h-9 rounded-full transition-colors duration-state-change ease-state-change ${
+                  showStudyGuide
+                    ? 'bg-light-primary/12 dark:bg-dark-primary/20 text-light-primary dark:text-dark-primary'
+                    : 'text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container dark:hover:bg-dark-surface-container'
+                }`}
               >
                 <span className="material-symbols-outlined text-[20px]" aria-hidden="true">
-                  quiz
+                  help
                 </span>
               </button>
 
               <button
                 type="button"
-                aria-label="Materials and study space settings"
+                aria-label="More study space tools and settings"
                 aria-expanded={showMobileMenu}
                 onClick={() => setShowMobileMenu((open) => !open)}
-                className="inline-flex items-center justify-center w-10 h-10 rounded-full text-light-on-surface-variant dark:text-dark-on-surface-variant transition-colors duration-state-change ease-state-change hover:bg-light-surface-container dark:hover:bg-dark-surface-container"
+                className="inline-flex items-center justify-center w-9 h-9 rounded-full text-light-on-surface-variant dark:text-dark-on-surface-variant transition-colors duration-state-change ease-state-change hover:bg-light-surface-container dark:hover:bg-dark-surface-container"
               >
                 <span className="material-symbols-outlined text-[20px]" aria-hidden="true">
                   more_vert
@@ -2422,8 +2787,23 @@ export function LearningWorkspaceView({
                 <div
                   role="menu"
                   aria-label="More study space options"
-                  className="absolute right-0 top-12 z-40 w-56 max-w-[calc(100vw-1rem)] rounded-md bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant shadow-lg py-1.5 flex flex-col"
+                  className="absolute right-0 top-12 z-40 w-60 max-w-[calc(100vw-1rem)] rounded-md bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant shadow-lg py-1.5 flex flex-col"
                 >
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setShowMobileMenu(false);
+                      setActiveDrawer('outline');
+                    }}
+                    className="sm:hidden px-4 py-2.5 text-left flex items-center gap-2.5 font-body text-body-md text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container"
+                  >
+                    <span className="material-symbols-outlined text-[18px] text-light-on-surface-variant" aria-hidden="true">
+                      list_alt
+                    </span>
+                    <span>Course outline</span>
+                  </button>
+
                   <button
                     type="button"
                     role="menuitem"
@@ -2442,6 +2822,21 @@ export function LearningWorkspaceView({
                     <span className="rounded-full bg-light-surface-container dark:bg-dark-surface-container px-2 py-0.5 font-mono text-mono-sm tabular-nums">
                       {workspace.materials.length}
                     </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setShowMobileMenu(false);
+                      handleToggleStudyGuide();
+                    }}
+                    className="px-4 py-2.5 text-left flex items-center gap-2.5 font-body text-body-md text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container"
+                  >
+                    <span className="material-symbols-outlined text-[18px] text-light-primary dark:text-dark-primary" aria-hidden="true">
+                      help
+                    </span>
+                    <span>{showStudyGuide ? 'Hide Study Space guide' : 'Study Space guide'}</span>
                   </button>
 
                   <button
@@ -2497,17 +2892,28 @@ export function LearningWorkspaceView({
         </div>
       </header>
 
-      {/* Slide-over Compact Secondary Drawers (Outline / Materials / Settings) */}
+      {/* Slide-over Compact Secondary Drawers (Outline / Materials / Videos / Settings) */}
       {activeDrawer !== 'none' && (
-        <div className="fixed inset-0 z-40 flex justify-end bg-black/25">
-          <div className="w-full max-w-[92vw] sm:max-w-md bg-light-surface-container-lowest dark:bg-dark-surface-container-low border-l border-light-outline-variant dark:border-dark-outline-variant h-full flex flex-col">
-            <div className="px-4 sm:px-6 h-14 sm:h-16 border-b border-light-outline-variant dark:border-dark-outline-variant flex items-center justify-between">
+        <div
+          className="fixed inset-0 z-40 flex justify-end bg-black/30"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setActiveDrawer('none');
+          }}
+        >
+          <div
+            className={`w-full max-w-[94vw] ${
+              activeDrawer === 'videos' ? 'sm:max-w-lg' : 'sm:max-w-md'
+            } bg-light-surface-container-lowest dark:bg-dark-surface-container-low border-l border-light-outline-variant dark:border-dark-outline-variant h-full flex flex-col shadow-xl`}
+          >
+            <div className="px-4 sm:px-6 h-14 sm:h-16 border-b border-light-outline-variant dark:border-dark-outline-variant flex items-center justify-between shrink-0">
               <h2 className="font-headline text-headline-sm text-light-on-surface dark:text-dark-on-surface">
                 {activeDrawer === 'outline'
                   ? 'Course outline & progress'
                   : activeDrawer === 'materials'
                     ? 'Course materials'
-                    : 'Study Space settings'}
+                    : activeDrawer === 'videos'
+                      ? 'Topic videos'
+                      : 'Study Space settings'}
               </h2>
               <button
                 type="button"
@@ -2521,7 +2927,7 @@ export function LearningWorkspaceView({
               </button>
             </div>
 
-            <div className="flex-1 overflow-y-auto p-4 sm:p-6 flex flex-col gap-4">
+            <div className="flex-1 overflow-y-auto p-4 sm:p-6 pb-[max(1.25rem,env(safe-area-inset-bottom))] flex flex-col gap-4">
               {activeDrawer === 'outline' && (
                 <>
                   <div className="flex flex-wrap items-center justify-between gap-2 pb-1">
@@ -2709,6 +3115,30 @@ export function LearningWorkspaceView({
                     )}
                   </div>
                 </>
+              )}
+
+              {activeDrawer === 'videos' && (
+                <TopicVideoPanel
+                  courseCode={workspace.courseCode}
+                  courseTitle={workspace.title}
+                  topicTitle={currentTopic?.title}
+                  subTopicTitle={activeSubTopicTitle}
+                  onConnectToNotes={(videoTitle, subTopic) => {
+                    setActiveDrawer('none');
+                    if (isStreaming) return;
+                    sendStudentPrompt(
+                      `I just watched "${videoTitle}" on "${subTopic}". Connect this directly to my course notes and highlight the key exam points I must remember.`
+                    );
+                  }}
+                  onTestMeOnThis={(subTopic) => {
+                    setActiveDrawer('none');
+                    onOpenExamSetup({
+                      mode: 'quiz',
+                      topicId: currentTopic?.id,
+                      subTopicTitle: subTopic,
+                    });
+                  }}
+                />
               )}
 
               {activeDrawer === 'settings' && (
@@ -2921,44 +3351,224 @@ export function LearningWorkspaceView({
             </span>
           </div>
         ) : (
-          <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center justify-between gap-1.5 sm:gap-3 pb-3.5 md:pb-4 border-b border-light-outline-variant dark:border-dark-outline-variant">
-            <div className="flex items-center gap-2 sm:gap-2.5 min-w-0">
-              <span className="inline-block md:hidden w-2 h-2 rounded-full bg-accent shrink-0" aria-hidden="true" />
-              <span className="hidden md:inline-block material-symbols-outlined text-[18px] text-light-primary dark:text-dark-primary shrink-0" aria-hidden="true">
-                menu_book
-              </span>
-              <span className="font-label text-label-md text-light-on-surface dark:text-dark-on-surface tabular-nums truncate">
-                Topic {workspace.currentTopicIndex + 1} of {workspace.topics.length} · {currentTopic?.title}
-                {currentTopic?.parts &&
-                currentTopic.parts.length > 0 &&
-                typeof currentTopic.currentPartIndex === 'number'
-                  ? ` · Part ${Math.min(currentTopic.currentPartIndex + 1, currentTopic.parts.length)} of ${currentTopic.parts.length}`
-                  : ''}
-              </span>
+          <div className="flex flex-col gap-3 pb-3.5 md:pb-4 border-b border-light-outline-variant dark:border-dark-outline-variant min-w-0">
+            <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center justify-between gap-1.5 sm:gap-3 min-w-0">
+              <div className="flex items-center gap-2 sm:gap-2.5 min-w-0">
+                <span className="inline-block md:hidden w-2 h-2 rounded-full bg-accent shrink-0" aria-hidden="true" />
+                <span className="hidden md:inline-block material-symbols-outlined text-[18px] text-light-primary dark:text-dark-primary shrink-0" aria-hidden="true">
+                  menu_book
+                </span>
+                <span className="font-label text-label-md text-light-on-surface dark:text-dark-on-surface tabular-nums truncate">
+                  Topic {workspace.currentTopicIndex + 1} of {workspace.topics.length} · {currentTopic?.title}
+                  {currentTopicParts.length > 0
+                    ? ` · Part ${activePartIdx + 1} of ${currentTopicParts.length}`
+                    : ''}
+                </span>
+              </div>
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 pl-4 md:pl-0">
+                {onChangeLearningStyle && (
+                  <button
+                    type="button"
+                    onClick={() => setActiveDrawer('settings')}
+                    className="inline-flex items-center gap-1 font-label text-label-sm text-light-primary dark:text-dark-primary hover:underline"
+                  >
+                    <span className="material-symbols-outlined text-[14px]" aria-hidden="true">
+                      tune
+                    </span>
+                    <span>{getLearningStyleLabel(learningStyle)}</span>
+                  </button>
+                )}
+                <span className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant truncate max-w-full">
+                  {workspace.sourceType === 'prepared'
+                    ? `Prepared course · ${workspace.courseCode}`
+                    : workspace.materials.length > 0
+                      ? `Grounded in ${workspace.materials[0].filename}${workspace.materials.length > 1 ? ` +${workspace.materials.length - 1} more` : ''}`
+                      : 'General syllabus mode · Upload notes anytime'}
+                </span>
+              </div>
             </div>
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 pl-4 md:pl-0">
-              {onChangeLearningStyle && (
+
+            {/* 1. Part-by-Part Progress Bar (marks sub-topics as 'Learnt' & syncs with Quiz Generator) */}
+            {currentTopic && (() => {
+              const displayParts =
+                currentTopicParts.length > 0 ? currentTopicParts : [currentTopic.title];
+              const totalCount = displayParts.length;
+              const learntCount = displayParts.filter((_, idx) => currentTopicLearntSet.has(idx)).length;
+              const progressPct = totalCount > 0 ? Math.round((learntCount / totalCount) * 100) : 0;
+
+              const togglePartLearnt = (partIdx: number) => {
+                applyWorkspaceUpdate((latest) => {
+                  const targetIdx = latest.currentTopicIndex;
+                  const updatedTopics = latest.topics.map((t, idx) => {
+                    if (idx !== targetIdx) return t;
+                    const partsTotal = Array.isArray(t.parts) && t.parts.length > 0 ? t.parts.length : 1;
+                    const nextSet = new Set<number>(Array.isArray(t.completedParts) ? t.completedParts : []);
+                    if (t.status === 'completed') {
+                      for (let i = 0; i < partsTotal; i++) nextSet.add(i);
+                    } else if (typeof t.currentPartIndex === 'number' && t.currentPartIndex > 0) {
+                      for (let i = 0; i < t.currentPartIndex; i++) nextSet.add(i);
+                    }
+                    if (nextSet.has(partIdx)) {
+                      nextSet.delete(partIdx);
+                    } else {
+                      nextSet.add(partIdx);
+                    }
+                    const nextArr = Array.from(nextSet)
+                      .filter((n) => n >= 0 && n < partsTotal)
+                      .sort((a, b) => a - b);
+                    const isAllLearnt = nextArr.length >= partsTotal;
+                    return {
+                      ...t,
+                      completedParts: nextArr,
+                      status: isAllLearnt ? ('completed' as const) : ('in_progress' as const),
+                      masteryPercent: isAllLearnt
+                        ? Math.max(t.masteryPercent || 0, 90)
+                        : Math.max(t.masteryPercent || 35, Math.round((nextArr.length / partsTotal) * 85)),
+                    };
+                  });
+                  return {
+                    ...latest,
+                    topics: updatedTopics,
+                    updatedAt: new Date().toISOString(),
+                  };
+                });
+              };
+
+              return (
+                <div className="rounded-DEFAULT border border-light-outline-variant/75 dark:border-dark-outline-variant/75 bg-light-surface-container-low/65 dark:bg-dark-surface-container/80 px-3 py-2.5 flex flex-col gap-2 min-w-0">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <span
+                        className="material-symbols-outlined text-[15px] text-emerald-700 dark:text-emerald-400 shrink-0"
+                        aria-hidden="true"
+                      >
+                        task_alt
+                      </span>
+                      <span className="font-label text-label-sm text-light-on-surface dark:text-dark-on-surface truncate">
+                        Lesson progress
+                      </span>
+                    </div>
+                    <span className="font-mono text-[11px] text-emerald-800 dark:text-emerald-300 tabular-nums shrink-0">
+                      {learntCount}/{totalCount} Learnt
+                    </span>
+                  </div>
+
+                  <div
+                    role="progressbar"
+                    aria-valuenow={progressPct}
+                    aria-valuemin={0}
+                    aria-valuemax={100}
+                    aria-label="Sub-topic lesson progress"
+                    className="h-1.5 w-full rounded-full bg-light-surface-container-high dark:bg-dark-surface-container-high overflow-hidden"
+                  >
+                    <div
+                      className="h-full rounded-full bg-emerald-700 dark:bg-emerald-400 transition-all duration-300"
+                      style={{ width: `${Math.max(progressPct, learntCount > 0 ? 12 : 0)}%` }}
+                    />
+                  </div>
+
+                  <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5 max-w-full">
+                    {displayParts.map((partTitle, idx) => {
+                      const isLearnt = currentTopicLearntSet.has(idx);
+                      const isCurrent = idx === activePartIdx && !isLearnt;
+                      return (
+                        <button
+                          key={`${currentTopic.id}-part-${idx}`}
+                          type="button"
+                          onClick={() => togglePartLearnt(idx)}
+                          title={isLearnt ? 'Marked as Learnt (tap to unmark)' : 'Tap to mark this sub-topic as Learnt'}
+                          className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 font-label text-[11px] shrink-0 max-w-[230px] transition-colors ${
+                            isLearnt
+                              ? 'border-emerald-700/35 dark:border-emerald-400/40 bg-emerald-700/10 dark:bg-emerald-400/15 text-emerald-800 dark:text-emerald-300'
+                              : isCurrent
+                                ? 'border-light-primary/45 dark:border-dark-primary/45 bg-light-surface-container-lowest dark:bg-dark-surface-container-low text-light-primary dark:text-dark-primary'
+                                : 'border-light-outline-variant/80 dark:border-dark-outline-variant/80 bg-transparent text-light-on-surface-variant dark:text-dark-on-surface-variant hover:border-light-primary/40'
+                          }`}
+                        >
+                          <span className="material-symbols-outlined text-[14px] shrink-0" aria-hidden="true">
+                            {isLearnt ? 'check_circle' : isCurrent ? 'radio_button_checked' : 'radio_button_unchecked'}
+                          </span>
+                          <span className="truncate">
+                            {totalCount > 1 ? `P${idx + 1}: ` : ''}
+                            {partTitle}
+                          </span>
+                          {isLearnt && <span className="font-semibold shrink-0">· Learnt</span>}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              );
+            })()}
+
+            {/* 2. Collapsible Sub-Topic Video + Mastery Loop (collapsed by default for fast mobile data) */}
+            {currentTopic && (
+              <div className="rounded-DEFAULT border border-light-outline-variant/75 dark:border-dark-outline-variant/75 bg-light-surface-container-lowest dark:bg-dark-surface-container-low overflow-hidden min-w-0">
                 <button
                   type="button"
-                  onClick={() => setActiveDrawer('settings')}
-                  className="inline-flex items-center gap-1 font-label text-label-sm text-light-primary dark:text-dark-primary hover:underline"
+                  aria-expanded={showInlineVideo}
+                  onClick={() => setShowInlineVideo((prev) => !prev)}
+                  className="w-full min-h-[42px] px-3 py-2 flex items-center justify-between gap-2 text-left hover:bg-light-surface-container-low/70 dark:hover:bg-dark-surface-container transition-colors"
                 >
-                  <span className="material-symbols-outlined text-[14px]" aria-hidden="true">
-                    tune
-                  </span>
-                  <span>{getLearningStyleLabel(learningStyle)}</span>
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span
+                      className="material-symbols-outlined text-[18px] text-light-secondary dark:text-dark-secondary shrink-0"
+                      aria-hidden="true"
+                    >
+                      smart_display
+                    </span>
+                    <span className="font-label text-label-sm text-light-on-surface dark:text-dark-on-surface truncate">
+                      Watch sub-topic video:{' '}
+                      <span className="font-normal text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                        {activeSubTopicTitle}
+                      </span>
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <span className="hidden sm:inline rounded-full bg-light-surface-container dark:bg-dark-surface-container px-2 py-0.5 font-mono text-[10px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                      1–20 min
+                    </span>
+                    <span
+                      className="material-symbols-outlined text-[18px] text-light-on-surface-variant dark:text-dark-on-surface-variant"
+                      aria-hidden="true"
+                    >
+                      {showInlineVideo ? 'expand_less' : 'expand_more'}
+                    </span>
+                  </div>
                 </button>
-              )}
-              <span className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                {workspace.sourceType === 'prepared'
-                  ? `Prepared course · ${workspace.courseCode}`
-                  : workspace.materials.length > 0
-                    ? `Grounded in ${workspace.materials[0].filename}${workspace.materials.length > 1 ? ` +${workspace.materials.length - 1} more` : ''}`
-                    : 'General syllabus mode · Upload notes anytime'}
-              </span>
-            </div>
+
+                {showInlineVideo && (
+                  <div className="px-3 pb-3 pt-1 border-t border-light-outline-variant/50 dark:border-dark-outline-variant/50">
+                    <TopicVideoPanel
+                      compact
+                      courseCode={workspace.courseCode}
+                      courseTitle={workspace.title}
+                      topicTitle={currentTopic.title}
+                      subTopicTitle={activeSubTopicTitle}
+                      onConnectToNotes={(videoTitle, subTopic) => {
+                        setShowInlineVideo(false);
+                        if (isStreaming) return;
+                        sendStudentPrompt(
+                          `I just watched "${videoTitle}" on "${subTopic}". Connect this directly to my course notes and highlight the key exam points I must remember.`
+                        );
+                      }}
+                      onTestMeOnThis={(subTopic) => {
+                        onOpenExamSetup({
+                          mode: 'quiz',
+                          topicId: currentTopic.id,
+                          subTopicTitle: subTopic,
+                        });
+                      }}
+                    />
+                  </div>
+                )}
+              </div>
+            )}
           </div>
         )}
+
+        {/* Study Space Feature Guide (visible on entry for everyone until dismissed; reopenable via ? Guide button) */}
+        {showStudyGuide && <StudySpaceGuideCard onDismiss={handleDismissStudyGuide} />}
 
         {/* Non-blocking Clear Chat Confirmation */}
         {confirmClearChat && (
@@ -3056,12 +3666,14 @@ export function LearningWorkspaceView({
             onStartTopicLesson={handleStartTopicLesson}
             onOpenOutlineDrawer={handleOpenOutlineDrawer}
             onRequestHint={handleRequestHint}
-            onOpenExamSetup={onOpenExamSetup}
+            onOpenExamSetup={() => onOpenExamSetup()}
             onOpenUpgrade={onOpenUpgrade}
             onContinueMessage={handleContinueMessage}
             onRetryMessage={handleRetryMessage}
             onEditAndResendUserMessage={handleEditAndResendUserMessage}
             onReportMessage={handleReportMessage}
+            onOpenVideoDrawer={handleOpenVideoDrawer}
+            onSimplifyLesson={handleSimplifyLesson}
           />
         ))}
 
@@ -3075,43 +3687,12 @@ export function LearningWorkspaceView({
             </div>
             <button
               type="button"
-              onClick={onOpenExamSetup}
+              onClick={() => onOpenExamSetup()}
               className="w-full sm:w-auto rounded-full bg-light-primary text-light-on-primary px-5 py-2 font-label text-label-lg hover:bg-light-primary-container"
             >
               Take Practice Exam →
             </button>
           </article>
-        )}
-
-        {showQuickTip && (
-          <div className="rounded-md bg-light-surface-container-low dark:bg-dark-surface-container border border-light-outline-variant/60 dark:border-dark-outline-variant/60 px-3.5 py-2.5 flex items-center justify-between gap-3">
-            <div className="flex items-center gap-2 min-w-0 font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-              <span className="material-symbols-outlined text-[17px] text-light-primary dark:text-dark-primary shrink-0" aria-hidden="true">
-                tips_and_updates
-              </span>
-              <span>
-                <strong className="font-medium text-light-on-surface dark:text-dark-on-surface">Quick guide:</strong>{' '}
-                Use <strong className="font-medium">Outline</strong> to jump topics,{' '}
-                <strong className="font-medium">Materials</strong> to add notes anytime, and{' '}
-                <strong className="font-medium">Practice Exam</strong> when ready to test yourself.
-              </span>
-            </div>
-            <button
-              type="button"
-              onClick={() => {
-                setShowQuickTip(false);
-                try {
-                  window.localStorage.setItem('apexstudy_dismissed_workspace_tip', '1');
-                } catch {
-                  // ignore
-                }
-              }}
-              aria-label="Dismiss quick guide"
-              className="font-label text-label-sm text-light-primary dark:text-dark-primary shrink-0 hover:underline"
-            >
-              Got it
-            </button>
-          </div>
         )}
 
         {aiError && (
@@ -3128,22 +3709,58 @@ export function LearningWorkspaceView({
       {/* Floating Modern Composer */}
       <div className="fixed bottom-0 inset-x-0 z-30 pointer-events-none pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:pb-6 px-3 sm:px-6">
         <div className="max-w-[780px] mx-auto pointer-events-auto flex flex-col gap-2">
-          {isStreaming && userScrolledUp && (
+          {userScrolledUp && workspace.messages.length > 0 && (
             <div className="flex justify-center">
               <button
                 type="button"
                 onClick={() => {
                   userScrolledUpRef.current = false;
                   setUserScrolledUp(false);
-                  bottomRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
+                  window.scrollTo({
+                    top: Math.max(
+                      document.documentElement.scrollHeight,
+                      document.body.scrollHeight
+                    ),
+                    behavior: 'smooth',
+                  });
                 }}
-                className="inline-flex items-center gap-1.5 rounded-full bg-light-surface-container-lowest dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant shadow-md px-3.5 py-1.5 font-label text-label-md text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container-low"
+                className="min-h-[38px] inline-flex items-center gap-1.5 rounded-full bg-light-surface-container-lowest dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant shadow-md px-4 py-1.5 font-label text-label-md text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container-low whitespace-nowrap"
               >
                 <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
                   arrow_downward
                 </span>
                 <span>Jump to latest</span>
               </button>
+            </div>
+          )}
+
+          {showEasyModeOffer && easyMode && !isStreaming && (
+            <div
+              role="status"
+              className="rounded-lg bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-amber-600/35 dark:border-amber-400/35 shadow-sm px-3 py-2 flex items-center justify-between gap-2"
+            >
+              <span className="font-body text-[12.5px] text-light-on-surface dark:text-dark-on-surface min-w-0 truncate">
+                Easy Mode on · Next replies will stay simple.
+              </span>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => handleSimplifyLesson(currentTopic?.title)}
+                  className="rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary px-3 py-1 font-label text-[11.5px] whitespace-nowrap hover:opacity-95"
+                >
+                  Simplify this part
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowEasyModeOffer(false)}
+                  aria-label="Dismiss Easy Mode notice"
+                  className="inline-flex items-center justify-center w-6 h-6 rounded-full text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container dark:hover:bg-dark-surface-container"
+                >
+                  <span className="material-symbols-outlined text-[15px]" aria-hidden="true">
+                    close
+                  </span>
+                </button>
+              </div>
             </div>
           )}
 

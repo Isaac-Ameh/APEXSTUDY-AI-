@@ -33,6 +33,8 @@ import {
   QuickCheckBlock,
   TimelineProcessBlock,
 } from './InteractiveStudyBlocks';
+import { InteractiveSnippetCard, prettyPrintXml } from './QuestionRichText';
+import { parseJsonToTree, parseXmlToTree } from '../lib/snippetTreeEvaluator';
 
 interface MarkdownRendererProps {
   content: string;
@@ -207,19 +209,21 @@ function ExpandableMathContainer({ children }: { children: ReactNode }) {
 
   return (
     <>
-      <div className="group relative my-2 rounded-DEFAULT border border-light-outline-variant/60 dark:border-dark-outline-variant/60 bg-light-surface-container-lowest/70 dark:bg-dark-surface-container-low/70 px-3 sm:px-4 py-2 overflow-x-auto max-w-full">
-        <button
-          type="button"
-          onClick={() => setExpanded(true)}
-          aria-label="Expand mathematical expression"
-          className="absolute top-2 right-2 opacity-80 sm:opacity-75 group-hover:opacity-100 inline-flex items-center gap-1 rounded-full border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container px-2.5 py-0.5 font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-primary dark:hover:text-dark-primary"
-        >
-          <span className="material-symbols-outlined text-[13px]" aria-hidden="true">
-            open_in_full
-          </span>
-          <span>Expand</span>
-        </button>
-        <div className="pr-14 sm:pr-16">{children}</div>
+      <div className="group my-2 rounded-DEFAULT border border-light-outline-variant/60 dark:border-dark-outline-variant/60 bg-light-surface-container-lowest/70 dark:bg-dark-surface-container-low/70 px-3 sm:px-4 py-2 max-w-full">
+        <div className="flex items-center justify-end mb-1">
+          <button
+            type="button"
+            onClick={() => setExpanded(true)}
+            aria-label="Expand mathematical expression"
+            className="min-h-[34px] opacity-85 sm:opacity-75 group-hover:opacity-100 inline-flex items-center gap-1 rounded-full border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container px-2.5 py-1 font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-primary dark:hover:text-dark-primary transition-colors"
+          >
+            <span className="material-symbols-outlined text-[14px]" aria-hidden="true">
+              open_in_full
+            </span>
+            <span>Expand</span>
+          </button>
+        </div>
+        <div className="overflow-x-auto max-w-full">{children}</div>
       </div>
 
       <ExpandModal
@@ -378,6 +382,39 @@ function CodeBlock({
     }
   }
 
+  // Stage 3: Upgrade valid XML/HTML and JSON lesson code blocks with Code <-> Visual Tree + collapsible Query Sandbox
+  const normLang = (language || '').toLowerCase();
+  const trimmedCode = codeText.trim();
+  if ((normLang === 'xml' || normLang === 'html') && parseXmlToTree(trimmedCode)) {
+    const formatted = trimmedCode.includes('\n') ? trimmedCode : prettyPrintXml(trimmedCode);
+    return (
+      <InteractiveSnippetCard
+        lang={normLang.toUpperCase()}
+        code={formatted}
+        enableSandbox
+        showCopyButton
+      />
+    );
+  }
+  if ((normLang === 'json' || normLang === 'jsonc') && parseJsonToTree(trimmedCode)) {
+    let formattedJson = trimmedCode;
+    if (!trimmedCode.includes('\n')) {
+      try {
+        formattedJson = JSON.stringify(JSON.parse(trimmedCode), null, 2);
+      } catch {
+        formattedJson = trimmedCode;
+      }
+    }
+    return (
+      <InteractiveSnippetCard
+        lang="JSON"
+        code={formattedJson}
+        enableSandbox
+        showCopyButton
+      />
+    );
+  }
+
   return <SyntaxCodeBlock language={language} codeText={codeText} />;
 }
 
@@ -391,7 +428,7 @@ export const MarkdownRenderer = memo(function MarkdownRenderer({
   );
 
   return (
-    <div className="apex-markdown flex flex-col gap-3 md:gap-3.5 text-light-on-surface dark:text-dark-on-surface max-w-none min-w-0 w-full">
+    <div className="apex-markdown flex flex-col gap-3 md:gap-3.5 text-light-on-surface dark:text-dark-on-surface max-w-full min-w-0 w-full overflow-x-clip">
       <ReactMarkdown
         remarkPlugins={[remarkGfm, remarkMath]}
         rehypePlugins={[[rehypeKatex, { strict: false, throwOnError: false }]]}
@@ -471,7 +508,7 @@ export const MarkdownRenderer = memo(function MarkdownRenderer({
               {children}
             </tbody>
           ),
-          td: ({ children }) => <td className="py-2 md:py-2.5 pr-3 md:pr-4 align-top">{children}</td>,
+          td: ({ children }) => <td className="py-2 md:py-2.5 pr-3 md:pr-4 align-top min-w-[80px] break-words">{children}</td>,
           pre: ({ children }) => <>{children}</>,
           code: ({ className, children, ...props }) => {
             const match = /language-([a-zA-Z0-9_-]+)/.exec(className || '');

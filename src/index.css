@@ -210,13 +210,56 @@
 html,
 body {
   overflow-x: clip;
+  max-width: 100vw;
 }
 
+.apex-markdown {
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.apex-markdown .katex-display,
 .katex-display {
   overflow-x: auto;
   overflow-y: hidden;
   max-width: 100%;
-  padding-bottom: 2px;
+  padding: 2px 0 4px;
+  margin: 0.5rem 0;
+  -webkit-overflow-scrolling: touch;
+}
+
+.katex-display > .katex {
+  max-width: 100%;
+  white-space: nowrap;
+}
+
+.apex-markdown .katex,
+.apex-math-text .katex {
+  font-size: 1.02em;
+  max-width: 100%;
+}
+
+.apex-markdown :not(.katex-display) > .katex,
+.apex-math-text :not(.katex-display) > .katex {
+  display: inline-block;
+  max-width: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+  vertical-align: middle;
+  -webkit-overflow-scrolling: touch;
+}
+
+@media (max-width: 640px) {
+  .apex-markdown .katex,
+  .apex-math-text .katex {
+    font-size: 0.94em;
+  }
+
+  .apex-markdown p,
+  .apex-markdown li,
+  .apex-markdown blockquote {
+    max-width: 100%;
+  }
 }
 
 @media (max-width: 767px) {

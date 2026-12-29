@@ -273,6 +273,18 @@ export function SettingsView({
   } | null>(null);
   const [confirmingPreview, setConfirmingPreview] = useState(false);
 
+  useEffect(() => {
+    if (modal === 'none' || legalModal !== null) return;
+    const handleKey = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      if (modal === 'plan' && (checkoutLoadingPlan !== null || confirmingPreview)) return;
+      setPreviewCheckout(null);
+      setModal('none');
+    };
+    window.addEventListener('keydown', handleKey);
+    return () => window.removeEventListener('keydown', handleKey);
+  }, [modal, legalModal, checkoutLoadingPlan, confirmingPreview]);
+
   const activePlans = plans || DEFAULT_PLANS;
   const currentPlanId: PlanId = subscription?.planId || user.planId || 'free';
   const currentPlan = activePlans[currentPlanId] || DEFAULT_PLANS.free;
@@ -445,15 +457,10 @@ export function SettingsView({
       : []),
   ];
 
-  const mobileTabGridClass =
-    settingsTabs.length >= 6
-      ? 'grid-cols-3'
-      : settingsTabs.length === 5
-        ? 'grid-cols-5'
-        : 'grid-cols-4';
+  const hasExtendedTabs = settingsTabs.length >= 5;
 
   return (
-    <main className="flex-1 w-full max-w-5xl mx-auto px-3.5 sm:px-4 md:px-6 pt-4 pb-24 md:py-9 flex flex-col gap-4 md:gap-7">
+    <main className="flex-1 w-full max-w-5xl mx-auto px-3.5 sm:px-4 md:px-6 pt-4 pb-24 md:py-9 flex flex-col gap-4 md:gap-7 overflow-x-hidden">
       {/* Page Header & Identity Summary */}
       <section className="flex flex-col gap-3.5 md:gap-5">
         <div className="flex items-center justify-between gap-3 min-w-0">
@@ -475,11 +482,15 @@ export function SettingsView({
           </span>
         </div>
 
-        {/* Mobile Segmented Control (zero overflow, all tabs visible at once) */}
+        {/* Mobile Segmented Control (4-col grid for standard accounts; crisp scrollable strip for 5+ tabs) */}
         <nav
           aria-label="Settings sections"
           role="tablist"
-          className={`md:hidden grid gap-1 p-1 rounded-md bg-light-surface-container-low dark:bg-dark-surface-container border border-light-outline-variant/60 dark:border-dark-outline-variant/60 ${mobileTabGridClass}`}
+          className={`md:hidden p-1 rounded-md bg-light-surface-container-low dark:bg-dark-surface-container border border-light-outline-variant/60 dark:border-dark-outline-variant/60 ${
+            hasExtendedTabs
+              ? 'flex items-stretch gap-1 overflow-x-auto no-scrollbar max-w-full'
+              : 'grid grid-cols-4 gap-1'
+          }`}
         >
           {settingsTabs.map((tab) => {
             const selected = activeTab === tab.id;
@@ -490,7 +501,9 @@ export function SettingsView({
                 role="tab"
                 aria-selected={selected}
                 onClick={() => setActiveTab(tab.id)}
-                className={`min-h-[52px] px-1 py-1.5 rounded-DEFAULT flex flex-col items-center justify-center gap-0.5 transition-all ${
+                className={`min-h-[52px] px-2 py-1.5 rounded-DEFAULT flex flex-col items-center justify-center gap-0.5 transition-all ${
+                  hasExtendedTabs ? 'min-w-[74px] flex-1 shrink-0' : ''
+                } ${
                   selected
                     ? 'bg-light-surface-container-lowest dark:bg-dark-surface-container-high text-light-primary dark:text-dark-primary shadow-xs'
                     : 'text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface'
@@ -503,7 +516,7 @@ export function SettingsView({
                 >
                   {tab.icon}
                 </span>
-                <span className="font-label text-[11px] leading-tight truncate max-w-full">
+                <span className="font-label text-[11px] leading-tight whitespace-nowrap">
                   {tab.mobileLabel}
                 </span>
               </button>
@@ -511,11 +524,11 @@ export function SettingsView({
           })}
         </nav>
 
-        {/* Desktop Editorial Underline Tab Bar */}
+        {/* Tablet & Desktop Editorial Underline Tab Bar */}
         <nav
           aria-label="Settings sections"
           role="tablist"
-          className="hidden md:flex items-center gap-1 border-b border-light-outline-variant dark:border-dark-outline-variant"
+          className="hidden md:flex items-center gap-1 border-b border-light-outline-variant dark:border-dark-outline-variant overflow-x-auto no-scrollbar max-w-full"
         >
           {settingsTabs.map((tab) => {
             const selected = activeTab === tab.id;
@@ -526,7 +539,7 @@ export function SettingsView({
                 role="tab"
                 aria-selected={selected}
                 onClick={() => setActiveTab(tab.id)}
-                className={`relative min-h-[44px] inline-flex items-center gap-2 px-4 py-2.5 font-label text-label-md transition-colors whitespace-nowrap shrink-0 border-b-2 -mb-px ${
+                className={`relative min-h-[44px] inline-flex items-center gap-1.5 lg:gap-2 px-3 lg:px-4 py-2.5 font-label text-label-md transition-colors whitespace-nowrap shrink-0 border-b-2 -mb-px ${
                   selected
                     ? 'border-light-primary dark:border-dark-primary text-light-primary dark:text-dark-primary'
                     : 'border-transparent text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface hover:border-light-outline-variant'
@@ -1314,8 +1327,16 @@ export function SettingsView({
 
       {/* Invoices Modal (Real Paystack/Supabase Transactions in NGN) */}
       {modal === 'invoices' && (
-        <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4">
-          <div className="max-w-md w-full max-h-[90dvh] overflow-y-auto rounded-md bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-5 sm:p-6 flex flex-col gap-4 shadow-lg">
+        <div
+          role="dialog"
+          aria-modal="true"
+          onClick={() => setModal('none')}
+          className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="max-w-md w-full max-h-[90dvh] overflow-y-auto rounded-md bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-5 sm:p-6 flex flex-col gap-4 shadow-lg"
+          >
             <div className="flex items-center justify-between">
               <h2 className="font-headline text-headline-sm text-light-on-surface dark:text-dark-on-surface">
                 Billing history
@@ -1324,7 +1345,7 @@ export function SettingsView({
                 type="button"
                 aria-label="Close billing history"
                 onClick={() => setModal('none')}
-                className="inline-flex items-center justify-center w-10 h-10 -mr-2 rounded-full text-light-on-surface-variant hover:bg-light-surface-container"
+                className="inline-flex items-center justify-center w-10 h-10 -mr-2 rounded-full text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container dark:hover:bg-dark-surface-container"
               >
                 <span className="material-symbols-outlined">close</span>
               </button>
@@ -1394,8 +1415,20 @@ export function SettingsView({
 
       {/* Plan Comparison & Paystack Checkout Modal */}
       {modal === 'plan' && (
-        <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-3 sm:p-4">
-          <div className="max-w-4xl w-full max-h-[92dvh] overflow-y-auto rounded-md bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-4 sm:p-6 flex flex-col gap-4 sm:gap-5 shadow-xl">
+        <div
+          role="dialog"
+          aria-modal="true"
+          onClick={() => {
+            if (checkoutLoadingPlan !== null || confirmingPreview) return;
+            setPreviewCheckout(null);
+            setModal('none');
+          }}
+          className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-3 sm:p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="max-w-4xl w-full max-h-[92dvh] overflow-y-auto rounded-md bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-4 sm:p-6 flex flex-col gap-4 sm:gap-5 shadow-xl"
+          >
             <div className="flex items-start justify-between gap-3">
               <div className="flex flex-col gap-1">
                 <h2 className="font-headline text-headline-sm sm:text-headline-md text-light-on-surface dark:text-dark-on-surface">
@@ -1409,10 +1442,11 @@ export function SettingsView({
                 type="button"
                 aria-label="Close plan picker"
                 onClick={() => {
+                  if (checkoutLoadingPlan !== null || confirmingPreview) return;
                   setPreviewCheckout(null);
                   setModal('none');
                 }}
-                className="inline-flex items-center justify-center w-10 h-10 -mr-2 -mt-1 rounded-full text-light-on-surface-variant hover:bg-light-surface-container shrink-0"
+                className="inline-flex items-center justify-center w-10 h-10 -mr-2 -mt-1 rounded-full text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container dark:hover:bg-dark-surface-container shrink-0"
               >
                 <span className="material-symbols-outlined">close</span>
               </button>
@@ -1658,8 +1692,16 @@ export function SettingsView({
       )}
 
       {modal === 'delete' && (
-        <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4">
-          <div className="max-w-md w-full max-h-[90dvh] overflow-y-auto rounded-md bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-5 sm:p-6 flex flex-col gap-4 shadow-lg">
+        <div
+          role="dialog"
+          aria-modal="true"
+          onClick={() => setModal('none')}
+          className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="max-w-md w-full max-h-[90dvh] overflow-y-auto rounded-md bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-5 sm:p-6 flex flex-col gap-4 shadow-lg"
+          >
             <h2 className="font-headline text-headline-sm text-light-on-surface dark:text-dark-on-surface">
               Delete account permanently?
             </h2>

@@ -154,7 +154,7 @@ export function SwipeableStudySpaceCard({
         onDrag={handleDrag}
         onDragEnd={handleDragEnd}
         whileDrag={{ cursor: 'grabbing' }}
-        className="relative z-10 h-full flex flex-col justify-between gap-3.5 md:gap-5 rounded-md bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-4 md:p-6 transition-colors duration-state-change ease-state-change hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container cursor-grab active:cursor-grabbing"
+        className="group relative z-10 h-full flex flex-col justify-between gap-3.5 md:gap-5 rounded-md bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-4 md:p-6 transition-colors duration-state-change ease-state-change hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container cursor-grab active:cursor-grabbing"
       >
         {/* Subtle depth edge only visible while actively sliding */}
         <motion.div
@@ -175,23 +175,43 @@ export function SwipeableStudySpaceCard({
             >
               {workspace.statusBadge}
             </span>
-            <div className="flex items-center gap-2 shrink-0">
+            <div className="flex items-center gap-1.5 shrink-0">
               <span className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">
                 {workspace.lastActivityLabel}
               </span>
-              {/* Keyboard-only accessible trigger without adding visual clutter */}
               {onDelete && (
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    if (isSwipedOpen) closeSwipe();
-                    else openSwipe();
-                  }}
-                  className="sr-only focus:not-sr-only focus:inline-flex focus:items-center focus:px-2 focus:py-1 focus:rounded focus:bg-light-error focus:text-white focus:text-xs"
-                >
-                  {isSwipedOpen ? 'Cancel remove' : 'Remove'}
-                </button>
+                <>
+                  {/* Subtle desktop hover/focus trigger that reveals the swipe delete confirmation tray */}
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      if (isSwipedOpen) closeSwipe();
+                      else openSwipe();
+                    }}
+                    aria-label={isSwipedOpen ? `Cancel deleting ${workspace.title}` : `Delete ${workspace.title}`}
+                    title={isSwipedOpen ? 'Cancel' : 'Delete study space'}
+                    className={`hidden md:inline-flex items-center justify-center w-8 h-8 -mr-1.5 rounded-full text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-error dark:hover:text-red-300 hover:bg-light-error-container/50 dark:hover:bg-red-950/40 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-error ${
+                      isSwipedOpen ? 'opacity-100' : 'opacity-0 group-hover:opacity-100 focus-visible:opacity-100'
+                    }`}
+                  >
+                    <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
+                      {isSwipedOpen ? 'close' : 'delete_outline'}
+                    </span>
+                  </button>
+                  {/* Keyboard-only accessible trigger on mobile without adding visual clutter */}
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      if (isSwipedOpen) closeSwipe();
+                      else openSwipe();
+                    }}
+                    className="md:hidden sr-only focus:not-sr-only focus:inline-flex focus:items-center focus:px-2 focus:py-1 focus:rounded focus:bg-light-error focus:text-white focus:text-xs"
+                  >
+                    {isSwipedOpen ? 'Cancel remove' : 'Remove'}
+                  </button>
+                </>
               )}
             </div>
           </div>
