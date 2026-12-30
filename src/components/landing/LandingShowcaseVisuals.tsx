@@ -6,6 +6,89 @@ export const SCREENSHOT_CREATE_SPACE = '/assets/aistudio/image_e394d6e0.png';
 export const SCREENSHOT_TIMED_EXAM = '/assets/aistudio/image_97459c23.png';
 export const SCREENSHOT_TARGETED_REVISION = '/assets/aistudio/landing_targeted_revision.png';
 
+const LIGHT_BEAM_TRACKS = [
+  { left: '10%', delay: 0, duration: 9.5, height: 140, tone: 'emerald' as const },
+  { left: '24%', delay: 3.2, duration: 11.5, height: 190, tone: 'amber' as const },
+  { left: '39%', delay: 1.4, duration: 10.2, height: 160, tone: 'emerald' as const },
+  { left: '54%', delay: 4.8, duration: 12.4, height: 210, tone: 'emerald' as const },
+  { left: '70%', delay: 2.1, duration: 9.8, height: 150, tone: 'amber' as const },
+  { left: '86%', delay: 5.5, duration: 11.0, height: 175, tone: 'emerald' as const },
+];
+
+export function VerticalLightBeams({ variant }: { variant: 'light' | 'dark' }) {
+  const prefersReducedMotion = useReducedMotion();
+  const isDark = variant === 'dark';
+
+  return (
+    <div
+      aria-hidden="true"
+      className="absolute inset-0 overflow-hidden pointer-events-none select-none"
+    >
+      {LIGHT_BEAM_TRACKS.map((track) => (
+        <div
+          key={track.left}
+          style={{ left: track.left }}
+          className="absolute top-0 bottom-0 w-px"
+        >
+          {/* Subtle architectural hairline guide */}
+          <div
+            className={
+              isDark
+                ? 'absolute inset-0 bg-gradient-to-b from-transparent via-[#9ED1BD]/[0.09] to-transparent'
+                : 'absolute inset-0 bg-gradient-to-b from-transparent via-[#003629]/[0.07] to-transparent'
+            }
+          />
+
+          {/* Soft glowing descending light beam */}
+          {!prefersReducedMotion && (
+            <motion.div
+              initial={{ y: '-25vh', opacity: 0 }}
+              animate={{
+                y: ['-25vh', '115vh'],
+                opacity: [0, 1, 1, 0],
+              }}
+              transition={{
+                duration: track.duration,
+                delay: track.delay,
+                repeat: Infinity,
+                ease: 'linear',
+                times: [0, 0.14, 0.84, 1],
+              }}
+              style={{ height: `${track.height}px` }}
+              className="relative -left-[1.5px] w-[4px]"
+            >
+              {/* Soft outer bloom */}
+              <span
+                className={
+                  track.tone === 'amber'
+                    ? isDark
+                      ? 'absolute inset-0 rounded-full bg-gradient-to-b from-transparent via-[#FFB778]/55 to-transparent blur-[3px]'
+                      : 'absolute inset-0 rounded-full bg-gradient-to-b from-transparent via-[#C87D32]/40 to-transparent blur-[2.5px]'
+                    : isDark
+                      ? 'absolute inset-0 rounded-full bg-gradient-to-b from-transparent via-[#9ED1BD]/55 to-transparent blur-[3px]'
+                      : 'absolute inset-0 rounded-full bg-gradient-to-b from-transparent via-[#005944]/35 to-transparent blur-[2.5px]'
+                }
+              />
+              {/* Crisp 1.5px bright core */}
+              <span
+                className={
+                  track.tone === 'amber'
+                    ? isDark
+                      ? 'absolute left-[1.25px] top-0 bottom-0 w-[1.5px] rounded-full bg-gradient-to-b from-transparent via-[#FFD6AE] to-transparent'
+                      : 'absolute left-[1.25px] top-0 bottom-0 w-[1.5px] rounded-full bg-gradient-to-b from-transparent via-[#C87D32]/85 to-transparent'
+                    : isDark
+                      ? 'absolute left-[1.25px] top-0 bottom-0 w-[1.5px] rounded-full bg-gradient-to-b from-transparent via-[#D2F2E4] to-transparent'
+                      : 'absolute left-[1.25px] top-0 bottom-0 w-[1.5px] rounded-full bg-gradient-to-b from-transparent via-[#003629]/75 to-transparent'
+                }
+              />
+            </motion.div>
+          )}
+        </div>
+      ))}
+    </div>
+  );
+}
+
 interface RealScreenshotStageProps {
   src: string;
   alt: string;
@@ -29,11 +112,11 @@ export function RealScreenshotStage({
     <div
       className={
         darkFrame
-          ? 'w-full overflow-hidden rounded-[20px] border border-[#9ED1BD]/20 bg-[#12201B] shadow-[0_30px_80px_-24px_rgba(0,0,0,0.7)]'
+          ? 'w-full overflow-hidden rounded-[20px] border border-[#9ED1BD]/20 bg-[#12201B] shadow-[0_30px_80px_-24px_rgba(0,0,0,0.72)]'
           : 'w-full overflow-hidden rounded-[20px] border border-light-outline-variant/80 dark:border-dark-outline-variant/65 bg-light-surface-container-lowest dark:bg-dark-surface-container-low shadow-[0_28px_70px_-28px_rgba(0,54,41,0.22)]'
       }
     >
-      {/* Minimal Studio Window Bar */}
+      {/* Minimal Window Bar */}
       <div
         className={
           darkFrame
@@ -66,8 +149,8 @@ export function RealScreenshotStage({
         </span>
       </div>
 
-      {/* Screenshot Viewport */}
-      <div className="relative aspect-[16/9] w-full bg-[#FBF9F5] overflow-hidden">
+      {/* Zero-Crop Natural Aspect Screenshot Viewport */}
+      <div className="relative w-full bg-[#FBF9F5] overflow-hidden">
         {!failed ? (
           <img
             src={src}
@@ -75,10 +158,10 @@ export function RealScreenshotStage({
             loading={priority ? 'eager' : 'lazy'}
             referrerPolicy="no-referrer"
             onError={() => setFailed(true)}
-            className="w-full h-full object-cover object-top"
+            className="w-full h-auto block select-none"
           />
         ) : (
-          <div className="w-full h-full flex flex-col items-center justify-center gap-2 p-6 bg-gradient-to-br from-[#FBF9F5] to-[#EAE8E4] text-[#1B1C1A] text-center">
+          <div className="w-full py-16 flex flex-col items-center justify-center gap-2 p-6 bg-gradient-to-br from-[#FBF9F5] to-[#EAE8E4] text-[#1B1C1A] text-center">
             <span className="material-symbols-outlined text-[28px] text-[#003629]" aria-hidden="true">
               school
             </span>
@@ -124,8 +207,8 @@ export function VisualSlidesLivePreview({ darkFrame = false }: { darkFrame?: boo
     <div
       className={
         darkFrame
-          ? 'w-full overflow-hidden rounded-[20px] border border-[#9ED1BD]/18 bg-[#12201B] shadow-[0_28px_70px_-24px_rgba(0,0,0,0.65)]'
-          : 'w-full overflow-hidden rounded-[20px] border border-light-outline-variant/75 dark:border-dark-outline-variant/65 bg-light-surface-container-lowest dark:bg-dark-surface-container-low shadow-[0_24px_60px_-28px_rgba(0,54,41,0.18)]'
+          ? 'w-full overflow-hidden rounded-[20px] border border-[#9ED1BD]/20 bg-[#12201B] shadow-[0_30px_80px_-24px_rgba(0,0,0,0.72)]'
+          : 'w-full overflow-hidden rounded-[20px] border border-light-outline-variant/80 dark:border-dark-outline-variant/65 bg-light-surface-container-lowest dark:bg-dark-surface-container-low shadow-[0_28px_70px_-28px_rgba(0,54,41,0.22)]'
       }
     >
       {/* Window Header */}
@@ -133,9 +216,14 @@ export function VisualSlidesLivePreview({ darkFrame = false }: { darkFrame?: boo
         className={
           darkFrame
             ? 'flex items-center justify-between gap-3 px-4 py-2.5 border-b border-[#9ED1BD]/12 bg-[#0E1A16]'
-            : 'flex items-center justify-between gap-3 px-4 py-2.5 border-b border-light-outline-variant/45 dark:border-dark-outline-variant/45 bg-light-surface-container-low/80 dark:bg-dark-surface-container/80'
+            : 'flex items-center justify-between gap-3 px-4 py-2.5 border-b border-light-outline-variant/45 dark:border-dark-outline-variant/45 bg-light-surface-container-low/90 dark:bg-dark-surface-container/85'
         }
       >
+        <div className="flex items-center gap-1.5 shrink-0" aria-hidden="true">
+          <span className={darkFrame ? 'w-2.5 h-2.5 rounded-full bg-[#9ED1BD]/35' : 'w-2.5 h-2.5 rounded-full bg-light-outline-variant/75 dark:bg-dark-outline-variant/60'} />
+          <span className={darkFrame ? 'w-2.5 h-2.5 rounded-full bg-[#9ED1BD]/22' : 'w-2.5 h-2.5 rounded-full bg-light-outline-variant/50 dark:bg-dark-outline-variant/45'} />
+          <span className={darkFrame ? 'w-2.5 h-2.5 rounded-full bg-[#9ED1BD]/14' : 'w-2.5 h-2.5 rounded-full bg-light-outline-variant/35 dark:bg-dark-outline-variant/30'} />
+        </div>
         <span
           className={
             darkFrame
@@ -160,8 +248,8 @@ export function VisualSlidesLivePreview({ darkFrame = false }: { darkFrame?: boo
       <div
         className={
           darkFrame
-            ? 'p-6 sm:p-7 md:p-8 min-h-[300px] sm:min-h-[340px] flex flex-col justify-between bg-gradient-to-br from-[#12201B] via-[#0F1B17] to-[#0B1411] text-[#E8ECE9]'
-            : 'p-6 sm:p-7 md:p-8 min-h-[300px] sm:min-h-[340px] flex flex-col justify-between bg-light-surface-container-lowest dark:bg-dark-surface-container-low text-light-on-surface dark:text-dark-on-surface'
+            ? 'p-6 sm:p-8 md:p-9 min-h-[300px] sm:min-h-[340px] flex flex-col justify-between bg-gradient-to-br from-[#12201B] via-[#0F1B17] to-[#0B1411] text-[#E8ECE9]'
+            : 'p-6 sm:p-8 md:p-9 min-h-[300px] sm:min-h-[340px] flex flex-col justify-between bg-light-surface-container-lowest dark:bg-dark-surface-container-low text-light-on-surface dark:text-dark-on-surface'
         }
       >
         <AnimatePresence mode="wait">
@@ -188,8 +276,8 @@ export function VisualSlidesLivePreview({ darkFrame = false }: { darkFrame?: boo
             <p
               className={
                 darkFrame
-                  ? 'font-body text-sm sm:text-[15px] leading-relaxed text-[#C9D3CE] max-w-xl'
-                  : 'font-body text-sm sm:text-[15px] leading-relaxed text-light-on-surface-variant dark:text-dark-on-surface-variant max-w-xl'
+                  ? 'font-body text-sm sm:text-[15px] leading-relaxed text-[#C9D3CE] max-w-2xl'
+                  : 'font-body text-sm sm:text-[15px] leading-relaxed text-light-on-surface-variant dark:text-dark-on-surface-variant max-w-2xl'
               }
             >
               {current.body}
@@ -260,257 +348,107 @@ export function VisualSlidesLivePreview({ darkFrame = false }: { darkFrame?: boo
   );
 }
 
-const DIAGNOSTIC_TOPICS = [
-  {
-    name: 'Entity & Referential Integrity',
-    score: 92,
-    status: 'Strong',
-    note: 'Mastered primary/foreign key constraints and cascade actions.',
-  },
-  {
-    name: 'Normalization (1NF–BCNF)',
-    score: 81,
-    status: 'Solid',
-    note: 'Clean functional dependency decomposition; watch transitive edge cases.',
-  },
-  {
-    name: 'Relational Algebra & Joins',
-    score: 54,
-    status: 'Needs focus',
-    note: 'Missed 3 outer-join & division questions. Recommended: 10-min targeted quiz.',
-  },
-];
-
-export function DiagnosticReviewLivePreview({ darkFrame = false }: { darkFrame?: boolean }) {
-  const [selectedTopicIdx, setSelectedTopicIdx] = useState(2);
-  const selected = DIAGNOSTIC_TOPICS[selectedTopicIdx];
-
-  return (
-    <div
-      className={
-        darkFrame
-          ? 'w-full overflow-hidden rounded-[20px] border border-[#9ED1BD]/18 bg-[#12201B] shadow-[0_28px_70px_-24px_rgba(0,0,0,0.65)]'
-          : 'w-full overflow-hidden rounded-[20px] border border-light-outline-variant/75 dark:border-dark-outline-variant/65 bg-light-surface-container-lowest dark:bg-dark-surface-container-low shadow-[0_24px_60px_-28px_rgba(0,54,41,0.18)]'
-      }
-    >
-      <div
-        className={
-          darkFrame
-            ? 'flex items-center justify-between gap-3 px-4 py-2.5 border-b border-[#9ED1BD]/12 bg-[#0E1A16]'
-            : 'flex items-center justify-between gap-3 px-4 py-2.5 border-b border-light-outline-variant/45 dark:border-dark-outline-variant/45 bg-light-surface-container-low/80 dark:bg-dark-surface-container/80'
-        }
-      >
-        <span
-          className={
-            darkFrame
-              ? 'font-mono text-[11px] text-[#9ED1BD]/80 truncate'
-              : 'font-mono text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant truncate'
-          }
-        >
-          apexstudy.app / exam-results / diagnostic-review
-        </span>
-        <span
-          className={
-            darkFrame
-              ? 'font-mono text-[11px] tabular-nums text-[#9ED1BD] whitespace-nowrap shrink-0'
-              : 'font-mono text-[11px] tabular-nums text-light-primary dark:text-dark-primary whitespace-nowrap shrink-0'
-          }
-        >
-          Score: 78% · 47/60 MCQ
-        </span>
-      </div>
-
-      <div
-        className={
-          darkFrame
-            ? 'p-6 sm:p-7 min-h-[300px] sm:min-h-[340px] flex flex-col justify-between gap-5 bg-gradient-to-br from-[#12201B] via-[#0F1B17] to-[#0B1411] text-[#E8ECE9]'
-            : 'p-6 sm:p-7 min-h-[300px] sm:min-h-[340px] flex flex-col justify-between gap-5 bg-light-surface-container-lowest dark:bg-dark-surface-container-low text-light-on-surface dark:text-dark-on-surface'
-        }
-      >
-        <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <div>
-            <p className={darkFrame ? 'text-xs text-[#FFB778] font-medium' : 'text-xs text-[#8E4E00] dark:text-[#FFB778] font-medium'}>
-              Topic Mastery Breakdown · Tap any topic to inspect
-            </p>
-            <h3 className="font-landing-display text-lg sm:text-xl font-bold tracking-tight mt-0.5">
-              Pinpoint weak spots before exam day
-            </h3>
-          </div>
-          <span className="font-mono text-2xl font-bold tabular-nums text-[#9ED1BD]">
-            78%
-          </span>
-        </div>
-
-        <div className="flex flex-col gap-2.5">
-          {DIAGNOSTIC_TOPICS.map((t, idx) => {
-            const isSelected = idx === selectedTopicIdx;
-            return (
-              <button
-                key={t.name}
-                type="button"
-                onClick={() => setSelectedTopicIdx(idx)}
-                className={
-                  isSelected
-                    ? darkFrame
-                      ? 'w-full text-left p-3 rounded-xl border border-[#9ED1BD]/45 bg-[#182B24] transition-colors'
-                      : 'w-full text-left p-3 rounded-xl border border-light-primary/45 bg-light-surface-container-low dark:bg-dark-surface-container transition-colors'
-                    : darkFrame
-                      ? 'w-full text-left p-3 rounded-xl border border-[#9ED1BD]/12 bg-[#0E1A16]/70 hover:border-[#9ED1BD]/28 transition-colors'
-                      : 'w-full text-left p-3 rounded-xl border border-light-outline-variant/50 dark:border-dark-outline-variant/50 hover:bg-light-surface-container-low/60 transition-colors'
-                }
-              >
-                <div className="flex items-center justify-between gap-3 text-xs sm:text-sm font-medium mb-1.5">
-                  <span className="truncate">{t.name}</span>
-                  <span className="font-mono tabular-nums whitespace-nowrap shrink-0">
-                    {t.score}% · {t.status}
-                  </span>
-                </div>
-                <div className={darkFrame ? 'h-1.5 w-full rounded-full bg-[#243B32] overflow-hidden' : 'h-1.5 w-full rounded-full bg-light-surface-container-high dark:bg-dark-surface-container-high overflow-hidden'}>
-                  <motion.div
-                    initial={{ scaleX: 0 }}
-                    whileInView={{ scaleX: 1 }}
-                    viewport={{ once: true }}
-                    transition={{ duration: 0.55, delay: idx * 0.08, ease: [0.16, 1, 0.3, 1] }}
-                    style={{ width: `${t.score}%`, transformOrigin: 'left' }}
-                    className={
-                      t.score < 65
-                        ? 'h-full rounded-full bg-[#C87D32]'
-                        : darkFrame
-                          ? 'h-full rounded-full bg-[#9ED1BD]'
-                          : 'h-full rounded-full bg-light-primary dark:bg-dark-primary'
-                    }
-                  />
-                </div>
-              </button>
-            );
-          })}
-        </div>
-
-        <div
-          className={
-            darkFrame
-              ? 'pt-3 border-t border-[#9ED1BD]/14 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-[#C9D3CE]'
-              : 'pt-3 border-t border-light-outline-variant/45 dark:border-dark-outline-variant/45 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant'
-          }
-        >
-          <span>{selected.note}</span>
-          <span className={darkFrame ? 'font-label font-semibold text-[#FFB778] whitespace-nowrap shrink-0' : 'font-label font-semibold text-[#8E4E00] dark:text-[#FFB778] whitespace-nowrap shrink-0'}>
-            1-tap Targeted Revision
-          </span>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-const SUBJECT_DEMOS = [
+const FACULTY_EXAMPLES = [
   {
     id: 'STEM',
     course: 'MTH 101 · Calculus & Sets',
-    title: 'Step-by-step derivations & clean KaTeX',
-    content: 'Differentiate f(x) = (3x² + 2)⁴ using the chain rule: let u = 3x² + 2, then du/dx = 6x and dy/dx = 4u³ · 6x = 24x(3x² + 2)³.',
-    check: 'Includes formula trap drills & partial-mark grading.',
+    format: 'Step-by-step derivations & clean KaTeX',
+    sample:
+      'Differentiate f(x) = (3x² + 2)⁴ via the chain rule: let u = 3x² + 2, then du/dx = 6x and dy/dx = 4u³ · 6x = 24x(3x² + 2)³.',
+    outcome: 'Drills formula traps and awards partial marks on multi-step solutions.',
   },
   {
-    id: 'CS',
-    course: 'CSC 301 / DTS 304 · SQL & Algorithms',
-    title: 'Formatted code blocks & execution traces',
-    content: 'SELECT s.name, COUNT(r.course_id) FROM Students s LEFT JOIN Registration r ON s.id = r.student_id GROUP BY s.name;',
-    check: 'Verifies unambiguous single-answer XPath, SQL & trace MCQs.',
+    id: 'Computer Science',
+    course: 'CSC 301 / DTS 304 · SQL & Systems',
+    format: 'Formatted queries & execution traces',
+    sample:
+      'SELECT s.name, COUNT(r.course_id) FROM Students s LEFT JOIN Registration r ON s.id = r.student_id GROUP BY s.name;',
+    outcome: 'Checks exact join semantics, normalization rules, and single-answer code traces.',
   },
   {
     id: 'Law',
     course: 'LAW 202 · Law of Contract',
-    title: 'Structured IRAC case briefs & rule distinctions',
-    content: 'Carlill v Carbolic Smoke Ball Co (1893): A unilateral offer can be made to the whole world; performance of the stated condition constitutes valid acceptance.',
-    check: 'Tests ratio decidendi, exceptions, and hypothetical fact scenarios.',
+    format: 'IRAC case briefs & rule exceptions',
+    sample:
+      'Carlill v Carbolic Smoke Ball Co (1893): A unilateral offer may be made to the whole world; performing the stated condition amounts to acceptance.',
+    outcome: 'Tests ratio decidendi, statutory exceptions, and hypothetical fact patterns.',
   },
   {
     id: 'Medicine',
     course: 'ANA 201 / PHM 302 · Clinical Sciences',
-    title: 'Diagnostic pathways & mechanism comparisons',
-    content: 'Beta-1 selective blockers reduce heart rate and contractility while sparing bronchial Beta-2 receptors—reducing bronchospasm risk in asthmatic patients.',
-    check: 'Builds clinical vignette MCQs and structured pathway summaries.',
+    format: 'Mechanism pathways & clinical vignettes',
+    sample:
+      'Cardioselective Beta-1 blockers lower heart rate and contractility while sparing bronchial Beta-2 receptors, reducing bronchospasm risk in asthma.',
+    outcome: 'Builds structured mechanism comparisons and patient-scenario MCQs.',
   },
   {
     id: 'Accounting',
     course: 'ACC 101 · Financial Accounting',
-    title: 'Balanced double-entry & trial balance sheets',
-    content: 'Cash purchase of equipment (₦450,000): Debit Equipment Account ₦450,000 · Credit Cash/Bank Account ₦450,000 — Total assets unchanged.',
-    check: 'Checks journal entries, adjustments, and financial ratios.',
+    format: 'Balanced double-entry & trial balances',
+    sample:
+      'Cash purchase of equipment (₦450,000): Debit Equipment Account ₦450,000 · Credit Cash/Bank Account ₦450,000 — Total assets remain unchanged.',
+    outcome: 'Verifies journal postings, end-of-period adjustments, and ratio interpretations.',
   },
 ];
 
-export function AllSubjectsBentoWidget() {
-  const [activeId, setActiveId] = useState(SUBJECT_DEMOS[0].id);
+export function EditorialFacultyPreview() {
+  const [activeId, setActiveId] = useState(FACULTY_EXAMPLES[0].id);
   const prefersReducedMotion = useReducedMotion();
-  const active = SUBJECT_DEMOS.find((s) => s.id === activeId) || SUBJECT_DEMOS[0];
+  const active = FACULTY_EXAMPLES.find((f) => f.id === activeId) || FACULTY_EXAMPLES[0];
 
   return (
-    <div className="flex flex-col gap-5 h-full justify-between">
-      <div className="flex flex-col gap-2">
-        <p className="font-label text-xs font-medium text-[#8E4E00] dark:text-[#FFB778]">
-          All faculties · 100L to Postgraduate
-        </p>
-        <h3 className="font-landing-display text-xl sm:text-2xl font-bold tracking-tight text-light-on-surface dark:text-dark-on-surface">
-          Adapts natively to every university subject
-        </h3>
-        <p className="font-body text-sm text-light-on-surface-variant dark:text-dark-on-surface-variant max-w-xl">
-          Whether your lecture notes contain calculus proofs, SQL queries, legal precedents, clinical pathways, or accounting ledgers, ApexStudy formats lessons and exams in your faculty&apos;s real style.
-        </p>
-      </div>
-
-      {/* Interactive Subject Switcher */}
-      <div className="flex flex-wrap items-center gap-1.5 p-1 rounded-xl bg-light-surface-container-low dark:bg-dark-surface-container w-fit max-w-full">
-        {SUBJECT_DEMOS.map((item) => {
+    <div className="flex flex-col gap-4">
+      {/* Unboxed subtle underline faculty tabs */}
+      <div className="flex flex-wrap items-center gap-x-5 gap-y-2 border-b border-light-outline-variant/55 dark:border-dark-outline-variant/55 pb-2.5">
+        {FACULTY_EXAMPLES.map((item) => {
           const isSelected = item.id === activeId;
           return (
             <button
               key={item.id}
               type="button"
               onClick={() => setActiveId(item.id)}
-              className={`relative min-h-[36px] px-3 py-1.5 rounded-lg font-label text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
+              className={`relative pb-1 font-label text-xs sm:text-[13px] font-semibold transition-colors whitespace-nowrap shrink-0 ${
                 isSelected
-                  ? 'text-light-on-primary dark:text-dark-on-primary'
-                  : 'text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface'
+                  ? 'text-light-primary dark:text-dark-primary'
+                  : 'text-light-on-surface-variant/75 dark:text-dark-on-surface-variant/75 hover:text-light-on-surface dark:hover:text-dark-on-surface'
               }`}
             >
+              <span>{item.id}</span>
               {isSelected && (
                 <motion.span
-                  layoutId="bento-subject-active"
-                  transition={{ type: 'spring', stiffness: 420, damping: 32 }}
-                  className="absolute inset-0 rounded-lg bg-light-primary dark:bg-dark-primary"
+                  layoutId="editorial-faculty-underline"
+                  transition={{ type: 'spring', stiffness: 440, damping: 34 }}
+                  className="absolute left-0 right-0 -bottom-[11px] h-[2px] bg-light-primary dark:bg-dark-primary"
                 />
               )}
-              <span className="relative z-10">{item.id}</span>
             </button>
           );
         })}
       </div>
 
-      {/* Live Output Preview */}
       <AnimatePresence mode="wait">
         <motion.div
           key={active.id}
-          initial={prefersReducedMotion ? false : { opacity: 0, y: 8 }}
+          initial={prefersReducedMotion ? false : { opacity: 0, y: 6 }}
           animate={{ opacity: 1, y: 0 }}
           exit={prefersReducedMotion ? undefined : { opacity: 0, y: -6 }}
           transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
-          className="pt-4 border-t border-light-outline-variant/55 dark:border-dark-outline-variant/55 flex flex-col gap-2"
+          className="flex flex-col gap-2 pt-1"
         >
-          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-            <span className="font-mono text-light-primary dark:text-dark-primary font-semibold">
+          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs">
+            <span className="font-mono font-semibold text-light-primary dark:text-dark-primary">
               {active.course}
             </span>
+            <span aria-hidden="true" className="opacity-40">·</span>
             <span className="text-light-on-surface-variant dark:text-dark-on-surface-variant">
-              {active.title}
+              {active.format}
             </span>
           </div>
-          <p className="font-body text-sm leading-relaxed text-light-on-surface dark:text-dark-on-surface">
-            {active.content}
+          <p className="font-body text-sm sm:text-[15px] leading-relaxed text-light-on-surface dark:text-dark-on-surface">
+            {active.sample}
           </p>
-          <p className="font-label text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
-            {active.check}
+          <p className="font-body text-xs sm:text-[13px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
+            {active.outcome}
           </p>
         </motion.div>
       </AnimatePresence>
@@ -518,47 +456,42 @@ export function AllSubjectsBentoWidget() {
   );
 }
 
-export function MultimodalBentoWidget() {
+export function EditorialMultimodalPreview() {
   const [mode, setMode] = useState<'photo' | 'voice'>('photo');
   const prefersReducedMotion = useReducedMotion();
 
   return (
-    <div className="flex flex-col gap-4 h-full justify-between">
-      <div className="flex flex-col gap-2">
-        <p className="font-label text-xs font-medium text-[#8E4E00] dark:text-[#FFB778]">
-          Handwriting &amp; Voice Ready
-        </p>
-        <h3 className="font-landing-display text-xl font-bold tracking-tight text-light-on-surface dark:text-dark-on-surface">
-          Snap your notebook or ask out loud
-        </h3>
-        <p className="font-body text-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-          Upload handwritten theory solutions for line-by-line partial-mark grading, or dictate questions hands-free while revising.
-        </p>
-      </div>
-
-      <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-light-surface-container-low dark:bg-dark-surface-container w-fit">
-        <button
-          type="button"
-          onClick={() => setMode('photo')}
-          className={`min-h-[36px] px-3 py-1.5 rounded-lg font-label text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
-            mode === 'photo'
-              ? 'bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary'
-              : 'text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface'
-          }`}
-        >
-          Handwritten photo
-        </button>
-        <button
-          type="button"
-          onClick={() => setMode('voice')}
-          className={`min-h-[36px] px-3 py-1.5 rounded-lg font-label text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
-            mode === 'voice'
-              ? 'bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary'
-              : 'text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface'
-          }`}
-        >
-          Voice question
-        </button>
+    <div className="flex flex-col gap-4">
+      <div className="flex items-center gap-5 border-b border-light-outline-variant/55 dark:border-dark-outline-variant/55 pb-2.5">
+        {(
+          [
+            { id: 'photo', label: 'Handwritten notebook photo' },
+            { id: 'voice', label: 'Voice question' },
+          ] as const
+        ).map((tab) => {
+          const isSelected = mode === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setMode(tab.id)}
+              className={`relative pb-1 font-label text-xs sm:text-[13px] font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                isSelected
+                  ? 'text-light-primary dark:text-dark-primary'
+                  : 'text-light-on-surface-variant/75 dark:text-dark-on-surface-variant/75 hover:text-light-on-surface dark:hover:text-dark-on-surface'
+              }`}
+            >
+              <span>{tab.label}</span>
+              {isSelected && (
+                <motion.span
+                  layoutId="editorial-multimodal-underline"
+                  transition={{ type: 'spring', stiffness: 440, damping: 34 }}
+                  className="absolute left-0 right-0 -bottom-[11px] h-[2px] bg-light-primary dark:bg-dark-primary"
+                />
+              )}
+            </button>
+          );
+        })}
       </div>
 
       <AnimatePresence mode="wait">
@@ -568,34 +501,34 @@ export function MultimodalBentoWidget() {
           animate={{ opacity: 1, y: 0 }}
           exit={prefersReducedMotion ? undefined : { opacity: 0, y: -6 }}
           transition={{ duration: 0.16 }}
-          className="pt-3 border-t border-light-outline-variant/55 dark:border-dark-outline-variant/55 flex flex-col gap-1.5"
+          className="flex flex-col gap-2 pt-1"
         >
           {mode === 'photo' ? (
             <>
-              <div className="flex items-center justify-between text-xs font-mono">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-mono">
                 <span className="text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                  Q2(b) Theory Marking Guide
+                  Q2(b) Theory Marking Scheme
                 </span>
                 <span className="font-semibold text-light-primary dark:text-dark-primary tabular-nums">
-                  8 / 10 marks
+                  8 / 10 marks awarded
                 </span>
               </div>
-              <p className="font-body text-xs sm:text-sm text-light-on-surface dark:text-dark-on-surface">
-                Correct setup and integration steps (+8). Add the boundary condition check at x = 0 for the final 2 marks.
+              <p className="font-body text-sm sm:text-[15px] leading-relaxed text-light-on-surface dark:text-dark-on-surface">
+                Clean setup and substitution steps (+8 marks). State the boundary condition check at x = 0 to earn the remaining 2 marks.
               </p>
             </>
           ) : (
             <>
-              <div className="flex items-center justify-between text-xs font-mono">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-mono">
                 <span className="text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                  Voice dictation · Transcribed
+                  Spoken question · Transcribed cleanly
                 </span>
                 <span className="font-semibold text-[#8E4E00] dark:text-[#FFB778]">
-                  Instant reply
+                  Instant voice reply
                 </span>
               </div>
-              <p className="font-body text-xs sm:text-sm text-light-on-surface dark:text-dark-on-surface">
-                &ldquo;Explain the difference between 2NF and 3NF with one clear university database example.&rdquo;
+              <p className="font-body text-sm sm:text-[15px] leading-relaxed text-light-on-surface dark:text-dark-on-surface">
+                &ldquo;Walk me through the difference between 2NF and 3NF using a student course registration table.&rdquo;
               </p>
             </>
           )}
@@ -604,62 +537,3 @@ export function MultimodalBentoWidget() {
     </div>
   );
 }
-
-const OPTION_BALANCE = [
-  { letter: 'A', pct: 25, count: 15 },
-  { letter: 'B', pct: 25, count: 15 },
-  { letter: 'C', pct: 25, count: 15 },
-  { letter: 'D', pct: 25, count: 15 },
-];
-
-export function ExamEngineBentoWidget() {
-  const prefersReducedMotion = useReducedMotion();
-
-  return (
-    <div className="flex flex-col gap-5 h-full justify-between">
-      <div className="flex flex-col gap-2">
-        <p className="font-label text-xs font-medium text-[#FFB778]">
-          Anti-Repetition Exam Engine
-        </p>
-        <h3 className="font-landing-display text-xl font-bold tracking-tight text-[#F5F3EE]">
-          40–60 unique MCQs &amp; theory, every single paper
-        </h3>
-        <p className="font-body text-sm text-[#B8C7C0]">
-          Dedicated topic quotas, six distinct cognitive lenses, and cross-batch deduplication prevent repeated stems—with balanced A–D answer keys.
-        </p>
-      </div>
-
-      {/* Balanced A-D Distribution Visualizer */}
-      <div className="flex flex-col gap-3 pt-3 border-t border-[#9ED1BD]/16">
-        <div className="flex items-center justify-between text-xs font-mono text-[#9ED1BD]">
-          <span>60-MCQ Answer Distribution</span>
-          <span className="tabular-nums text-[#FFB778]">0 duplicates</span>
-        </div>
-        <div className="grid grid-cols-4 gap-2.5">
-          {OPTION_BALANCE.map((opt, idx) => (
-            <div key={opt.letter} className="flex flex-col gap-1.5">
-              <div className="h-14 rounded-lg bg-[#14251F] border border-[#9ED1BD]/15 flex items-end p-1.5 overflow-hidden">
-                <motion.div
-                  initial={prefersReducedMotion ? false : { scaleY: 0 }}
-                  whileInView={{ scaleY: 1 }}
-                  viewport={{ once: true }}
-                  transition={{ duration: 0.5, delay: idx * 0.07, ease: [0.16, 1, 0.3, 1] }}
-                  style={{ height: '78%', transformOrigin: 'bottom' }}
-                  className="w-full rounded-[4px] bg-gradient-to-t from-[#9ED1BD]/75 to-[#C87D32]/85"
-                />
-              </div>
-              <div className="flex items-center justify-between text-[11px] font-mono tabular-nums text-[#C9D3CE]">
-                <span>{opt.letter}</span>
-                <span>{opt.pct}%</span>
-              </div>
-            </div>
-          ))}
-        </div>
-        <p className="font-label text-xs text-[#9ED1BD]/85">
-          Concept · Application · Comparison · Error Trap · Scenario · Derivation
-        </p>
-      </div>
-    </div>
-  );
-}
-

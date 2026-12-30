@@ -3,6 +3,7 @@ import {
   AnimatePresence,
   motion,
   useInView,
+  useMotionValueEvent,
   useReducedMotion,
   useScroll,
   useTransform,
@@ -10,15 +11,14 @@ import {
 import heroAtmosphereBg from '../../assets/images/hero_apex_atmosphere_1798608588896.jpg';
 import { ApexBrandLogo, APEXSTUDY_SUPPORT_WHATSAPP_URL } from '../ApexBrandLogo';
 import {
-  AllSubjectsBentoWidget,
-  DiagnosticReviewLivePreview,
-  ExamEngineBentoWidget,
-  MultimodalBentoWidget,
+  EditorialFacultyPreview,
+  EditorialMultimodalPreview,
   RealScreenshotStage,
   SCREENSHOT_CREATE_SPACE,
   SCREENSHOT_HOME_DASHBOARD,
   SCREENSHOT_TARGETED_REVISION,
   SCREENSHOT_TIMED_EXAM,
+  VerticalLightBeams,
   VisualSlidesLivePreview,
 } from './LandingShowcaseVisuals';
 
@@ -30,7 +30,7 @@ export interface ApexLandingPageProps {
 
 const NAV_LINKS = [
   { label: 'How it works', href: '#how-it-works' },
-  { label: 'Showcase', href: '#showcase' },
+  { label: 'Walkthrough', href: '#showcase' },
   { label: 'Pricing', href: '#pricing' },
   { label: 'FAQ', href: '#faq' },
 ];
@@ -59,10 +59,11 @@ const WORKFLOW_STEPS = [
   },
 ];
 
-type ShowcaseTabId = 'spaces' | 'slides' | 'exam' | 'revision';
+type ShowcaseChapterId = 'spaces' | 'slides' | 'exam' | 'revision';
 
-const SHOWCASE_TABS: Array<{
-  id: ShowcaseTabId;
+const SHOWCASE_CHAPTERS: Array<{
+  id: ShowcaseChapterId;
+  number: string;
   label: string;
   headline: string;
   summary: string;
@@ -70,46 +71,50 @@ const SHOWCASE_TABS: Array<{
 }> = [
   {
     id: 'spaces',
+    number: '01',
     label: 'Study Spaces',
     headline: 'Every course organized into one calm workspace',
     summary:
       'Choose how you will be tested—Objective + Theory, fast CBT MCQs, or full written proofs—and let ApexStudy turn messy handouts into an ordered study syllabus.',
     points: [
-      'Supports PDFs, DOCX, PPTX slides, or course-title-only creation',
-      'Curated ready-made 100-level courses built in from day one',
+      'Supports PDFs, DOCX, PPTX slides, or course-title-only setup',
+      'Ready-made 100-level courses included from day one',
       'Resume any topic right where you stopped across devices',
     ],
   },
   {
     id: 'slides',
+    number: '02',
     label: 'Visual Slides & Tutor',
     headline: 'Bite-sized visual lessons that actually stick',
     summary:
-      'Switch effortlessly between guided visual slides, deep step-by-step chat explanations, audio playback, and interactive recall checks.',
+      'Move smoothly between guided visual slides, step-by-step chat explanations, audio read-aloud, and quick understanding checks.',
     points: [
       'Plain-English analogies paired with formal exam definitions',
       'Clean math rendering, code traces, and structured tables',
-      'Ask follow-up questions in text, voice, or notebook photos',
+      'Ask follow-up questions by text, voice, or notebook photo',
     ],
   },
   {
     id: 'exam',
+    number: '03',
     label: 'Timed CBT & Theory',
     headline: 'Realistic exam pressure without repetitive questions',
     summary:
       'Sit full 40–60 question objective papers or structured theory exams with autosave, question flagging, a live countdown timer, and strict cross-batch deduplication.',
     points: [
-      'Balanced A–D answer distribution with zero stem repetition',
-      'Six cognitive angles: definitions, traps, scenarios, derivations',
-      'Line-by-line theory marking with partial-credit feedback',
+      'Balanced A–D answer keys with zero repeated stems',
+      'Six distinct angles: definitions, traps, scenarios, derivations',
+      'Line-by-line theory grading with partial-credit feedback',
     ],
   },
   {
     id: 'revision',
+    number: '04',
     label: 'Targeted Revision',
     headline: 'See exactly what cost you marks—and fix it fast',
     summary:
-      'After submitting any quiz or exam, ApexStudy builds a ranked priority checklist, reveals why missed questions tripped you up, and launches a fresh re-test drill in one tap.',
+      'After submitting any quiz or exam, ApexStudy builds a ranked priority checklist, shows why missed items tripped you up, and launches a fresh re-test drill in one tap.',
     points: [
       'Auto-ranked high-priority gaps with “Mark mastered” tracking',
       'Side-by-side “Missed Item · Why it tripped you up · Core rule” table',
@@ -294,6 +299,43 @@ function WorkflowStepItem({
   );
 }
 
+function renderShowcaseScreen(id: ShowcaseChapterId) {
+  switch (id) {
+    case 'spaces':
+      return (
+        <RealScreenshotStage
+          src={SCREENSHOT_CREATE_SPACE}
+          alt="Create Study Space wizard in ApexStudy AI showing course details and test format options"
+          windowLabel="apexstudy.app / study-spaces / create"
+          caption="3-Step Course Setup"
+          darkFrame
+        />
+      );
+    case 'slides':
+      return <VisualSlidesLivePreview darkFrame />;
+    case 'exam':
+      return (
+        <RealScreenshotStage
+          src={SCREENSHOT_TIMED_EXAM}
+          alt="Active timed quiz in ApexStudy AI with live countdown timer, autosave, and question navigator"
+          windowLabel="apexstudy.app / exams / dts-304-quiz"
+          caption="Timed CBT Session"
+          darkFrame
+        />
+      );
+    case 'revision':
+      return (
+        <RealScreenshotStage
+          src={SCREENSHOT_TARGETED_REVISION}
+          alt="ApexStudy AI Targeted Revision screen displaying Priority Checklist and missed-question gap table"
+          windowLabel="apexstudy.app / revision / dts-304"
+          caption="Targeted Revision"
+          darkFrame
+        />
+      );
+  }
+}
+
 export function ApexLandingPage({
   invitedBy,
   onStartSignUp,
@@ -302,7 +344,7 @@ export function ApexLandingPage({
   const prefersReducedMotion = useReducedMotion();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [activeStep, setActiveStep] = useState(0);
-  const [activeShowcaseTab, setActiveShowcaseTab] = useState<ShowcaseTabId>('spaces');
+  const [activeShowcaseIdx, setActiveShowcaseIdx] = useState(0);
   const [billingCycle, setBillingCycle] = useState<BillingCycle>('monthly');
   const [openFaqIdx, setOpenFaqIdx] = useState<number | null>(0);
   const [scrolled, setScrolled] = useState(false);
@@ -313,7 +355,37 @@ export function ApexLandingPage({
     offset: ['start start', 'end start'],
   });
   const heroBgY = useTransform(heroScrollProgress, [0, 1], ['0%', '14%']);
-  const heroPreviewY = useTransform(heroScrollProgress, [0, 1], ['0px', '-18px']);
+  const heroPreviewY = useTransform(heroScrollProgress, [0, 1], ['0px', '-16px']);
+
+  // Pinned dark showcase scroll driver (desktop lg+)
+  const showcaseTrackRef = useRef<HTMLDivElement | null>(null);
+  const { scrollYProgress: showcaseScrollProgress } = useScroll({
+    target: showcaseTrackRef,
+    offset: ['start start', 'end end'],
+  });
+
+  useMotionValueEvent(showcaseScrollProgress, 'change', (latest) => {
+    const count = SHOWCASE_CHAPTERS.length;
+    const clamped = Math.max(0, Math.min(0.9999, latest));
+    const nextIdx = Math.min(count - 1, Math.floor(clamped * count));
+    setActiveShowcaseIdx((prev) => (prev === nextIdx ? prev : nextIdx));
+  });
+
+  const jumpToShowcaseChapter = (index: number) => {
+    const el = showcaseTrackRef.current;
+    if (!el) {
+      setActiveShowcaseIdx(index);
+      return;
+    }
+    const rect = el.getBoundingClientRect();
+    const topOfTrack = window.scrollY + rect.top;
+    const scrollableDistance = Math.max(1, el.offsetHeight - window.innerHeight);
+    const targetProgress = (index + 0.18) / SHOWCASE_CHAPTERS.length;
+    window.scrollTo({
+      top: topOfTrack + scrollableDistance * Math.min(0.96, targetProgress),
+      behavior: prefersReducedMotion ? 'auto' : 'smooth',
+    });
+  };
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 24);
@@ -331,8 +403,7 @@ export function ApexLandingPage({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [mobileMenuOpen]);
 
-  const currentShowcaseMeta =
-    SHOWCASE_TABS.find((t) => t.id === activeShowcaseTab) || SHOWCASE_TABS[0];
+  const activeChapter = SHOWCASE_CHAPTERS[activeShowcaseIdx] || SHOWCASE_CHAPTERS[0];
 
   const scrollToSection = (href: string) => {
     setMobileMenuOpen(false);
@@ -345,7 +416,7 @@ export function ApexLandingPage({
 
   return (
     <div className="min-h-[100dvh] w-full bg-light-surface dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface overflow-x-clip">
-      {/* Floating Frosted Glass Navbar — Monsoon-inspired 3-zone top bar */}
+      {/* Floating Frosted Glass Navbar — 3-zone top bar */}
       <header className="fixed top-3 sm:top-4 left-0 right-0 z-50 px-4 sm:px-6 pointer-events-none">
         <motion.nav
           aria-label="Primary navigation"
@@ -385,7 +456,7 @@ export function ApexLandingPage({
             ))}
           </div>
 
-          {/* Zone 3: Single Primary Action (+ Mobile Menu Toggle) */}
+          {/* Zone 3: Primary Action (+ Mobile Menu Toggle) */}
           <div className="flex items-center gap-2 shrink-0">
             <button
               type="button"
@@ -464,7 +535,7 @@ export function ApexLandingPage({
         </AnimatePresence>
       </header>
 
-      {/* SECTION 1: Atmospheric Bright Hero + Real Floating Product Window */}
+      {/* SECTION 1: Atmospheric Bright Hero + Live Descending Light Beams + Uncropped App Preview */}
       <section
         ref={heroSectionRef}
         className="relative w-full pt-28 sm:pt-32 md:pt-36 pb-16 sm:pb-20 overflow-hidden"
@@ -480,12 +551,14 @@ export function ApexLandingPage({
             alt=""
             className="w-full h-full object-cover object-center opacity-95 dark:opacity-35"
           />
-          {/* Measured readability veil: bright misty ivory top for dark ink contrast, dissolving smoothly into page canvas */}
           <div className="absolute inset-0 bg-gradient-to-b from-[#FBF9F5]/82 via-[#FBF9F5]/62 to-[#FBF9F5] dark:from-[#0C1411]/88 dark:via-[#0E1814]/82 dark:to-[#121311]" />
         </motion.div>
 
+        {/* Soft Glowing Vertical Light Beams Drifting Down */}
+        <VerticalLightBeams variant="light" />
+
         <div className="relative z-10 max-w-6xl mx-auto px-5 sm:px-8 flex flex-col items-center text-center">
-          {/* Partner Invite Banner (only rendered if referral valid) */}
+          {/* Partner Invite Banner */}
           {invitedBy && (
             <motion.div
               initial={prefersReducedMotion ? false : { opacity: 0, y: 8 }}
@@ -509,7 +582,7 @@ export function ApexLandingPage({
             transition={{ duration: 0.5, ease: [0.16, 1, 0.3, 1] }}
             className="font-label text-xs sm:text-[13px] font-semibold tracking-[0.04em] text-[#8E4E00] dark:text-[#FFB778] mb-3.5"
           >
-            Personalized AI Tutor · University Exam Studio
+            Personalized AI Tutor · University Exam Prep
           </motion.p>
 
           {/* Editorial Startup Display Headline */}
@@ -564,13 +637,13 @@ export function ApexLandingPage({
             </motion.button>
           </motion.div>
 
-          {/* Elevated Real App Window Preview */}
+          {/* Elevated Zero-Crop Real App Window Preview */}
           <motion.div
             initial={prefersReducedMotion ? false : { opacity: 0, y: 28 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.72, delay: 0.3, ease: [0.16, 1, 0.3, 1] }}
             style={prefersReducedMotion ? undefined : { y: heroPreviewY }}
-            className="mt-11 sm:mt-14 w-full max-w-[1000px]"
+            className="mt-11 sm:mt-14 w-full max-w-[1040px]"
           >
             <RealScreenshotStage
               src={SCREENSHOT_HOME_DASHBOARD}
@@ -628,7 +701,7 @@ export function ApexLandingPage({
               ))}
             </div>
 
-            {/* Right Column: Sticky Animated Product Stage */}
+            {/* Right Column: Sticky Uncropped Animated Product Stage */}
             <div className="lg:col-span-7 lg:sticky lg:top-24">
               <AnimatePresence mode="wait">
                 <motion.div
@@ -662,203 +735,347 @@ export function ApexLandingPage({
         </div>
       </section>
 
-      {/* SECTION 3: Sleek Deep Forest-Obsidian Interactive Tabbed Showcase */}
+      {/* SECTION 3: Pinned Scroll-Driven Cinematic Dark Showcase (Zero manual scrollbar!) */}
       <section
         id="showcase"
-        className="relative w-full py-20 sm:py-24 md:py-28 bg-[#0B1411] text-[#E8ECE9] scroll-mt-16 overflow-hidden"
+        className="relative w-full bg-[#0B1411] text-[#E8ECE9] scroll-mt-16"
       >
-        {/* Subtle emerald-amber studio light wash */}
+        {/* Desktop (lg+): Pinned 340vh scroll track swapping all 4 real screens seamlessly on scroll */}
         <div
-          aria-hidden="true"
-          className="absolute inset-0 pointer-events-none bg-[radial-gradient(ellipse_70%_45%_at_50%_0%,rgba(26,95,74,0.28),transparent_70%)]"
-        />
+          ref={showcaseTrackRef}
+          className="hidden lg:block relative h-[340vh]"
+        >
+          <div className="sticky top-0 h-[100dvh] w-full flex items-center overflow-hidden">
+            {/* Ambient radial glow + downward glowing vertical light beams */}
+            <div
+              aria-hidden="true"
+              className="absolute inset-0 pointer-events-none bg-[radial-gradient(ellipse_70%_50%_at_50%_0%,rgba(26,95,74,0.32),transparent_72%)]"
+            />
+            <VerticalLightBeams variant="dark" />
 
-        <div className="relative z-10 max-w-6xl mx-auto px-5 sm:px-8">
-          <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 mb-10 sm:mb-12">
-            <div className="max-w-2xl">
+            <div className="relative z-10 w-full max-w-6xl mx-auto px-8 flex flex-col gap-9">
+              {/* Header Row */}
+              <div className="flex items-end justify-between gap-8">
+                <div className="max-w-2xl">
+                  <p className="font-label text-xs font-semibold tracking-[0.04em] text-[#FFB778] mb-2">
+                    See ApexStudy in action
+                  </p>
+                  <h2 className="font-landing-display text-3xl xl:text-4xl font-extrabold tracking-[-0.025em] text-[#F5F3EE] text-balance">
+                    Every screen built to take you from first lecture to exam day
+                  </h2>
+                </div>
+
+                <div className="flex items-center gap-3 text-xs font-mono tabular-nums text-[#9ED1BD]/85 shrink-0 pb-1">
+                  <span>Scroll to explore</span>
+                  <span aria-hidden="true" className="opacity-40">·</span>
+                  <span className="text-[#FFB778] font-semibold">
+                    {activeChapter.number} / 04
+                  </span>
+                </div>
+              </div>
+
+              {/* Pinned Two-Column Stage: Left continuous scroll rail + active narrative, Right uncropped motion screen */}
+              <div className="grid grid-cols-12 gap-9 items-center">
+                {/* Left Column: Continuous scroll progress rail + chapter narrative */}
+                <div className="col-span-4 flex gap-5 items-stretch">
+                  {/* Continuous GPU-driven vertical scroll rail */}
+                  <div
+                    aria-hidden="true"
+                    className="relative w-[2px] rounded-full bg-[#9ED1BD]/16 shrink-0 my-1 overflow-hidden"
+                  >
+                    <motion.div
+                      style={{
+                        scaleY: showcaseScrollProgress,
+                        transformOrigin: 'top',
+                      }}
+                      className="w-full h-full bg-gradient-to-b from-[#9ED1BD] via-[#9ED1BD] to-[#FFB778]"
+                    />
+                  </div>
+
+                  <div className="flex flex-col justify-between gap-6 min-w-0 flex-1">
+                    {/* Chapter step markers (clickable jump links, zero scrollbar) */}
+                    <div className="flex flex-col gap-1.5">
+                      {SHOWCASE_CHAPTERS.map((chapter, idx) => {
+                        const isActive = idx === activeShowcaseIdx;
+                        return (
+                          <button
+                            key={chapter.id}
+                            type="button"
+                            onClick={() => jumpToShowcaseChapter(idx)}
+                            className={`text-left py-1.5 flex items-center gap-2.5 transition-colors whitespace-nowrap ${
+                              isActive
+                                ? 'text-[#F5F3EE]'
+                                : 'text-[#7F958C] hover:text-[#B8C7C0]'
+                            }`}
+                          >
+                            <span
+                              className={`font-mono text-xs tabular-nums ${
+                                isActive ? 'text-[#FFB778] font-semibold' : 'opacity-65'
+                              }`}
+                            >
+                              {chapter.number}
+                            </span>
+                            <span className="font-landing-display text-sm font-bold tracking-tight">
+                              {chapter.label}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    {/* Active Chapter Copy */}
+                    <AnimatePresence mode="wait">
+                      <motion.div
+                        key={activeChapter.id}
+                        initial={prefersReducedMotion ? false : { opacity: 0, y: 12 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        exit={prefersReducedMotion ? undefined : { opacity: 0, y: -10 }}
+                        transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
+                        className="flex flex-col gap-4 pt-4 border-t border-[#9ED1BD]/15"
+                      >
+                        <h3 className="font-landing-display text-xl font-bold tracking-tight text-[#F5F3EE] text-balance">
+                          {activeChapter.headline}
+                        </h3>
+                        <p className="font-body text-sm leading-relaxed text-[#B8C7C0]">
+                          {activeChapter.summary}
+                        </p>
+                        <ul className="flex flex-col gap-2 text-[13px] text-[#D7E2DC]">
+                          {activeChapter.points.map((point) => (
+                            <li key={point} className="flex items-start gap-2">
+                              <span
+                                className="material-symbols-outlined text-[16px] text-[#9ED1BD] shrink-0 mt-0.5"
+                                aria-hidden="true"
+                              >
+                                check_circle
+                              </span>
+                              <span>{point}</span>
+                            </li>
+                          ))}
+                        </ul>
+                      </motion.div>
+                    </AnimatePresence>
+                  </div>
+                </div>
+
+                {/* Right Column: Cinematic Motion-Graphic Screen Stage */}
+                <div className="col-span-8">
+                  <AnimatePresence mode="wait">
+                    <motion.div
+                      key={activeChapter.id}
+                      initial={
+                        prefersReducedMotion
+                          ? false
+                          : { opacity: 0, y: 26, scale: 0.98 }
+                      }
+                      animate={{ opacity: 1, y: 0, scale: 1 }}
+                      exit={
+                        prefersReducedMotion
+                          ? undefined
+                          : { opacity: 0, y: -22, scale: 0.985 }
+                      }
+                      transition={{ duration: 0.32, ease: [0.16, 1, 0.3, 1] }}
+                    >
+                      {renderShowcaseScreen(activeChapter.id)}
+                    </motion.div>
+                  </AnimatePresence>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Mobile & Tablet (< lg): Smooth scroll-triggered vertical motion stack */}
+        <div className="lg:hidden relative py-20 overflow-hidden">
+          <div
+            aria-hidden="true"
+            className="absolute inset-0 pointer-events-none bg-[radial-gradient(ellipse_80%_40%_at_50%_0%,rgba(26,95,74,0.3),transparent_70%)]"
+          />
+          <VerticalLightBeams variant="dark" />
+
+          <div className="relative z-10 max-w-4xl mx-auto px-5 sm:px-8 flex flex-col gap-12">
+            <div className="max-w-xl">
               <p className="font-label text-xs font-semibold tracking-[0.04em] text-[#FFB778] mb-2.5">
-                Inside the studio
+                See ApexStudy in action
               </p>
-              <h2 className="font-landing-display text-3xl sm:text-4xl font-extrabold tracking-[-0.025em] text-[#F5F3EE] text-balance">
-                Every real study screen, engineered for deep focus
+              <h2 className="font-landing-display text-3xl font-extrabold tracking-[-0.025em] text-[#F5F3EE] text-balance">
+                Every screen built to take you from first lecture to exam day
               </h2>
             </div>
 
-            {/* Interactive Spring-Animated Segmented Tabs */}
-            <div
-              role="tablist"
-              aria-label="Product showcase screens"
-              className="flex items-center gap-1 p-1.5 rounded-2xl border border-[#9ED1BD]/18 bg-[#101E19] overflow-x-auto max-w-full"
-            >
-              {SHOWCASE_TABS.map((tab) => {
-                const isSelected = tab.id === activeShowcaseTab;
-                return (
-                  <button
-                    key={tab.id}
-                    type="button"
-                    role="tab"
-                    aria-selected={isSelected}
-                    onClick={() => setActiveShowcaseTab(tab.id)}
-                    className={`relative min-h-[40px] px-3.5 sm:px-4 rounded-xl font-label text-xs sm:text-[13px] font-semibold transition-colors whitespace-nowrap shrink-0 ${
-                      isSelected
-                        ? 'text-[#003629]'
-                        : 'text-[#B8C7C0] hover:text-[#F5F3EE]'
-                    }`}
-                  >
-                    {isSelected && (
-                      <motion.span
-                        layoutId="showcase-active-tab"
-                        transition={{ type: 'spring', stiffness: 420, damping: 34 }}
-                        className="absolute inset-0 rounded-xl bg-[#9ED1BD]"
-                      />
-                    )}
-                    <span className="relative z-10">{tab.label}</span>
-                  </button>
-                );
-              })}
+            <div className="flex flex-col gap-14">
+              {SHOWCASE_CHAPTERS.map((chapter) => (
+                <motion.div
+                  key={chapter.id}
+                  initial={prefersReducedMotion ? false : { opacity: 0, y: 24 }}
+                  whileInView={{ opacity: 1, y: 0 }}
+                  viewport={{ once: true, amount: 0.2 }}
+                  transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
+                  className="flex flex-col gap-5"
+                >
+                  <div className="flex flex-col gap-2">
+                    <p className="font-mono text-xs font-semibold tabular-nums text-[#FFB778]">
+                      {chapter.number} · {chapter.label}
+                    </p>
+                    <h3 className="font-landing-display text-xl sm:text-2xl font-bold tracking-tight text-[#F5F3EE]">
+                      {chapter.headline}
+                    </h3>
+                    <p className="font-body text-sm leading-relaxed text-[#B8C7C0]">
+                      {chapter.summary}
+                    </p>
+                  </div>
+                  {renderShowcaseScreen(chapter.id)}
+                </motion.div>
+              ))}
             </div>
           </div>
-
-          {/* Showcase Stage + Side Narrative */}
-          <AnimatePresence mode="wait">
-            <motion.div
-              key={activeShowcaseTab}
-              initial={prefersReducedMotion ? false : { opacity: 0, y: 14 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={prefersReducedMotion ? undefined : { opacity: 0, y: -10 }}
-              transition={{ duration: 0.25, ease: [0.16, 1, 0.3, 1] }}
-              className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-center"
-            >
-              {/* Primary Visual Frame */}
-              <div className="lg:col-span-8">
-                {activeShowcaseTab === 'spaces' && (
-                  <RealScreenshotStage
-                    src={SCREENSHOT_CREATE_SPACE}
-                    alt="Create Study Space wizard in ApexStudy AI"
-                    windowLabel="apexstudy.app / study-spaces / create"
-                    caption="3-Step Course Setup"
-                    darkFrame
-                  />
-                )}
-                {activeShowcaseTab === 'slides' && <VisualSlidesLivePreview darkFrame />}
-                {activeShowcaseTab === 'exam' && (
-                  <RealScreenshotStage
-                    src={SCREENSHOT_TIMED_EXAM}
-                    alt="Active timed quiz in ApexStudy AI with live timer and question navigator"
-                    windowLabel="apexstudy.app / exams / dts-304-quiz"
-                    caption="Timed CBT Session"
-                    darkFrame
-                  />
-                )}
-                {activeShowcaseTab === 'revision' && (
-                  <RealScreenshotStage
-                    src={SCREENSHOT_TARGETED_REVISION}
-                    alt="ApexStudy AI Targeted Revision view showing Priority Checklist and missed-question gap table"
-                    windowLabel="apexstudy.app / revision / dts-304"
-                    caption="Targeted Revision"
-                    darkFrame
-                  />
-                )}
-              </div>
-
-              {/* Clean Editorial Details beside the Screenshot */}
-              <div className="lg:col-span-4 flex flex-col gap-5">
-                <div className="flex flex-col gap-2.5">
-                  <h3 className="font-landing-display text-2xl font-bold tracking-tight text-[#F5F3EE] text-balance">
-                    {currentShowcaseMeta.headline}
-                  </h3>
-                  <p className="font-body text-sm sm:text-[15px] leading-relaxed text-[#B8C7C0]">
-                    {currentShowcaseMeta.summary}
-                  </p>
-                </div>
-
-                <ul className="flex flex-col gap-3 pt-4 border-t border-[#9ED1BD]/15">
-                  {currentShowcaseMeta.points.map((point) => (
-                    <li key={point} className="flex items-start gap-2.5 text-sm text-[#D7E2DC]">
-                      <span
-                        className="material-symbols-outlined text-[18px] text-[#9ED1BD] shrink-0 mt-0.5"
-                        aria-hidden="true"
-                      >
-                        check_circle
-                      </span>
-                      <span>{point}</span>
-                    </li>
-                  ))}
-                </ul>
-
-                <div className="pt-2">
-                  <button
-                    type="button"
-                    onClick={onStartSignUp}
-                    className="min-h-[44px] px-5 rounded-full bg-[#9ED1BD] text-[#003629] font-label text-sm font-semibold inline-flex items-center gap-2 hover:bg-[#B4E0CF] transition-colors whitespace-nowrap"
-                  >
-                    <span>Try it on your courses</span>
-                    <span className="material-symbols-outlined text-[17px]" aria-hidden="true">
-                      arrow_forward
-                    </span>
-                  </button>
-                </div>
-              </div>
-            </motion.div>
-          </AnimatePresence>
         </div>
       </section>
 
-      {/* SECTION 4: Asymmetric Motion-Graphic Bento Grid */}
+      {/* SECTION 4: Clean Editorial Feature Rows with Real Student Use-Cases */}
       <section className="w-full py-20 sm:py-24 md:py-28">
         <div className="max-w-6xl mx-auto px-5 sm:px-8">
-          <div className="max-w-2xl mb-12">
+          <div className="max-w-2xl mb-12 sm:mb-16">
             <p className="font-label text-xs font-semibold tracking-[0.04em] text-[#8E4E00] dark:text-[#FFB778] mb-2.5">
-              Engineered for real university work
+              Why students stick with ApexStudy
             </p>
             <h2 className="font-landing-display text-3xl sm:text-4xl font-extrabold tracking-[-0.025em] text-light-on-surface dark:text-dark-on-surface text-balance">
-              Built for the way students actually study and get examined
+              Built around how university courses are actually taught and graded
             </h2>
           </div>
 
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-            {/* Tile 1 (7 cols): Interactive All-Subjects Switcher */}
+          <div className="divide-y divide-light-outline-variant/65 dark:divide-dark-outline-variant/60 border-y border-light-outline-variant/65 dark:border-dark-outline-variant/60">
+            {/* Editorial Row 01: Every Faculty, Native Format */}
             <motion.div
-              initial={prefersReducedMotion ? false : { opacity: 0, y: 18 }}
+              initial={prefersReducedMotion ? false : { opacity: 0, y: 16 }}
               whileInView={{ opacity: 1, y: 0 }}
-              viewport={{ once: true, amount: 0.2 }}
-              transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
-              className="lg:col-span-7 rounded-[24px] border border-light-outline-variant/75 dark:border-dark-outline-variant/60 bg-light-surface-container-lowest dark:bg-dark-surface-container-low p-6 sm:p-7"
+              viewport={{ once: true, amount: 0.25 }}
+              transition={{ duration: 0.42, ease: [0.16, 1, 0.3, 1] }}
+              className="py-10 sm:py-12 grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-12 items-start"
             >
-              <AllSubjectsBentoWidget />
+              <div className="lg:col-span-5 flex flex-col gap-2.5">
+                <span className="font-mono text-xs font-semibold tabular-nums text-[#8E4E00] dark:text-[#FFB778]">
+                  01 · All faculties, 100L to Postgraduate
+                </span>
+                <h3 className="font-landing-display text-xl sm:text-2xl font-bold tracking-tight text-light-on-surface dark:text-dark-on-surface">
+                  Adapts natively to every university subject
+                </h3>
+                <p className="font-body text-sm sm:text-[15px] leading-relaxed text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                  Whether your handouts contain calculus proofs, SQL queries, legal precedents, clinical pathways, or accounting ledgers, ApexStudy teaches and tests in your department&apos;s real format.
+                </p>
+              </div>
+              <div className="lg:col-span-7">
+                <EditorialFacultyPreview />
+              </div>
             </motion.div>
 
-            {/* Tile 2 (5 cols): Deep Forest Anti-Repetition Exam Engine */}
+            {/* Editorial Row 02: Non-Repetitive 40–60 Exam Engine */}
             <motion.div
-              initial={prefersReducedMotion ? false : { opacity: 0, y: 18 }}
+              initial={prefersReducedMotion ? false : { opacity: 0, y: 16 }}
               whileInView={{ opacity: 1, y: 0 }}
-              viewport={{ once: true, amount: 0.2 }}
-              transition={{ duration: 0.45, delay: 0.06, ease: [0.16, 1, 0.3, 1] }}
-              className="lg:col-span-5 rounded-[24px] border border-[#9ED1BD]/20 bg-[#0E1D17] text-[#F5F3EE] p-6 sm:p-7"
+              viewport={{ once: true, amount: 0.25 }}
+              transition={{ duration: 0.42, ease: [0.16, 1, 0.3, 1] }}
+              className="py-10 sm:py-12 grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-12 items-start"
             >
-              <ExamEngineBentoWidget />
+              <div className="lg:col-span-5 flex flex-col gap-2.5">
+                <span className="font-mono text-xs font-semibold tabular-nums text-[#8E4E00] dark:text-[#FFB778]">
+                  02 · Full-length CBT &amp; written theory
+                </span>
+                <h3 className="font-landing-display text-xl sm:text-2xl font-bold tracking-tight text-light-on-surface dark:text-dark-on-surface">
+                  40–60 unique questions without repetitive stems
+                </h3>
+                <p className="font-body text-sm sm:text-[15px] leading-relaxed text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                  Long practice exams stay sharp from Question 1 to Question 60. Each paper enforces per-topic quotas, rotates question angles, removes duplicate stems across batches, and shuffles A–D keys evenly.
+                </p>
+              </div>
+              <div className="lg:col-span-7 grid grid-cols-1 sm:grid-cols-3 gap-6 pt-1">
+                <div className="flex flex-col gap-1.5">
+                  <p className="font-landing-display text-sm font-bold text-light-on-surface dark:text-dark-on-surface">
+                    Dedicated topic quotas
+                  </p>
+                  <p className="font-body text-xs sm:text-[13px] leading-relaxed text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                    Every chapter in your outline gets fair exam coverage instead of clustering on page one of your notes.
+                  </p>
+                </div>
+                <div className="flex flex-col gap-1.5">
+                  <p className="font-landing-display text-sm font-bold text-light-on-surface dark:text-dark-on-surface">
+                    Six distinct exam angles
+                  </p>
+                  <p className="font-body text-xs sm:text-[13px] leading-relaxed text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                    Blends core definitions, applied scenarios, comparisons, error traps, and step-by-step derivations.
+                  </p>
+                </div>
+                <div className="flex flex-col gap-1.5">
+                  <p className="font-landing-display text-sm font-bold text-light-on-surface dark:text-dark-on-surface">
+                    Balanced A–D answer keys
+                  </p>
+                  <p className="font-body text-xs sm:text-[13px] leading-relaxed text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                    Protects &ldquo;All/None of the above&rdquo; options while keeping correct letters evenly distributed.
+                  </p>
+                </div>
+              </div>
             </motion.div>
 
-            {/* Tile 3 (5 cols): Multimodal Handwriting & Voice */}
+            {/* Editorial Row 03: Handwritten Photo & Voice Support */}
             <motion.div
-              initial={prefersReducedMotion ? false : { opacity: 0, y: 18 }}
+              initial={prefersReducedMotion ? false : { opacity: 0, y: 16 }}
               whileInView={{ opacity: 1, y: 0 }}
-              viewport={{ once: true, amount: 0.2 }}
-              transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
-              className="lg:col-span-5 rounded-[24px] border border-light-outline-variant/75 dark:border-dark-outline-variant/60 bg-light-surface-container-lowest dark:bg-dark-surface-container-low p-6 sm:p-7"
+              viewport={{ once: true, amount: 0.25 }}
+              transition={{ duration: 0.42, ease: [0.16, 1, 0.3, 1] }}
+              className="py-10 sm:py-12 grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-12 items-start"
             >
-              <MultimodalBentoWidget />
+              <div className="lg:col-span-5 flex flex-col gap-2.5">
+                <span className="font-mono text-xs font-semibold tabular-nums text-[#8E4E00] dark:text-[#FFB778]">
+                  03 · Notebook photos &amp; voice
+                </span>
+                <h3 className="font-landing-display text-xl sm:text-2xl font-bold tracking-tight text-light-on-surface dark:text-dark-on-surface">
+                  Snap handwritten work or ask questions out loud
+                </h3>
+                <p className="font-body text-sm sm:text-[15px] leading-relaxed text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                  Upload photos of your handwritten calculations or theory scripts for partial-mark grading, or speak questions directly when revising away from your keyboard.
+                </p>
+              </div>
+              <div className="lg:col-span-7">
+                <EditorialMultimodalPreview />
+              </div>
             </motion.div>
 
-            {/* Tile 4 (7 cols): Interactive Topic Mastery & Diagnostic Review */}
+            {/* Editorial Row 04: Post-Exam Gap Diagnosis */}
             <motion.div
-              initial={prefersReducedMotion ? false : { opacity: 0, y: 18 }}
+              initial={prefersReducedMotion ? false : { opacity: 0, y: 16 }}
               whileInView={{ opacity: 1, y: 0 }}
-              viewport={{ once: true, amount: 0.2 }}
-              transition={{ duration: 0.45, delay: 0.06, ease: [0.16, 1, 0.3, 1] }}
-              className="lg:col-span-7 flex"
+              viewport={{ once: true, amount: 0.25 }}
+              transition={{ duration: 0.42, ease: [0.16, 1, 0.3, 1] }}
+              className="py-10 sm:py-12 grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-12 items-start"
             >
-              <DiagnosticReviewLivePreview />
+              <div className="lg:col-span-5 flex flex-col gap-2.5">
+                <span className="font-mono text-xs font-semibold tabular-nums text-[#8E4E00] dark:text-[#FFB778]">
+                  04 · Instant gap diagnosis
+                </span>
+                <h3 className="font-landing-display text-xl sm:text-2xl font-bold tracking-tight text-light-on-surface dark:text-dark-on-surface">
+                  Turn missed exam questions into a clear revision plan
+                </h3>
+                <p className="font-body text-sm sm:text-[15px] leading-relaxed text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                  Instead of re-reading an entire 90-page PDF the night before finals, ApexStudy isolates the exact weak concepts behind your wrong answers and drills them until you mark them mastered.
+                </p>
+              </div>
+              <div className="lg:col-span-7 grid grid-cols-1 sm:grid-cols-2 gap-6 pt-1">
+                <div className="flex flex-col gap-1.5">
+                  <p className="font-mono text-xs font-semibold text-light-primary dark:text-dark-primary">
+                    What the Missed Questions Reveal
+                  </p>
+                  <p className="font-body text-xs sm:text-[13px] leading-relaxed text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                    Every incorrect answer is mapped to why it tripped you up alongside the exact core rule you need for full marks.
+                  </p>
+                </div>
+                <div className="flex flex-col gap-1.5">
+                  <p className="font-mono text-xs font-semibold text-light-primary dark:text-dark-primary">
+                    One-Tap Fresh Re-Test Quiz
+                  </p>
+                  <p className="font-body text-xs sm:text-[13px] leading-relaxed text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                    Generate a brand-new set of practice questions targeting only your high-priority gaps before retaking the full exam.
+                  </p>
+                </div>
+              </div>
             </motion.div>
           </div>
         </div>
@@ -1102,6 +1319,7 @@ export function ApexLandingPage({
               aria-hidden="true"
               className="absolute inset-0 pointer-events-none bg-[radial-gradient(ellipse_60%_70%_at_85%_15%,rgba(200,125,50,0.2),transparent_65%),radial-gradient(ellipse_60%_80%_at_15%_90%,rgba(0,115,87,0.32),transparent_65%)]"
             />
+            <VerticalLightBeams variant="dark" />
             <div className="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-8">
               <div className="max-w-xl flex flex-col gap-3">
                 <p className="font-label text-xs font-semibold tracking-[0.04em] text-[#FFB778]">
