@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
+import { useEffect, useRef, useState } from 'react';
+import { AnimatePresence, motion, useInView, useReducedMotion } from 'motion/react';
 
 export const SCREENSHOT_HOME_DASHBOARD = '/assets/aistudio/landing_home_dashboard.png';
 export const SCREENSHOT_CREATE_SPACE = '/assets/aistudio/image_e394d6e0.png';
@@ -464,21 +464,44 @@ const FACULTY_EXAMPLES = [
 ];
 
 export function EditorialFacultyPreview() {
-  const [activeId, setActiveId] = useState(FACULTY_EXAMPLES[0].id);
+  const [activeIdx, setActiveIdx] = useState(0);
+  const [isHovered, setIsHovered] = useState(false);
+  const [userLocked, setUserLocked] = useState(false);
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const inView = useInView(containerRef, { amount: 0.45 });
   const prefersReducedMotion = useReducedMotion();
-  const active = FACULTY_EXAMPLES.find((f) => f.id === activeId) || FACULTY_EXAMPLES[0];
+
+  const shouldCycle = inView && !isHovered && !userLocked && !prefersReducedMotion;
+
+  useEffect(() => {
+    if (!shouldCycle) return;
+    const timer = window.setInterval(() => {
+      setActiveIdx((prev) => (prev + 1) % FACULTY_EXAMPLES.length);
+    }, 4200);
+    return () => window.clearInterval(timer);
+  }, [shouldCycle]);
+
+  const active = FACULTY_EXAMPLES[activeIdx] || FACULTY_EXAMPLES[0];
 
   return (
-    <div className="flex flex-col gap-4">
-      {/* Unboxed subtle underline faculty tabs */}
+    <div
+      ref={containerRef}
+      onMouseEnter={() => setIsHovered(true)}
+      onMouseLeave={() => setIsHovered(false)}
+      className="flex flex-col gap-4"
+    >
+      {/* Unboxed subtle underline faculty tabs with live cycle sweep */}
       <div className="flex flex-wrap items-center gap-x-5 gap-y-2 border-b border-light-outline-variant/55 dark:border-dark-outline-variant/55 pb-2.5">
-        {FACULTY_EXAMPLES.map((item) => {
-          const isSelected = item.id === activeId;
+        {FACULTY_EXAMPLES.map((item, idx) => {
+          const isSelected = idx === activeIdx;
           return (
             <button
               key={item.id}
               type="button"
-              onClick={() => setActiveId(item.id)}
+              onClick={() => {
+                setActiveIdx(idx);
+                setUserLocked(true);
+              }}
               className={`relative pb-1 font-label text-xs sm:text-[13px] font-semibold transition-colors whitespace-nowrap shrink-0 ${
                 isSelected
                   ? 'text-light-primary dark:text-dark-primary'
@@ -490,8 +513,21 @@ export function EditorialFacultyPreview() {
                 <motion.span
                   layoutId="editorial-faculty-underline"
                   transition={{ type: 'spring', stiffness: 440, damping: 34 }}
-                  className="absolute left-0 right-0 -bottom-[11px] h-[2px] bg-light-primary dark:bg-dark-primary"
-                />
+                  className="absolute left-0 right-0 -bottom-[11px] h-[2px] bg-light-primary/25 dark:bg-dark-primary/25 overflow-hidden"
+                >
+                  <motion.span
+                    key={`faculty-progress-${activeIdx}-${shouldCycle ? 'auto' : 'static'}`}
+                    initial={{ scaleX: shouldCycle ? 0 : 1 }}
+                    animate={{ scaleX: 1 }}
+                    transition={
+                      shouldCycle
+                        ? { duration: 4.2, ease: 'linear' }
+                        : { duration: 0.25, ease: [0.16, 1, 0.3, 1] }
+                    }
+                    style={{ transformOrigin: 'left' }}
+                    className="block w-full h-full bg-light-primary dark:bg-dark-primary"
+                  />
+                </motion.span>
               )}
             </button>
           );
@@ -501,11 +537,11 @@ export function EditorialFacultyPreview() {
       <AnimatePresence mode="wait">
         <motion.div
           key={active.id}
-          initial={prefersReducedMotion ? false : { opacity: 0, y: 6 }}
-          animate={{ opacity: 1, y: 0 }}
-          exit={prefersReducedMotion ? undefined : { opacity: 0, y: -6 }}
-          transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
-          className="flex flex-col gap-2 pt-1"
+          initial={prefersReducedMotion ? false : { opacity: 0, x: 10 }}
+          animate={{ opacity: 1, x: 0 }}
+          exit={prefersReducedMotion ? undefined : { opacity: 0, x: -8 }}
+          transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+          className="flex flex-col gap-2 pt-1 min-h-[108px]"
         >
           <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs">
             <span className="font-mono font-semibold text-light-primary dark:text-dark-primary">
@@ -528,12 +564,33 @@ export function EditorialFacultyPreview() {
   );
 }
 
+const VOICE_BAR_HEIGHTS = [0.45, 0.95, 0.6, 1, 0.5];
+
 export function EditorialMultimodalPreview() {
   const [mode, setMode] = useState<'photo' | 'voice'>('photo');
+  const [isHovered, setIsHovered] = useState(false);
+  const [userLocked, setUserLocked] = useState(false);
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const inView = useInView(containerRef, { amount: 0.45 });
   const prefersReducedMotion = useReducedMotion();
 
+  const shouldCycle = inView && !isHovered && !userLocked && !prefersReducedMotion;
+
+  useEffect(() => {
+    if (!shouldCycle) return;
+    const timer = window.setInterval(() => {
+      setMode((prev) => (prev === 'photo' ? 'voice' : 'photo'));
+    }, 4600);
+    return () => window.clearInterval(timer);
+  }, [shouldCycle]);
+
   return (
-    <div className="flex flex-col gap-4">
+    <div
+      ref={containerRef}
+      onMouseEnter={() => setIsHovered(true)}
+      onMouseLeave={() => setIsHovered(false)}
+      className="flex flex-col gap-4"
+    >
       <div className="flex items-center gap-5 border-b border-light-outline-variant/55 dark:border-dark-outline-variant/55 pb-2.5">
         {(
           [
@@ -546,7 +603,10 @@ export function EditorialMultimodalPreview() {
             <button
               key={tab.id}
               type="button"
-              onClick={() => setMode(tab.id)}
+              onClick={() => {
+                setMode(tab.id);
+                setUserLocked(true);
+              }}
               className={`relative pb-1 font-label text-xs sm:text-[13px] font-semibold transition-colors whitespace-nowrap shrink-0 ${
                 isSelected
                   ? 'text-light-primary dark:text-dark-primary'
@@ -558,8 +618,21 @@ export function EditorialMultimodalPreview() {
                 <motion.span
                   layoutId="editorial-multimodal-underline"
                   transition={{ type: 'spring', stiffness: 440, damping: 34 }}
-                  className="absolute left-0 right-0 -bottom-[11px] h-[2px] bg-light-primary dark:bg-dark-primary"
-                />
+                  className="absolute left-0 right-0 -bottom-[11px] h-[2px] bg-light-primary/25 dark:bg-dark-primary/25 overflow-hidden"
+                >
+                  <motion.span
+                    key={`multimodal-progress-${mode}-${shouldCycle ? 'auto' : 'static'}`}
+                    initial={{ scaleX: shouldCycle ? 0 : 1 }}
+                    animate={{ scaleX: 1 }}
+                    transition={
+                      shouldCycle
+                        ? { duration: 4.6, ease: 'linear' }
+                        : { duration: 0.25, ease: [0.16, 1, 0.3, 1] }
+                    }
+                    style={{ transformOrigin: 'left' }}
+                    className="block w-full h-full bg-light-primary dark:bg-dark-primary"
+                  />
+                </motion.span>
               )}
             </button>
           );
@@ -569,11 +642,11 @@ export function EditorialMultimodalPreview() {
       <AnimatePresence mode="wait">
         <motion.div
           key={mode}
-          initial={prefersReducedMotion ? false : { opacity: 0, y: 6 }}
-          animate={{ opacity: 1, y: 0 }}
-          exit={prefersReducedMotion ? undefined : { opacity: 0, y: -6 }}
-          transition={{ duration: 0.16 }}
-          className="flex flex-col gap-2 pt-1"
+          initial={prefersReducedMotion ? false : { opacity: 0, x: 10 }}
+          animate={{ opacity: 1, x: 0 }}
+          exit={prefersReducedMotion ? undefined : { opacity: 0, x: -8 }}
+          transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
+          className="flex flex-col gap-2.5 pt-1 min-h-[96px]"
         >
           {mode === 'photo' ? (
             <>
@@ -585,6 +658,13 @@ export function EditorialMultimodalPreview() {
                   8 / 10 marks awarded
                 </span>
               </div>
+              <motion.div
+                initial={prefersReducedMotion ? false : { scaleX: 0 }}
+                animate={{ scaleX: 1 }}
+                transition={{ duration: 0.55, ease: [0.16, 1, 0.3, 1] }}
+                style={{ transformOrigin: 'left' }}
+                className="h-[1.5px] w-full rounded-full bg-gradient-to-r from-[#003629]/55 via-[#C87D32]/55 to-transparent dark:from-[#9ED1BD]/55 dark:via-[#FFB778]/55"
+              />
               <p className="font-body text-sm sm:text-[15px] leading-relaxed text-light-on-surface dark:text-dark-on-surface">
                 Clean setup and substitution steps (+8 marks). State the boundary condition check at x = 0 to earn the remaining 2 marks.
               </p>
@@ -592,8 +672,29 @@ export function EditorialMultimodalPreview() {
           ) : (
             <>
               <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-mono">
-                <span className="text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                  Spoken question · Transcribed cleanly
+                <span className="inline-flex items-center gap-2 text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                  {/* Minimalist 5-bar live voice waveform */}
+                  <span className="inline-flex items-center gap-[2.5px] h-3.5" aria-hidden="true">
+                    {VOICE_BAR_HEIGHTS.map((peak, barIdx) => (
+                      <motion.span
+                        key={barIdx}
+                        animate={
+                          prefersReducedMotion
+                            ? undefined
+                            : { scaleY: [0.35, peak, 0.35] }
+                        }
+                        transition={{
+                          duration: 0.9 + barIdx * 0.14,
+                          repeat: Infinity,
+                          ease: 'easeInOut',
+                          delay: barIdx * 0.08,
+                        }}
+                        style={{ transformOrigin: 'center' }}
+                        className="w-[2px] h-full rounded-full bg-[#C87D32] dark:bg-[#FFB778]"
+                      />
+                    ))}
+                  </span>
+                  <span>Spoken question · Transcribed cleanly</span>
                 </span>
                 <span className="font-semibold text-[#8E4E00] dark:text-[#FFB778]">
                   Instant voice reply

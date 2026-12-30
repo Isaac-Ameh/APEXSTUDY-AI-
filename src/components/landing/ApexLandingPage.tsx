@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 import {
   AnimatePresence,
   motion,
@@ -6,6 +6,7 @@ import {
   useMotionValueEvent,
   useReducedMotion,
   useScroll,
+  useSpring,
   useTransform,
 } from 'motion/react';
 import heroAtmosphereBg from '../../assets/images/hero_apex_atmosphere_1798608588896.jpg';
@@ -336,6 +337,94 @@ function renderShowcaseScreen(id: ShowcaseChapterId) {
   }
 }
 
+function EditorialScrollRow({
+  eyebrow,
+  title,
+  description,
+  children,
+}: {
+  eyebrow: string;
+  title: string;
+  description: string;
+  children: ReactNode;
+}) {
+  const rowRef = useRef<HTMLDivElement | null>(null);
+  const prefersReducedMotion = useReducedMotion();
+  const isCentered = useInView(rowRef, { margin: '-35% 0px -35% 0px' });
+
+  const { scrollYProgress } = useScroll({
+    target: rowRef,
+    offset: ['start end', 'end start'],
+  });
+  const leftY = useTransform(scrollYProgress, [0, 1], [10, -10]);
+  const rightY = useTransform(scrollYProgress, [0, 1], [20, -20]);
+
+  return (
+    <div ref={rowRef} className="relative py-11 sm:py-14 md:pl-9">
+      {/* Animated horizontal divider drawing cleanly left-to-right */}
+      <motion.div
+        aria-hidden="true"
+        initial={prefersReducedMotion ? false : { scaleX: 0 }}
+        whileInView={{ scaleX: 1 }}
+        viewport={{ once: true, amount: 0.25 }}
+        transition={{ duration: 0.65, ease: [0.16, 1, 0.3, 1] }}
+        style={{ transformOrigin: 'left' }}
+        className="absolute top-0 left-0 right-0 h-px bg-light-outline-variant/65 dark:bg-dark-outline-variant/60"
+      />
+
+      {/* Illuminated node sitting directly on the left vertical scroll rail */}
+      <span
+        aria-hidden="true"
+        className={`hidden md:block absolute -left-[4px] top-14 w-[9px] h-[9px] rounded-full border transition-all duration-300 ${
+          isCentered
+            ? 'bg-[#003629] dark:bg-[#9ED1BD] border-[#C87D32] dark:border-[#FFB778] scale-125 shadow-[0_0_12px_2px_rgba(200,125,50,0.45)]'
+            : 'bg-light-surface dark:bg-dark-surface border-light-outline-variant dark:border-dark-outline-variant scale-100'
+        }`}
+      />
+
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-7 lg:gap-12 items-start">
+        {/* Left Narrative Column with Soft Scroll Parallax */}
+        <motion.div
+          style={prefersReducedMotion ? undefined : { y: leftY }}
+          initial={prefersReducedMotion ? false : { opacity: 0, y: 18 }}
+          whileInView={{ opacity: 1, y: 0 }}
+          viewport={{ once: true, amount: 0.2 }}
+          transition={{ duration: 0.48, ease: [0.16, 1, 0.3, 1] }}
+          className="lg:col-span-5 flex flex-col gap-2.5"
+        >
+          <span
+            className={`font-mono text-xs font-semibold tabular-nums transition-colors duration-300 ${
+              isCentered
+                ? 'text-[#8E4E00] dark:text-[#FFB778]'
+                : 'text-[#8E4E00]/80 dark:text-[#FFB778]/75'
+            }`}
+          >
+            {eyebrow}
+          </span>
+          <h3 className="font-landing-display text-xl sm:text-2xl font-bold tracking-tight text-light-on-surface dark:text-dark-on-surface text-balance">
+            {title}
+          </h3>
+          <p className="font-body text-sm sm:text-[15px] leading-relaxed text-light-on-surface-variant dark:text-dark-on-surface-variant text-pretty">
+            {description}
+          </p>
+        </motion.div>
+
+        {/* Right Interactive / Proof Column with Deeper Staggered Parallax */}
+        <motion.div
+          style={prefersReducedMotion ? undefined : { y: rightY }}
+          initial={prefersReducedMotion ? false : { opacity: 0, y: 24 }}
+          whileInView={{ opacity: 1, y: 0 }}
+          viewport={{ once: true, amount: 0.2 }}
+          transition={{ duration: 0.54, delay: 0.08, ease: [0.16, 1, 0.3, 1] }}
+          className="lg:col-span-7"
+        >
+          {children}
+        </motion.div>
+      </div>
+    </div>
+  );
+}
+
 export function ApexLandingPage({
   invitedBy,
   onStartSignUp,
@@ -363,6 +452,19 @@ export function ApexLandingPage({
     target: showcaseTrackRef,
     offset: ['start start', 'end end'],
   });
+
+  // Glowing vertical progress rail for Section 4 editorial rows
+  const editorialRowsRef = useRef<HTMLDivElement | null>(null);
+  const { scrollYProgress: editorialScrollRaw } = useScroll({
+    target: editorialRowsRef,
+    offset: ['start 72%', 'end 68%'],
+  });
+  const editorialRailProgress = useSpring(editorialScrollRaw, {
+    stiffness: 180,
+    damping: 28,
+    mass: 0.4,
+  });
+  const editorialHeadTop = useTransform(editorialRailProgress, [0, 1], ['0%', '100%']);
 
   useMotionValueEvent(showcaseScrollProgress, 'change', (latest) => {
     const count = SHOWCASE_CHAPTERS.length;
@@ -931,152 +1033,199 @@ export function ApexLandingPage({
         </div>
       </section>
 
-      {/* SECTION 4: Clean Editorial Feature Rows with Real Student Use-Cases */}
+      {/* SECTION 4: Clean Editorial Feature Rows with Glowing Scroll Rail & Staggered Parallax */}
       <section className="relative z-10 w-full py-20 sm:py-24 md:py-28">
         <div className="max-w-6xl mx-auto px-5 sm:px-8">
-          <div className="max-w-2xl mb-12 sm:mb-16">
+          <motion.div
+            initial={prefersReducedMotion ? false : { opacity: 0, y: 16 }}
+            whileInView={{ opacity: 1, y: 0 }}
+            viewport={{ once: true, amount: 0.35 }}
+            transition={{ duration: 0.48, ease: [0.16, 1, 0.3, 1] }}
+            className="max-w-2xl mb-12 sm:mb-16"
+          >
             <p className="font-label text-xs font-semibold tracking-[0.04em] text-[#8E4E00] dark:text-[#FFB778] mb-2.5">
               Why students stick with ApexStudy
             </p>
             <h2 className="font-landing-display text-3xl sm:text-4xl font-extrabold tracking-[-0.025em] text-light-on-surface dark:text-dark-on-surface text-balance">
               Built around how university courses are actually taught and graded
             </h2>
-          </div>
+          </motion.div>
 
-          <div className="divide-y divide-light-outline-variant/65 dark:divide-dark-outline-variant/60 border-y border-light-outline-variant/65 dark:border-dark-outline-variant/60">
-            {/* Editorial Row 01: Every Faculty, Native Format */}
-            <motion.div
-              initial={prefersReducedMotion ? false : { opacity: 0, y: 16 }}
-              whileInView={{ opacity: 1, y: 0 }}
-              viewport={{ once: true, amount: 0.25 }}
-              transition={{ duration: 0.42, ease: [0.16, 1, 0.3, 1] }}
-              className="py-10 sm:py-12 grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-12 items-start"
+          <div ref={editorialRowsRef} className="relative">
+            {/* Glowing Scroll-Linked Vertical Progress Spine (md+) */}
+            <div
+              aria-hidden="true"
+              className="hidden md:block absolute left-0 top-0 bottom-0 w-px bg-light-outline-variant/55 dark:bg-dark-outline-variant/55"
             >
-              <div className="lg:col-span-5 flex flex-col gap-2.5">
-                <span className="font-mono text-xs font-semibold tabular-nums text-[#8E4E00] dark:text-[#FFB778]">
-                  01 · All faculties, 100L to Postgraduate
-                </span>
-                <h3 className="font-landing-display text-xl sm:text-2xl font-bold tracking-tight text-light-on-surface dark:text-dark-on-surface">
-                  Adapts natively to every university subject
-                </h3>
-                <p className="font-body text-sm sm:text-[15px] leading-relaxed text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                  Whether your handouts contain calculus proofs, SQL queries, legal precedents, clinical pathways, or accounting ledgers, ApexStudy teaches and tests in your department&apos;s real format.
-                </p>
-              </div>
-              <div className="lg:col-span-7">
-                <EditorialFacultyPreview />
-              </div>
-            </motion.div>
+              <motion.div
+                style={
+                  prefersReducedMotion
+                    ? { scaleY: 1, transformOrigin: 'top' }
+                    : { scaleY: editorialRailProgress, transformOrigin: 'top' }
+                }
+                className="w-[2px] -ml-[0.5px] h-full bg-gradient-to-b from-[#003629] via-[#19876A] to-[#C87D32] dark:from-[#9ED1BD] dark:via-[#64BFA1] dark:to-[#FFB778] shadow-[0_0_12px_rgba(25,135,106,0.45)]"
+              />
+              {!prefersReducedMotion && (
+                <motion.span
+                  style={{ top: editorialHeadTop }}
+                  className="absolute -left-[3.5px] -translate-y-1/2 w-[8px] h-[8px] rounded-full bg-[#C87D32] dark:bg-[#FFB778] shadow-[0_0_14px_3px_rgba(200,125,50,0.65)]"
+                />
+              )}
+            </div>
+
+            {/* Editorial Row 01: Every Faculty, Native Format */}
+            <EditorialScrollRow
+              eyebrow="01 · All faculties, 100L to Postgraduate"
+              title="Adapts natively to every university subject"
+              description="Whether your handouts contain calculus proofs, SQL queries, legal precedents, clinical pathways, or accounting ledgers, ApexStudy teaches and tests in your department's real format."
+            >
+              <EditorialFacultyPreview />
+            </EditorialScrollRow>
 
             {/* Editorial Row 02: Non-Repetitive 40–60 Exam Engine */}
-            <motion.div
-              initial={prefersReducedMotion ? false : { opacity: 0, y: 16 }}
-              whileInView={{ opacity: 1, y: 0 }}
-              viewport={{ once: true, amount: 0.25 }}
-              transition={{ duration: 0.42, ease: [0.16, 1, 0.3, 1] }}
-              className="py-10 sm:py-12 grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-12 items-start"
+            <EditorialScrollRow
+              eyebrow="02 · Full-length CBT & written theory"
+              title="40–60 unique questions without repetitive stems"
+              description="Long practice exams stay sharp from Question 1 to Question 60. Each paper enforces per-topic quotas, rotates question angles, removes duplicate stems across batches, and shuffles A–D keys evenly."
             >
-              <div className="lg:col-span-5 flex flex-col gap-2.5">
-                <span className="font-mono text-xs font-semibold tabular-nums text-[#8E4E00] dark:text-[#FFB778]">
-                  02 · Full-length CBT &amp; written theory
-                </span>
-                <h3 className="font-landing-display text-xl sm:text-2xl font-bold tracking-tight text-light-on-surface dark:text-dark-on-surface">
-                  40–60 unique questions without repetitive stems
-                </h3>
-                <p className="font-body text-sm sm:text-[15px] leading-relaxed text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                  Long practice exams stay sharp from Question 1 to Question 60. Each paper enforces per-topic quotas, rotates question angles, removes duplicate stems across batches, and shuffles A–D keys evenly.
-                </p>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-6 pt-1">
+                {[
+                  {
+                    title: 'Dedicated topic quotas',
+                    body: 'Every chapter in your outline gets fair exam coverage instead of clustering on page one of your notes.',
+                  },
+                  {
+                    title: 'Six distinct exam angles',
+                    body: 'Blends core definitions, applied scenarios, comparisons, error traps, and step-by-step derivations.',
+                  },
+                  {
+                    title: 'Balanced A–D answer keys',
+                    body: 'Protects “All/None of the above” options while keeping correct letters evenly distributed.',
+                  },
+                ].map((pillar, pIdx) => (
+                  <motion.div
+                    key={pillar.title}
+                    initial={prefersReducedMotion ? false : { opacity: 0, y: 16 }}
+                    whileInView={{ opacity: 1, y: 0 }}
+                    viewport={{ once: true, amount: 0.35 }}
+                    transition={{
+                      duration: 0.45,
+                      delay: pIdx * 0.1,
+                      ease: [0.16, 1, 0.3, 1],
+                    }}
+                    className="flex flex-col gap-2"
+                  >
+                    <motion.span
+                      aria-hidden="true"
+                      initial={prefersReducedMotion ? false : { scaleX: 0 }}
+                      whileInView={{ scaleX: 1 }}
+                      viewport={{ once: true, amount: 0.35 }}
+                      transition={{
+                        duration: 0.5,
+                        delay: 0.08 + pIdx * 0.1,
+                        ease: [0.16, 1, 0.3, 1],
+                      }}
+                      style={{ transformOrigin: 'left' }}
+                      className="block h-[2px] w-10 rounded-full bg-gradient-to-r from-[#003629] to-[#C87D32] dark:from-[#9ED1BD] dark:to-[#FFB778]"
+                    />
+                    <p className="font-landing-display text-sm font-bold text-light-on-surface dark:text-dark-on-surface pt-0.5">
+                      {pillar.title}
+                    </p>
+                    <p className="font-body text-xs sm:text-[13px] leading-relaxed text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                      {pillar.body}
+                    </p>
+                  </motion.div>
+                ))}
               </div>
-              <div className="lg:col-span-7 grid grid-cols-1 sm:grid-cols-3 gap-6 pt-1">
-                <div className="flex flex-col gap-1.5">
-                  <p className="font-landing-display text-sm font-bold text-light-on-surface dark:text-dark-on-surface">
-                    Dedicated topic quotas
-                  </p>
-                  <p className="font-body text-xs sm:text-[13px] leading-relaxed text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                    Every chapter in your outline gets fair exam coverage instead of clustering on page one of your notes.
-                  </p>
-                </div>
-                <div className="flex flex-col gap-1.5">
-                  <p className="font-landing-display text-sm font-bold text-light-on-surface dark:text-dark-on-surface">
-                    Six distinct exam angles
-                  </p>
-                  <p className="font-body text-xs sm:text-[13px] leading-relaxed text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                    Blends core definitions, applied scenarios, comparisons, error traps, and step-by-step derivations.
-                  </p>
-                </div>
-                <div className="flex flex-col gap-1.5">
-                  <p className="font-landing-display text-sm font-bold text-light-on-surface dark:text-dark-on-surface">
-                    Balanced A–D answer keys
-                  </p>
-                  <p className="font-body text-xs sm:text-[13px] leading-relaxed text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                    Protects &ldquo;All/None of the above&rdquo; options while keeping correct letters evenly distributed.
-                  </p>
-                </div>
-              </div>
-            </motion.div>
+            </EditorialScrollRow>
 
             {/* Editorial Row 03: Handwritten Photo & Voice Support */}
-            <motion.div
-              initial={prefersReducedMotion ? false : { opacity: 0, y: 16 }}
-              whileInView={{ opacity: 1, y: 0 }}
-              viewport={{ once: true, amount: 0.25 }}
-              transition={{ duration: 0.42, ease: [0.16, 1, 0.3, 1] }}
-              className="py-10 sm:py-12 grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-12 items-start"
+            <EditorialScrollRow
+              eyebrow="03 · Notebook photos & voice"
+              title="Snap handwritten work or ask questions out loud"
+              description="Upload photos of your handwritten calculations or theory scripts for partial-mark grading, or speak questions directly when revising away from your keyboard."
             >
-              <div className="lg:col-span-5 flex flex-col gap-2.5">
-                <span className="font-mono text-xs font-semibold tabular-nums text-[#8E4E00] dark:text-[#FFB778]">
-                  03 · Notebook photos &amp; voice
-                </span>
-                <h3 className="font-landing-display text-xl sm:text-2xl font-bold tracking-tight text-light-on-surface dark:text-dark-on-surface">
-                  Snap handwritten work or ask questions out loud
-                </h3>
-                <p className="font-body text-sm sm:text-[15px] leading-relaxed text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                  Upload photos of your handwritten calculations or theory scripts for partial-mark grading, or speak questions directly when revising away from your keyboard.
-                </p>
-              </div>
-              <div className="lg:col-span-7">
-                <EditorialMultimodalPreview />
-              </div>
-            </motion.div>
+              <EditorialMultimodalPreview />
+            </EditorialScrollRow>
 
             {/* Editorial Row 04: Post-Exam Gap Diagnosis */}
-            <motion.div
-              initial={prefersReducedMotion ? false : { opacity: 0, y: 16 }}
-              whileInView={{ opacity: 1, y: 0 }}
-              viewport={{ once: true, amount: 0.25 }}
-              transition={{ duration: 0.42, ease: [0.16, 1, 0.3, 1] }}
-              className="py-10 sm:py-12 grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-12 items-start"
+            <EditorialScrollRow
+              eyebrow="04 · Instant gap diagnosis"
+              title="Turn missed exam questions into a clear revision plan"
+              description="Instead of re-reading an entire 90-page PDF the night before finals, ApexStudy isolates the exact weak concepts behind your wrong answers and drills them until you mark them mastered."
             >
-              <div className="lg:col-span-5 flex flex-col gap-2.5">
-                <span className="font-mono text-xs font-semibold tabular-nums text-[#8E4E00] dark:text-[#FFB778]">
-                  04 · Instant gap diagnosis
-                </span>
-                <h3 className="font-landing-display text-xl sm:text-2xl font-bold tracking-tight text-light-on-surface dark:text-dark-on-surface">
-                  Turn missed exam questions into a clear revision plan
-                </h3>
-                <p className="font-body text-sm sm:text-[15px] leading-relaxed text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                  Instead of re-reading an entire 90-page PDF the night before finals, ApexStudy isolates the exact weak concepts behind your wrong answers and drills them until you mark them mastered.
-                </p>
-              </div>
-              <div className="lg:col-span-7 grid grid-cols-1 sm:grid-cols-2 gap-6 pt-1">
-                <div className="flex flex-col gap-1.5">
-                  <p className="font-mono text-xs font-semibold text-light-primary dark:text-dark-primary">
-                    What the Missed Questions Reveal
-                  </p>
-                  <p className="font-body text-xs sm:text-[13px] leading-relaxed text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                    Every incorrect answer is mapped to why it tripped you up alongside the exact core rule you need for full marks.
-                  </p>
+              <div className="flex flex-col gap-5 pt-1">
+                {/* Animated directional flow bridge */}
+                <div className="hidden sm:flex items-center gap-3 text-[11px] font-mono text-light-on-surface-variant/85 dark:text-dark-on-surface-variant/85">
+                  <span className="text-[#8E4E00] dark:text-[#FFB778] font-semibold">
+                    Missed answers
+                  </span>
+                  <motion.span
+                    aria-hidden="true"
+                    initial={prefersReducedMotion ? false : { scaleX: 0 }}
+                    whileInView={{ scaleX: 1 }}
+                    viewport={{ once: true, amount: 0.4 }}
+                    transition={{ duration: 0.65, ease: [0.16, 1, 0.3, 1] }}
+                    style={{ transformOrigin: 'left' }}
+                    className="h-px flex-1 bg-gradient-to-r from-[#C87D32]/70 via-[#003629]/55 to-[#003629] dark:from-[#FFB778]/70 dark:via-[#9ED1BD]/60 dark:to-[#9ED1BD]"
+                  />
+                  <motion.span
+                    aria-hidden="true"
+                    animate={prefersReducedMotion ? undefined : { x: [0, 3, 0] }}
+                    transition={{ duration: 2.2, repeat: Infinity, ease: 'easeInOut' }}
+                    className="material-symbols-outlined text-[15px] text-light-primary dark:text-dark-primary"
+                  >
+                    arrow_forward
+                  </motion.span>
+                  <span className="text-light-primary dark:text-dark-primary font-semibold">
+                    Targeted mastery drill
+                  </span>
                 </div>
-                <div className="flex flex-col gap-1.5">
-                  <p className="font-mono text-xs font-semibold text-light-primary dark:text-dark-primary">
-                    One-Tap Fresh Re-Test Quiz
-                  </p>
-                  <p className="font-body text-xs sm:text-[13px] leading-relaxed text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                    Generate a brand-new set of practice questions targeting only your high-priority gaps before retaking the full exam.
-                  </p>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
+                  <motion.div
+                    initial={prefersReducedMotion ? false : { opacity: 0, y: 14 }}
+                    whileInView={{ opacity: 1, y: 0 }}
+                    viewport={{ once: true, amount: 0.35 }}
+                    transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
+                    className="flex flex-col gap-1.5"
+                  >
+                    <p className="font-mono text-xs font-semibold text-light-primary dark:text-dark-primary">
+                      What the Missed Questions Reveal
+                    </p>
+                    <p className="font-body text-xs sm:text-[13px] leading-relaxed text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                      Every incorrect answer is mapped to why it tripped you up alongside the exact core rule you need for full marks.
+                    </p>
+                  </motion.div>
+
+                  <motion.div
+                    initial={prefersReducedMotion ? false : { opacity: 0, y: 14 }}
+                    whileInView={{ opacity: 1, y: 0 }}
+                    viewport={{ once: true, amount: 0.35 }}
+                    transition={{ duration: 0.45, delay: 0.12, ease: [0.16, 1, 0.3, 1] }}
+                    className="flex flex-col gap-1.5"
+                  >
+                    <p className="font-mono text-xs font-semibold text-light-primary dark:text-dark-primary">
+                      One-Tap Fresh Re-Test Quiz
+                    </p>
+                    <p className="font-body text-xs sm:text-[13px] leading-relaxed text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                      Generate a brand-new set of practice questions targeting only your high-priority gaps before retaking the full exam.
+                    </p>
+                  </motion.div>
                 </div>
               </div>
-            </motion.div>
+            </EditorialScrollRow>
+
+            {/* Closing horizontal hairline draw */}
+            <motion.div
+              aria-hidden="true"
+              initial={prefersReducedMotion ? false : { scaleX: 0 }}
+              whileInView={{ scaleX: 1 }}
+              viewport={{ once: true, amount: 0.5 }}
+              transition={{ duration: 0.65, ease: [0.16, 1, 0.3, 1] }}
+              style={{ transformOrigin: 'left' }}
+              className="h-px w-full bg-light-outline-variant/65 dark:bg-dark-outline-variant/60"
+            />
           </div>
         </div>
       </section>
