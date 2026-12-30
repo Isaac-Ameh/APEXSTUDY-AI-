@@ -41,6 +41,13 @@ import { PREPARED_COURSES } from './data/preparedCourses';
 import { buildTutorPreferencePrompt } from './lib/onboarding';
 import { captureReferralFromUrl, clearPendingReferralCode, getPendingReferralCode } from './lib/referrals';
 import { isAuthRoutePath, isClerkCallbackUrl } from './lib/authRouting';
+import {
+  applyThemeToDom,
+  getStoredThemePreference,
+  resolveActiveTheme,
+  setUserThemePreference,
+  useThemeSync,
+} from './lib/theme';
 import { LoadingScreen } from './components/LoadingScreen';
 import { SplashScreen } from './components/SplashScreen';
 import { WelcomeAuthView } from './components/WelcomeAuthView';
@@ -541,11 +548,33 @@ function AuthenticatedApp() {
     };
   }, []);
 
-  // Sync light/dark theme class on <html>
+  // Sync light/dark theme class on <html> cleanly with stored/device preference
+  const initialThemeSyncedRef = useRef(false);
   useEffect(() => {
-    const isDark = user?.settings.theme === 'dark';
-    document.documentElement.classList.toggle('dark', Boolean(isDark));
-  }, [user?.settings.theme]);
+    if (!user) return;
+    if (!initialThemeSyncedRef.current) {
+      initialThemeSyncedRef.current = true;
+      const stored = getStoredThemePreference();
+      if (stored) {
+        applyThemeToDom(stored);
+        if (user.settings.theme !== stored) {
+          setUser((prev) =>
+            prev ? { ...prev, settings: { ...prev.settings, theme: stored } } : prev
+          );
+        }
+        return;
+      }
+      const effective = user.settings.theme === 'dark' ? 'dark' : resolveActiveTheme();
+      applyThemeToDom(effective);
+      if (user.settings.theme !== effective) {
+        setUser((prev) =>
+          prev ? { ...prev, settings: { ...prev.settings, theme: effective } } : prev
+        );
+      }
+      return;
+    }
+    applyThemeToDom(user.settings.theme === 'dark' ? 'dark' : 'light');
+  }, [user?.id, user?.settings.theme]);
 
   // Trigger a daily native browser study reminder when enabled and permission is granted
   useEffect(() => {
@@ -594,6 +623,9 @@ function AuthenticatedApp() {
   };
 
   const handleUpdateUser = (updated: UserAccount) => {
+    if (updated.settings.theme !== user?.settings.theme) {
+      setUserThemePreference(updated.settings.theme === 'dark' ? 'dark' : 'light');
+    }
     setUser(updated);
     updateStoredUser(updated);
 
@@ -1204,8 +1236,9 @@ export default function App() {
 }
 
 function ClerkRootContent() {
+  useThemeSync();
   const { isLoaded, isSignedIn } = useAuth();
-  // Skip the splash delay when returning directly from a Google / OAuth redirect callback
+  // Skip the extra signed-in splash delay when returning directly from a Google / OAuth redirect callback
   // so Clerk finalizes the session and enters onboarding or home immediately.
   const [splashDone, setSplashDone] = useState(() => isClerkCallbackUrl());
 
@@ -1213,9 +1246,10 @@ function ClerkRootContent() {
     setSplashDone(true);
   }, []);
 
-  // Show the staged splash animation only for returning signed-in users entering their study studio,
-  // keeping the public ApexStudy AI homepage immediately visible to visitors and verification crawlers.
-  const showSplash = isLoaded && isSignedIn && !splashDone;
+  // Hold the seamless branded preloader while Clerk determines session state,
+  // then transition smoothly into the landing page (visitors) or signed-in workspace (returning students).
+  const isBootingAuth = !isLoaded;
+  const showSignedInSplash = isLoaded && isSignedIn && !splashDone;
 
   return (
     <>
@@ -1240,15 +1274,17 @@ function ClerkRootContent() {
       </ClerkFailed>
 
       <AnimatePresence>
-        {showSplash && (
+        {(isBootingAuth || showSignedInSplash) && (
           <SplashScreen
             key="apexstudy-splash"
-            onComplete={handleSplashComplete}
+            instantLockup
+            statusText={isBootingAuth ? 'Study smarter. Master every exam.' : 'Opening your study spaces…'}
+            onComplete={showSignedInSplash ? handleSplashComplete : undefined}
           />
         )}
       </AnimatePresence>
 
-      {isLoaded && isSignedIn ? <AuthenticatedApp /> : <WelcomeAuthView />}
+      {isLoaded && (isSignedIn ? <AuthenticatedApp /> : <WelcomeAuthView />)}
     </>
   );
 }

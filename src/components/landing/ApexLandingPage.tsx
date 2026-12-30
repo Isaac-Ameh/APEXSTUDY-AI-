@@ -11,6 +11,7 @@ import {
 } from 'motion/react';
 import heroAtmosphereBg from '../../assets/images/hero_apex_atmosphere_1798608588896.jpg';
 import { ApexBrandLogo, APEXSTUDY_SUPPORT_WHATSAPP_URL } from '../ApexBrandLogo';
+import { useThemeSync } from '../../lib/theme';
 import {
   EditorialFacultyPreview,
   EditorialMultimodalPreview,
@@ -249,23 +250,23 @@ function WorkflowStepItem({
       ref={ref}
       type="button"
       onClick={onSelect}
-      className={`group w-full text-left relative pl-6 py-5 transition-colors rounded-xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary ${
+      className={`group w-full text-left relative pl-5 sm:pl-6 py-4 sm:py-5 transition-colors rounded-xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary dark:focus-visible:outline-[#9ED1BD] ${
         isActive
-          ? 'bg-light-surface-container-low/80 dark:bg-dark-surface-container/70 pr-5'
-          : 'hover:bg-light-surface-container-low/40 dark:hover:bg-dark-surface-container/35 pr-5'
+          ? 'bg-light-surface-container-low/85 dark:bg-[#171F1C]/88 pr-4 sm:pr-5'
+          : 'hover:bg-light-surface-container-low/40 dark:hover:bg-[#171F1C]/45 pr-4 sm:pr-5'
       }`}
     >
       {/* Vertical Step Progress Track */}
       <span
         aria-hidden="true"
-        className="absolute left-0 top-3 bottom-3 w-[2px] rounded-full bg-light-outline-variant/65 dark:bg-dark-outline-variant/65 overflow-hidden"
+        className="absolute left-0 top-3 bottom-3 w-[2px] rounded-full bg-light-outline-variant/65 dark:bg-[#9ED1BD]/18 overflow-hidden"
       >
         <motion.span
           initial={false}
           animate={{ scaleY: isActive ? 1 : 0 }}
           transition={{ duration: 0.35, ease: [0.16, 1, 0.3, 1] }}
           style={{ transformOrigin: 'top' }}
-          className="block w-full h-full bg-light-primary dark:bg-dark-primary"
+          className="block w-full h-full bg-light-primary dark:bg-[#9ED1BD]"
         />
       </span>
 
@@ -275,7 +276,7 @@ function WorkflowStepItem({
             className={`font-mono text-xs font-semibold tabular-nums transition-colors ${
               isActive
                 ? 'text-[#8E4E00] dark:text-[#FFB778]'
-                : 'text-light-on-surface-variant/70 dark:text-dark-on-surface-variant/70'
+                : 'text-light-on-surface-variant/70 dark:text-[#B4BDB8]/70'
             }`}
           >
             {step.number}
@@ -283,21 +284,45 @@ function WorkflowStepItem({
           <h3
             className={`font-landing-display text-lg sm:text-xl font-bold tracking-tight transition-colors ${
               isActive
-                ? 'text-light-on-surface dark:text-dark-on-surface'
-                : 'text-light-on-surface/70 dark:text-dark-on-surface/70 group-hover:text-light-on-surface dark:group-hover:text-dark-on-surface'
+                ? 'text-light-on-surface dark:text-[#F4F2ED]'
+                : 'text-light-on-surface/75 dark:text-[#ECEAE4]/75 group-hover:text-light-on-surface dark:group-hover:text-[#F4F2ED]'
             }`}
           >
             {step.title}
           </h3>
         </div>
-        <p className="font-body text-sm leading-relaxed text-light-on-surface-variant dark:text-dark-on-surface-variant text-pretty">
+        <p className="font-body text-sm leading-relaxed text-light-on-surface-variant dark:text-[#B4BDB8] text-pretty">
           {step.description}
         </p>
-        <p className="font-label text-xs font-medium text-light-primary dark:text-dark-primary pt-0.5">
+        <p className="font-label text-xs font-medium text-light-primary dark:text-[#9ED1BD] pt-0.5">
           {step.detail}
         </p>
       </div>
     </button>
+  );
+}
+
+function renderWorkflowVisual(stepIdx: number) {
+  if (stepIdx === 0) {
+    return (
+      <RealScreenshotStage
+        src={SCREENSHOT_CREATE_SPACE}
+        alt="ApexStudy AI Create New Study Space screen showing course title, course code, and Objective + Theory exam mode selection"
+        windowLabel="apexstudy.app / new-study-space"
+        caption="Step 01 · Setup"
+      />
+    );
+  }
+  if (stepIdx === 1) {
+    return <VisualSlidesLivePreview />;
+  }
+  return (
+    <RealScreenshotStage
+      src={SCREENSHOT_TIMED_EXAM}
+      alt="ApexStudy AI DTS 304 Timed Practice Quiz showing Question 2 of 15, live countdown timer, autosave, and interactive question navigator"
+      windowLabel="apexstudy.app / exam-hall / dts-304"
+      caption="Step 03 · Timed CBT"
+    />
   );
 }
 
@@ -342,11 +367,13 @@ function EditorialScrollRow({
   eyebrow,
   title,
   description,
+  enableParallax,
   children,
 }: {
   eyebrow: string;
   title: string;
   description: string;
+  enableParallax: boolean;
   children: ReactNode;
 }) {
   const rowRef = useRef<HTMLDivElement | null>(null);
@@ -359,34 +386,35 @@ function EditorialScrollRow({
   });
   const leftY = useTransform(scrollYProgress, [0, 1], [10, -10]);
   const rightY = useTransform(scrollYProgress, [0, 1], [20, -20]);
+  const useParallax = enableParallax && !prefersReducedMotion;
 
   return (
-    <div ref={rowRef} className="relative py-11 sm:py-14 md:pl-9">
+    <div ref={rowRef} className="relative py-10 sm:py-14 pl-5 sm:pl-7 md:pl-9">
       {/* Animated horizontal divider drawing cleanly left-to-right */}
       <motion.div
         aria-hidden="true"
         initial={prefersReducedMotion ? false : { scaleX: 0 }}
         whileInView={{ scaleX: 1 }}
-        viewport={{ once: true, amount: 0.25 }}
+        viewport={{ once: true, amount: 0.2 }}
         transition={{ duration: 0.65, ease: [0.16, 1, 0.3, 1] }}
         style={{ transformOrigin: 'left' }}
-        className="absolute top-0 left-0 right-0 h-px bg-light-outline-variant/65 dark:bg-dark-outline-variant/60"
+        className="absolute top-0 left-0 right-0 h-px bg-light-outline-variant/65 dark:bg-[#9ED1BD]/15"
       />
 
-      {/* Illuminated node sitting directly on the left vertical scroll rail */}
+      {/* Illuminated node sitting directly on the left vertical scroll rail (all viewports) */}
       <span
         aria-hidden="true"
-        className={`hidden md:block absolute -left-[4px] top-14 w-[9px] h-[9px] rounded-full border transition-all duration-300 ${
+        className={`block absolute -left-[3.5px] md:-left-[4px] top-11 sm:top-14 w-[8px] h-[8px] md:w-[9px] md:h-[9px] rounded-full border transition-all duration-300 ${
           isCentered
             ? 'bg-[#003629] dark:bg-[#9ED1BD] border-[#C87D32] dark:border-[#FFB778] scale-125 shadow-[0_0_12px_2px_rgba(200,125,50,0.45)]'
-            : 'bg-light-surface dark:bg-dark-surface border-light-outline-variant dark:border-dark-outline-variant scale-100'
+            : 'bg-[#FBF9F5] dark:bg-[#111513] border-light-outline-variant dark:border-[#9ED1BD]/30 scale-100'
         }`}
       />
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-7 lg:gap-12 items-start">
-        {/* Left Narrative Column with Soft Scroll Parallax */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 sm:gap-7 lg:gap-12 items-start">
+        {/* Left Narrative Column with Soft Scroll Parallax on Tablet/Desktop */}
         <motion.div
-          style={prefersReducedMotion ? undefined : { y: leftY }}
+          style={useParallax ? { y: leftY } : undefined}
           initial={prefersReducedMotion ? false : { opacity: 0, y: 18 }}
           whileInView={{ opacity: 1, y: 0 }}
           viewport={{ once: true, amount: 0.2 }}
@@ -402,22 +430,22 @@ function EditorialScrollRow({
           >
             {eyebrow}
           </span>
-          <h3 className="font-landing-display text-xl sm:text-2xl font-bold tracking-tight text-light-on-surface dark:text-dark-on-surface text-balance">
+          <h3 className="font-landing-display text-xl sm:text-2xl font-bold tracking-tight text-light-on-surface dark:text-[#F4F2ED] text-balance">
             {title}
           </h3>
-          <p className="font-body text-sm sm:text-[15px] leading-relaxed text-light-on-surface-variant dark:text-dark-on-surface-variant text-pretty">
+          <p className="font-body text-sm sm:text-[15px] leading-relaxed text-light-on-surface-variant dark:text-[#B4BDB8] text-pretty">
             {description}
           </p>
         </motion.div>
 
-        {/* Right Interactive / Proof Column with Deeper Staggered Parallax */}
+        {/* Right Interactive / Proof Column with Deeper Staggered Parallax on Tablet/Desktop */}
         <motion.div
-          style={prefersReducedMotion ? undefined : { y: rightY }}
+          style={useParallax ? { y: rightY } : undefined}
           initial={prefersReducedMotion ? false : { opacity: 0, y: 24 }}
           whileInView={{ opacity: 1, y: 0 }}
           viewport={{ once: true, amount: 0.2 }}
           transition={{ duration: 0.54, delay: 0.08, ease: [0.16, 1, 0.3, 1] }}
-          className="lg:col-span-7"
+          className="lg:col-span-7 min-w-0"
         >
           {children}
         </motion.div>
@@ -432,12 +460,23 @@ export function ApexLandingPage({
   onStartSignIn,
 }: ApexLandingPageProps) {
   const prefersReducedMotion = useReducedMotion();
+  const { isDark, toggleTheme } = useThemeSync();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [activeStep, setActiveStep] = useState(0);
   const [activeShowcaseIdx, setActiveShowcaseIdx] = useState(0);
   const [billingCycle, setBillingCycle] = useState<BillingCycle>('monthly');
   const [openFaqIdx, setOpenFaqIdx] = useState<number | null>(0);
   const [scrolled, setScrolled] = useState(false);
+  const [isDesktopParallaxEnabled, setIsDesktopParallaxEnabled] = useState(true);
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.matchMedia) return;
+    const mq = window.matchMedia('(min-width: 768px)');
+    const sync = () => setIsDesktopParallaxEnabled(mq.matches);
+    sync();
+    mq.addEventListener('change', sync);
+    return () => mq.removeEventListener('change', sync);
+  }, []);
 
   const heroSectionRef = useRef<HTMLElement | null>(null);
   const { scrollYProgress: heroScrollProgress } = useScroll({
@@ -518,28 +557,28 @@ export function ApexLandingPage({
   };
 
   return (
-    <div className="relative min-h-[100dvh] w-full bg-light-surface dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface overflow-x-clip">
+    <div className="relative min-h-[100dvh] w-full bg-[#FBF9F5] dark:bg-[#111513] text-light-on-surface dark:text-[#ECEAE4] overflow-x-clip transition-colors duration-200">
       {/* Global Organic Morphing Light Mesh + Matte Paper Grain */}
       <AtmosphericBackdrop />
 
-      {/* Floating Frosted Glass Navbar — 3-zone top bar */}
-      <header className="fixed top-3 sm:top-4 left-0 right-0 z-50 px-4 sm:px-6 pointer-events-none">
+      {/* Floating Frosted Glass Navbar — Compact 3-zone top bar (<= 8% mobile viewport height) */}
+      <header className="fixed top-[max(0.75rem,env(safe-area-inset-top))] sm:top-4 left-0 right-0 z-50 px-3.5 sm:px-6 pointer-events-none">
         <motion.nav
           aria-label="Primary navigation"
           initial={prefersReducedMotion ? false : { opacity: 0, y: -14 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.5, ease: [0.16, 1, 0.3, 1] }}
-          className={`pointer-events-auto mx-auto max-w-[920px] flex items-center justify-between gap-4 px-3.5 sm:px-5 h-14 rounded-full border backdrop-blur-xl transition-all duration-200 ${
+          className={`pointer-events-auto mx-auto max-w-[920px] flex items-center justify-between gap-2.5 sm:gap-4 px-3 sm:px-5 h-[52px] sm:h-14 rounded-full border backdrop-blur-xl transition-all duration-200 ${
             scrolled
-              ? 'bg-[#FBF9F5]/86 dark:bg-[#111B17]/86 border-light-outline-variant/75 dark:border-[#9ED1BD]/20 shadow-[0_12px_36px_-14px_rgba(0,54,41,0.22)]'
-              : 'bg-[#FBF9F5]/72 dark:bg-[#111B17]/74 border-white/75 dark:border-[#9ED1BD]/18 shadow-[0_8px_28px_-12px_rgba(0,54,41,0.14)]'
+              ? 'bg-[#FBF9F5]/88 dark:bg-[#141C19]/88 border-light-outline-variant/75 dark:border-[#9ED1BD]/20 shadow-[0_12px_36px_-14px_rgba(0,54,41,0.22)] dark:shadow-[0_14px_38px_-14px_rgba(0,0,0,0.65)]'
+              : 'bg-[#FBF9F5]/74 dark:bg-[#141C19]/76 border-white/75 dark:border-[#9ED1BD]/18 shadow-[0_8px_28px_-12px_rgba(0,54,41,0.14)] dark:shadow-[0_10px_30px_-12px_rgba(0,0,0,0.5)]'
           }`}
         >
           {/* Zone 1: Brand Wordmark */}
           <button
             type="button"
             onClick={() => window.scrollTo({ top: 0, behavior: prefersReducedMotion ? 'auto' : 'smooth' })}
-            className="shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary rounded-full"
+            className="shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary dark:focus-visible:outline-[#9ED1BD] rounded-full"
             aria-label="ApexStudy AI home"
           >
             <ApexBrandLogo size="sm" />
@@ -562,12 +601,24 @@ export function ApexLandingPage({
             ))}
           </div>
 
-          {/* Zone 3: Primary Action (+ Mobile Menu Toggle) */}
-          <div className="flex items-center gap-2 shrink-0">
+          {/* Zone 3: Theme Switch + Primary Action (+ Mobile Menu Toggle) */}
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={toggleTheme}
+              aria-label={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
+              title={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
+              className="inline-flex items-center justify-center w-9 h-9 rounded-full border border-light-outline-variant/65 dark:border-[#9ED1BD]/22 text-[#2A332F] dark:text-[#ECEAE4] hover:bg-light-surface-container-low dark:hover:bg-[#1E2B25] transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary dark:focus-visible:outline-[#9ED1BD] shrink-0"
+            >
+              <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
+                {isDark ? 'light_mode' : 'dark_mode'}
+              </span>
+            </button>
+
             <button
               type="button"
               onClick={onStartSignUp}
-              className="min-h-[38px] px-4 rounded-full bg-[#003629] dark:bg-[#9ED1BD] text-[#FBF9F5] dark:text-[#003629] font-label text-[13px] font-semibold hover:bg-[#0D4D3D] dark:hover:bg-[#B4E0CF] transition-colors whitespace-nowrap shrink-0"
+              className="min-h-[38px] px-3.5 sm:px-4 rounded-full bg-[#003629] dark:bg-[#9ED1BD] text-[#FBF9F5] dark:text-[#003629] font-label text-[12.5px] sm:text-[13px] font-semibold hover:bg-[#0D4D3D] dark:hover:bg-[#B4E0CF] transition-colors whitespace-nowrap shrink-0"
             >
               Get started
             </button>
@@ -578,7 +629,7 @@ export function ApexLandingPage({
               aria-expanded={mobileMenuOpen}
               aria-controls="landing-mobile-nav"
               aria-label={mobileMenuOpen ? 'Close navigation menu' : 'Open navigation menu'}
-              className="md:hidden inline-flex items-center justify-center w-9 h-9 rounded-full border border-light-outline-variant/75 dark:border-[#9ED1BD]/25 text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container-low dark:hover:bg-[#192822] transition-colors"
+              className="md:hidden inline-flex items-center justify-center w-9 h-9 rounded-full border border-light-outline-variant/75 dark:border-[#9ED1BD]/25 text-light-on-surface dark:text-[#ECEAE4] hover:bg-light-surface-container-low dark:hover:bg-[#1E2B25] transition-colors shrink-0"
             >
               <span className="material-symbols-outlined text-[20px]" aria-hidden="true">
                 {mobileMenuOpen ? 'close' : 'menu'}
@@ -587,7 +638,7 @@ export function ApexLandingPage({
           </div>
         </motion.nav>
 
-        {/* Compact Mobile Drawer */}
+        {/* Compact Mobile Drawer with Touch-Friendly Theme Switch */}
         <AnimatePresence>
           {mobileMenuOpen && (
             <motion.div
@@ -596,7 +647,7 @@ export function ApexLandingPage({
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={prefersReducedMotion ? undefined : { opacity: 0, y: -8, scale: 0.98 }}
               transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
-              className="pointer-events-auto md:hidden mx-auto mt-2 max-w-[920px] rounded-2xl border border-light-outline-variant/75 dark:border-[#9ED1BD]/20 bg-[#FBF9F5]/95 dark:bg-[#111B17]/95 backdrop-blur-xl shadow-lg p-3 flex flex-col gap-1"
+              className="pointer-events-auto md:hidden mx-auto mt-2 max-w-[920px] rounded-2xl border border-light-outline-variant/75 dark:border-[#9ED1BD]/20 bg-[#FBF9F5]/96 dark:bg-[#141C19]/96 backdrop-blur-xl shadow-xl p-3 flex flex-col gap-1"
             >
               {NAV_LINKS.map((link) => (
                 <a
@@ -606,7 +657,7 @@ export function ApexLandingPage({
                     e.preventDefault();
                     scrollToSection(link.href);
                   }}
-                  className="min-h-[44px] px-3.5 rounded-xl flex items-center justify-between font-label text-sm font-medium text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container-low dark:hover:bg-[#192822] transition-colors"
+                  className="min-h-[44px] px-3.5 rounded-xl flex items-center justify-between font-label text-sm font-medium text-light-on-surface dark:text-[#ECEAE4] hover:bg-light-surface-container-low dark:hover:bg-[#1E2B25] transition-colors"
                 >
                   <span>{link.label}</span>
                   <span className="material-symbols-outlined text-[16px] opacity-55" aria-hidden="true">
@@ -614,6 +665,24 @@ export function ApexLandingPage({
                   </span>
                 </a>
               ))}
+
+              {/* Dedicated Appearance Row inside Mobile Drawer */}
+              <button
+                type="button"
+                onClick={toggleTheme}
+                className="min-h-[44px] px-3.5 rounded-xl flex items-center justify-between font-label text-sm font-medium text-light-on-surface dark:text-[#ECEAE4] hover:bg-light-surface-container-low dark:hover:bg-[#1E2B25] transition-colors"
+              >
+                <span className="inline-flex items-center gap-2">
+                  <span className="material-symbols-outlined text-[18px] text-[#8E4E00] dark:text-[#FFB778]" aria-hidden="true">
+                    {isDark ? 'light_mode' : 'dark_mode'}
+                  </span>
+                  <span>Appearance</span>
+                </span>
+                <span className="font-mono text-xs text-light-on-surface-variant dark:text-[#9ED1BD]">
+                  {isDark ? 'Dark · Tap for Light' : 'Light · Tap for Dark'}
+                </span>
+              </button>
+
               <div className="pt-2 mt-1 border-t border-light-outline-variant/50 dark:border-[#9ED1BD]/15 grid grid-cols-2 gap-2">
                 <button
                   type="button"
@@ -621,7 +690,7 @@ export function ApexLandingPage({
                     setMobileMenuOpen(false);
                     onStartSignIn();
                   }}
-                  className="min-h-[44px] rounded-xl border border-light-outline-variant dark:border-[#9ED1BD]/25 font-label text-sm font-semibold text-light-on-surface dark:text-dark-on-surface"
+                  className="min-h-[44px] rounded-xl border border-light-outline-variant dark:border-[#9ED1BD]/25 font-label text-sm font-semibold text-light-on-surface dark:text-[#ECEAE4]"
                 >
                   Sign in
                 </button>
@@ -641,33 +710,33 @@ export function ApexLandingPage({
         </AnimatePresence>
       </header>
 
-      {/* SECTION 1: Atmospheric Bright Hero + Uncropped App Preview */}
+      {/* SECTION 1: Atmospheric Hero + Uncropped App Preview */}
       <section
         ref={heroSectionRef}
-        className="relative w-full pt-28 sm:pt-32 md:pt-36 pb-16 sm:pb-20 overflow-hidden"
+        className="relative w-full pt-24 sm:pt-32 md:pt-36 pb-14 sm:pb-20 overflow-hidden"
       >
-        {/* Full-bleed Atmospheric Backdrop fading seamlessly below the global z-[1] light beams */}
+        {/* Full-bleed Atmospheric Backdrop tuned cleanly for both Light and Dark Mode */}
         <motion.div
           aria-hidden="true"
-          style={prefersReducedMotion ? undefined : { y: heroBgY }}
+          style={prefersReducedMotion || !isDesktopParallaxEnabled ? undefined : { y: heroBgY }}
           className="absolute inset-0 -top-8 -bottom-8 z-0 pointer-events-none select-none"
         >
           <img
             src={heroAtmosphereBg}
             alt=""
-            className="w-full h-full object-cover object-center opacity-80 dark:opacity-30"
+            className="w-full h-full object-cover object-center opacity-80 dark:opacity-22"
           />
-          <div className="absolute inset-0 bg-gradient-to-b from-[#FBF9F5]/75 via-[#FBF9F5]/50 to-[#FBF9F5] dark:from-[#0C1411]/86 dark:via-[#0E1814]/78 dark:to-[#121311]" />
+          <div className="absolute inset-0 bg-gradient-to-b from-[#FBF9F5]/75 via-[#FBF9F5]/50 to-[#FBF9F5] dark:from-[#0C1210]/90 dark:via-[#101714]/84 dark:to-[#111513]" />
         </motion.div>
 
-        <div className="relative z-10 max-w-6xl mx-auto px-5 sm:px-8 flex flex-col items-center text-center">
+        <div className="relative z-10 max-w-6xl mx-auto px-4 sm:px-8 flex flex-col items-center text-center">
           {/* Partner Invite Banner */}
           {invitedBy && (
             <motion.div
               initial={prefersReducedMotion ? false : { opacity: 0, y: 8 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.4, ease: [0.16, 1, 0.3, 1] }}
-              className="mb-5 inline-flex items-center gap-2 rounded-full border border-[#003629]/20 dark:border-[#9ED1BD]/30 bg-white/75 dark:bg-[#13221D]/85 backdrop-blur-md px-4 py-1.5 font-label text-xs font-medium text-[#003629] dark:text-[#9ED1BD]"
+              className="mb-5 inline-flex items-center gap-2 rounded-full border border-[#003629]/20 dark:border-[#9ED1BD]/30 bg-white/75 dark:bg-[#15221D]/88 backdrop-blur-md px-4 py-1.5 font-label text-xs font-medium text-[#003629] dark:text-[#9ED1BD]"
             >
               <span className="material-symbols-outlined text-[15px]" aria-hidden="true">
                 verified
@@ -683,7 +752,7 @@ export function ApexLandingPage({
             initial={prefersReducedMotion ? false : { opacity: 0, y: 12 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.5, ease: [0.16, 1, 0.3, 1] }}
-            className="font-label text-xs sm:text-[13px] font-semibold tracking-[0.04em] text-[#8E4E00] dark:text-[#FFB778] mb-3.5"
+            className="font-label text-xs sm:text-[13px] font-semibold tracking-[0.04em] text-[#8E4E00] dark:text-[#FFB778] mb-3"
           >
             Personalized AI Tutor · University Exam Prep
           </motion.p>
@@ -693,7 +762,7 @@ export function ApexLandingPage({
             initial={prefersReducedMotion ? false : { opacity: 0, y: 16 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.6, delay: 0.06, ease: [0.16, 1, 0.3, 1] }}
-            className="font-landing-display font-extrabold text-[clamp(2.25rem,4.7vw,3.9rem)] leading-[1.07] tracking-[-0.03em] text-[#0E1B16] dark:text-[#F4F2ED] max-w-4xl text-balance"
+            className="font-landing-display font-extrabold text-[clamp(1.95rem,6.2vw,3.85rem)] leading-[1.08] tracking-[-0.03em] text-[#0E1B16] dark:text-[#F4F2ED] max-w-4xl text-balance"
           >
             Study any university course.
             <br className="hidden sm:inline" /> Master every exam.
@@ -704,7 +773,7 @@ export function ApexLandingPage({
             initial={prefersReducedMotion ? false : { opacity: 0, y: 16 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.6, delay: 0.14, ease: [0.16, 1, 0.3, 1] }}
-            className="mt-5 font-body text-[15px] sm:text-[17px] leading-[1.6] text-[#2F3A35] dark:text-[#C5CFC9] max-w-2xl text-pretty"
+            className="mt-4 sm:mt-5 font-body text-[15px] sm:text-[17px] leading-[1.6] text-[#2F3A35] dark:text-[#C0CAC4] max-w-2xl text-pretty"
           >
             Upload your lecture PDFs, slides, or past questions—or pick ready-made university courses. Learn through visual slides, drill timed 40–60 MCQ &amp; theory papers, and fix every missed topic before exam day.
           </motion.p>
@@ -714,14 +783,14 @@ export function ApexLandingPage({
             initial={prefersReducedMotion ? false : { opacity: 0, y: 14 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.55, delay: 0.22, ease: [0.16, 1, 0.3, 1] }}
-            className="mt-7 flex flex-col sm:flex-row items-stretch sm:items-center justify-center gap-3 w-full sm:w-auto"
+            className="mt-6 sm:mt-7 flex flex-col sm:flex-row items-stretch sm:items-center justify-center gap-3 w-full sm:w-auto max-w-sm sm:max-w-none"
           >
             <motion.button
               type="button"
               onClick={onStartSignUp}
               whileHover={prefersReducedMotion ? undefined : { scale: 1.02 }}
               whileTap={prefersReducedMotion ? undefined : { scale: 0.98 }}
-              className="min-h-[48px] px-7 rounded-full bg-[#003629] dark:bg-[#9ED1BD] text-[#FBF9F5] dark:text-[#003629] font-label text-[15px] font-semibold inline-flex items-center justify-center gap-2 shadow-[0_14px_34px_-12px_rgba(0,54,41,0.48)] hover:bg-[#0D4D3D] dark:hover:bg-[#B4E0CF] transition-colors whitespace-nowrap"
+              className="min-h-[48px] px-7 rounded-full bg-[#003629] dark:bg-[#9ED1BD] text-[#FBF9F5] dark:text-[#003629] font-label text-[15px] font-semibold inline-flex items-center justify-center gap-2 shadow-[0_14px_34px_-12px_rgba(0,54,41,0.48)] dark:shadow-[0_14px_34px_-12px_rgba(0,0,0,0.6)] hover:bg-[#0D4D3D] dark:hover:bg-[#B4E0CF] transition-colors whitespace-nowrap"
             >
               <span>Start studying free</span>
               <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
@@ -734,19 +803,19 @@ export function ApexLandingPage({
               onClick={onStartSignIn}
               whileHover={prefersReducedMotion ? undefined : { scale: 1.02 }}
               whileTap={prefersReducedMotion ? undefined : { scale: 0.98 }}
-              className="min-h-[48px] px-7 rounded-full border border-[#003629]/22 dark:border-[#9ED1BD]/28 bg-white/75 dark:bg-[#13221D]/78 backdrop-blur-md text-[#0E1B16] dark:text-[#E8ECE9] font-label text-[15px] font-semibold hover:bg-white dark:hover:bg-[#1A2D26] transition-colors whitespace-nowrap"
+              className="min-h-[48px] px-7 rounded-full border border-[#003629]/22 dark:border-[#9ED1BD]/28 bg-white/75 dark:bg-[#17221E]/85 backdrop-blur-md text-[#0E1B16] dark:text-[#F4F2ED] font-label text-[15px] font-semibold hover:bg-white dark:hover:bg-[#1E2E28] transition-colors whitespace-nowrap"
             >
               Sign in
             </motion.button>
           </motion.div>
 
-          {/* Elevated Zero-Crop Real App Window Preview */}
+          {/* Elevated Zero-Crop Real App Window Preview (Tap to expand on any device) */}
           <motion.div
             initial={prefersReducedMotion ? false : { opacity: 0, y: 28 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.72, delay: 0.3, ease: [0.16, 1, 0.3, 1] }}
-            style={prefersReducedMotion ? undefined : { y: heroPreviewY }}
-            className="mt-11 sm:mt-14 w-full max-w-[1040px]"
+            style={prefersReducedMotion || !isDesktopParallaxEnabled ? undefined : { y: heroPreviewY }}
+            className="mt-9 sm:mt-14 w-full max-w-[1040px]"
           >
             <RealScreenshotStage
               src={SCREENSHOT_HOME_DASHBOARD}
@@ -762,35 +831,73 @@ export function ApexLandingPage({
             initial={prefersReducedMotion ? false : { opacity: 0 }}
             animate={{ opacity: 1 }}
             transition={{ duration: 0.6, delay: 0.44 }}
-            className="mt-10 sm:mt-12 w-full max-w-4xl pt-6 border-t border-[#003629]/12 dark:border-[#9ED1BD]/14 flex flex-col items-center gap-2"
+            className="mt-9 sm:mt-12 w-full max-w-4xl pt-6 border-t border-[#003629]/12 dark:border-[#9ED1BD]/14 flex flex-col items-center gap-2"
           >
-            <p className="font-label text-[11px] font-semibold uppercase tracking-[0.12em] text-light-on-surface-variant/80 dark:text-dark-on-surface-variant/80">
+            <p className="font-label text-[11px] font-semibold uppercase tracking-[0.12em] text-light-on-surface-variant/80 dark:text-[#B4BDB8]/80">
               Built for every department &amp; academic level
             </p>
-            <p className="font-body text-xs sm:text-sm text-light-on-surface/85 dark:text-dark-on-surface/85 leading-relaxed">
+            <p className="font-body text-xs sm:text-sm text-light-on-surface/85 dark:text-[#ECEAE4]/85 leading-relaxed">
               STEM · Computer Science · Law · Medicine · Business &amp; Accounting · Humanities · 100L–500L &amp; Postgraduate
             </p>
           </motion.div>
         </div>
       </section>
 
-      {/* SECTION 2: 3-Step Scroll-Linked Workflow Story */}
+      {/* SECTION 2: 3-Step Workflow Story (Inline preview under each step on Mobile/Tablet, Sticky split on Desktop) */}
       <section
         id="how-it-works"
-        className="relative z-10 w-full py-20 sm:py-24 md:py-28 scroll-mt-20"
+        className="relative z-10 w-full py-16 sm:py-24 md:py-28 scroll-mt-20"
       >
-        <div className="max-w-6xl mx-auto px-5 sm:px-8">
-          <div className="max-w-2xl mb-12 sm:mb-16">
+        <div className="max-w-6xl mx-auto px-4 sm:px-8">
+          <div className="max-w-2xl mb-10 sm:mb-16">
             <p className="font-label text-xs font-semibold tracking-[0.04em] text-[#8E4E00] dark:text-[#FFB778] mb-2.5">
               How ApexStudy works
             </p>
-            <h2 className="font-landing-display text-3xl sm:text-4xl font-extrabold tracking-[-0.025em] text-light-on-surface dark:text-dark-on-surface text-balance">
+            <h2 className="font-landing-display text-2xl sm:text-4xl font-extrabold tracking-[-0.025em] text-light-on-surface dark:text-[#F4F2ED] text-balance">
               From scattered handouts to exam confidence in three steps
             </h2>
           </div>
 
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-start">
-            {/* Left Column: 3 Viewport-Tracked & Clickable Steps */}
+          {/* Mobile & Tablet (< lg): Inline visual preview directly beneath each step card */}
+          <div className="lg:hidden flex flex-col gap-10">
+            {WORKFLOW_STEPS.map((step, idx) => (
+              <motion.div
+                key={step.number}
+                initial={prefersReducedMotion ? false : { opacity: 0, y: 18 }}
+                whileInView={{ opacity: 1, y: 0 }}
+                viewport={{ once: true, amount: 0.18 }}
+                transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
+                className="flex flex-col gap-4"
+              >
+                <div className="relative pl-5 py-1">
+                  <span
+                    aria-hidden="true"
+                    className="absolute left-0 top-1 bottom-1 w-[2px] rounded-full bg-gradient-to-b from-[#003629] to-[#C87D32] dark:from-[#9ED1BD] dark:to-[#FFB778]"
+                  />
+                  <div className="flex flex-col gap-2">
+                    <div className="flex items-center gap-2.5">
+                      <span className="font-mono text-xs font-semibold tabular-nums text-[#8E4E00] dark:text-[#FFB778]">
+                        {step.number}
+                      </span>
+                      <h3 className="font-landing-display text-lg sm:text-xl font-bold tracking-tight text-light-on-surface dark:text-[#F4F2ED]">
+                        {step.title}
+                      </h3>
+                    </div>
+                    <p className="font-body text-sm leading-relaxed text-light-on-surface-variant dark:text-[#B4BDB8] text-pretty">
+                      {step.description}
+                    </p>
+                    <p className="font-label text-xs font-medium text-light-primary dark:text-[#9ED1BD] pt-0.5">
+                      {step.detail}
+                    </p>
+                  </div>
+                </div>
+                {renderWorkflowVisual(idx)}
+              </motion.div>
+            ))}
+          </div>
+
+          {/* Desktop (lg+): 12-Column Scroll-Linked Sticky Stage */}
+          <div className="hidden lg:grid lg:grid-cols-12 gap-12 items-start">
             <div className="lg:col-span-5 flex flex-col gap-3">
               {WORKFLOW_STEPS.map((step, idx) => (
                 <WorkflowStepItem
@@ -804,7 +911,6 @@ export function ApexLandingPage({
               ))}
             </div>
 
-            {/* Right Column: Sticky Uncropped Animated Product Stage */}
             <div className="lg:col-span-7 lg:sticky lg:top-24">
               <AnimatePresence mode="wait">
                 <motion.div
@@ -814,23 +920,7 @@ export function ApexLandingPage({
                   exit={prefersReducedMotion ? undefined : { opacity: 0, y: -10 }}
                   transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
                 >
-                  {activeStep === 0 && (
-                    <RealScreenshotStage
-                      src={SCREENSHOT_CREATE_SPACE}
-                      alt="ApexStudy AI Create New Study Space screen showing course title, course code, and Objective + Theory exam mode selection"
-                      windowLabel="apexstudy.app / new-study-space"
-                      caption="Step 01 · Setup"
-                    />
-                  )}
-                  {activeStep === 1 && <VisualSlidesLivePreview />}
-                  {activeStep === 2 && (
-                    <RealScreenshotStage
-                      src={SCREENSHOT_TIMED_EXAM}
-                      alt="ApexStudy AI DTS 304 Timed Practice Quiz showing Question 2 of 15, live countdown timer, autosave, and interactive question navigator"
-                      windowLabel="apexstudy.app / exam-hall / dts-304"
-                      caption="Step 03 · Timed CBT"
-                    />
-                  )}
+                  {renderWorkflowVisual(activeStep)}
                 </motion.div>
               </AnimatePresence>
             </div>
@@ -841,7 +931,7 @@ export function ApexLandingPage({
       {/* SECTION 3: Pinned Scroll-Driven Cinematic Dark Showcase (Zero manual scrollbar!) */}
       <section
         id="showcase"
-        className="relative z-10 w-full bg-[#0B1411] text-[#E8ECE9] scroll-mt-16"
+        className="relative z-10 w-full bg-[#0B1411] dark:bg-[#070D0B] dark:border-y dark:border-[#9ED1BD]/12 text-[#E8ECE9] scroll-mt-16"
       >
         {/* Desktop (lg+): Pinned 340vh scroll track swapping all 4 real screens seamlessly on scroll */}
         <div
@@ -984,28 +1074,28 @@ export function ApexLandingPage({
         </div>
 
         {/* Mobile & Tablet (< lg): Smooth scroll-triggered vertical motion stack */}
-        <div className="lg:hidden relative py-20 overflow-hidden">
+        <div className="lg:hidden relative py-16 sm:py-20 overflow-hidden">
           <InteractiveDarkAtmosphere />
 
-          <div className="relative z-10 max-w-4xl mx-auto px-5 sm:px-8 flex flex-col gap-12">
+          <div className="relative z-10 max-w-4xl mx-auto px-4 sm:px-8 flex flex-col gap-10 sm:gap-12">
             <div className="max-w-xl">
               <p className="font-label text-xs font-semibold tracking-[0.04em] text-[#FFB778] mb-2.5">
                 See ApexStudy in action
               </p>
-              <h2 className="font-landing-display text-3xl font-extrabold tracking-[-0.025em] text-[#F5F3EE] text-balance">
+              <h2 className="font-landing-display text-2xl sm:text-3xl font-extrabold tracking-[-0.025em] text-[#F5F3EE] text-balance">
                 Every screen built to take you from first lecture to exam day
               </h2>
             </div>
 
-            <div className="flex flex-col gap-14">
+            <div className="flex flex-col gap-12 sm:gap-14">
               {SHOWCASE_CHAPTERS.map((chapter) => (
                 <motion.div
                   key={chapter.id}
-                  initial={prefersReducedMotion ? false : { opacity: 0, y: 24 }}
+                  initial={prefersReducedMotion ? false : { opacity: 0, y: 20 }}
                   whileInView={{ opacity: 1, y: 0 }}
-                  viewport={{ once: true, amount: 0.2 }}
+                  viewport={{ once: true, amount: 0.15 }}
                   transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
-                  className="flex flex-col gap-5"
+                  className="flex flex-col gap-4 sm:gap-5"
                 >
                   <div className="flex flex-col gap-2">
                     <p className="font-mono text-xs font-semibold tabular-nums text-[#FFB778]">
@@ -1017,6 +1107,19 @@ export function ApexLandingPage({
                     <p className="font-body text-sm leading-relaxed text-[#B8C7C0]">
                       {chapter.summary}
                     </p>
+                    <ul className="mt-1 flex flex-col gap-1.5 text-[13px] text-[#D7E2DC]">
+                      {chapter.points.map((point) => (
+                        <li key={point} className="flex items-start gap-2">
+                          <span
+                            className="material-symbols-outlined text-[15px] text-[#9ED1BD] shrink-0 mt-0.5"
+                            aria-hidden="true"
+                          >
+                            check_circle
+                          </span>
+                          <span>{point}</span>
+                        </li>
+                      ))}
+                    </ul>
                   </div>
                   {renderShowcaseScreen(chapter.id)}
                 </motion.div>
@@ -1027,28 +1130,28 @@ export function ApexLandingPage({
       </section>
 
       {/* SECTION 4: Clean Editorial Feature Rows with Glowing Scroll Rail & Staggered Parallax */}
-      <section className="relative z-10 w-full py-20 sm:py-24 md:py-28">
-        <div className="max-w-6xl mx-auto px-5 sm:px-8">
+      <section className="relative z-10 w-full py-16 sm:py-24 md:py-28">
+        <div className="max-w-6xl mx-auto px-4 sm:px-8">
           <motion.div
             initial={prefersReducedMotion ? false : { opacity: 0, y: 16 }}
             whileInView={{ opacity: 1, y: 0 }}
             viewport={{ once: true, amount: 0.35 }}
             transition={{ duration: 0.48, ease: [0.16, 1, 0.3, 1] }}
-            className="max-w-2xl mb-12 sm:mb-16"
+            className="max-w-2xl mb-10 sm:mb-16"
           >
             <p className="font-label text-xs font-semibold tracking-[0.04em] text-[#8E4E00] dark:text-[#FFB778] mb-2.5">
               Why students stick with ApexStudy
             </p>
-            <h2 className="font-landing-display text-3xl sm:text-4xl font-extrabold tracking-[-0.025em] text-light-on-surface dark:text-dark-on-surface text-balance">
+            <h2 className="font-landing-display text-2xl sm:text-4xl font-extrabold tracking-[-0.025em] text-light-on-surface dark:text-[#F4F2ED] text-balance">
               Built around how university courses are actually taught and graded
             </h2>
           </motion.div>
 
           <div ref={editorialRowsRef} className="relative">
-            {/* Glowing Scroll-Linked Vertical Progress Spine (md+) */}
+            {/* Glowing Scroll-Linked Vertical Progress Spine (Compact on Mobile, Full on Tablet/Desktop) */}
             <div
               aria-hidden="true"
-              className="hidden md:block absolute left-0 top-0 bottom-0 w-px bg-light-outline-variant/55 dark:bg-dark-outline-variant/55"
+              className="block absolute left-0 top-0 bottom-0 w-px bg-light-outline-variant/55 dark:bg-[#9ED1BD]/18"
             >
               <motion.div
                 style={
@@ -1071,6 +1174,7 @@ export function ApexLandingPage({
               eyebrow="01 · All faculties, 100L to Postgraduate"
               title="Adapts natively to every university subject"
               description="Whether your handouts contain calculus proofs, SQL queries, legal precedents, clinical pathways, or accounting ledgers, ApexStudy teaches and tests in your department's real format."
+              enableParallax={isDesktopParallaxEnabled}
             >
               <EditorialFacultyPreview />
             </EditorialScrollRow>
@@ -1080,6 +1184,7 @@ export function ApexLandingPage({
               eyebrow="02 · Full-length CBT & written theory"
               title="40–60 unique questions without repetitive stems"
               description="Long practice exams stay sharp from Question 1 to Question 60. Each paper enforces per-topic quotas, rotates question angles, removes duplicate stems across batches, and shuffles A–D keys evenly."
+              enableParallax={isDesktopParallaxEnabled}
             >
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-6 pt-1">
                 {[
@@ -1137,6 +1242,7 @@ export function ApexLandingPage({
               eyebrow="03 · Notebook photos & voice"
               title="Snap handwritten work or ask questions out loud"
               description="Upload photos of your handwritten calculations or theory scripts for partial-mark grading, or speak questions directly when revising away from your keyboard."
+              enableParallax={isDesktopParallaxEnabled}
             >
               <EditorialMultimodalPreview />
             </EditorialScrollRow>
@@ -1146,11 +1252,12 @@ export function ApexLandingPage({
               eyebrow="04 · Instant gap diagnosis"
               title="Turn missed exam questions into a clear revision plan"
               description="Instead of re-reading an entire 90-page PDF the night before finals, ApexStudy isolates the exact weak concepts behind your wrong answers and drills them until you mark them mastered."
+              enableParallax={isDesktopParallaxEnabled}
             >
               <div className="flex flex-col gap-5 pt-1">
-                {/* Animated directional flow bridge */}
-                <div className="hidden sm:flex items-center gap-3 text-[11px] font-mono text-light-on-surface-variant/85 dark:text-dark-on-surface-variant/85">
-                  <span className="text-[#8E4E00] dark:text-[#FFB778] font-semibold">
+                {/* Animated directional flow bridge (clean on both mobile & desktop) */}
+                <div className="flex items-center gap-2.5 sm:gap-3 text-[11px] font-mono text-light-on-surface-variant/85 dark:text-[#B4BDB8]">
+                  <span className="text-[#8E4E00] dark:text-[#FFB778] font-semibold whitespace-nowrap">
                     Missed answers
                   </span>
                   <motion.span
@@ -1166,12 +1273,12 @@ export function ApexLandingPage({
                     aria-hidden="true"
                     animate={prefersReducedMotion ? undefined : { x: [0, 3, 0] }}
                     transition={{ duration: 2.2, repeat: Infinity, ease: 'easeInOut' }}
-                    className="material-symbols-outlined text-[15px] text-light-primary dark:text-dark-primary"
+                    className="material-symbols-outlined text-[15px] text-light-primary dark:text-[#9ED1BD] shrink-0"
                   >
                     arrow_forward
                   </motion.span>
-                  <span className="text-light-primary dark:text-dark-primary font-semibold">
-                    Targeted mastery drill
+                  <span className="text-light-primary dark:text-[#9ED1BD] font-semibold whitespace-nowrap">
+                    Mastery drill
                   </span>
                 </div>
 
@@ -1217,7 +1324,7 @@ export function ApexLandingPage({
               viewport={{ once: true, amount: 0.5 }}
               transition={{ duration: 0.65, ease: [0.16, 1, 0.3, 1] }}
               style={{ transformOrigin: 'left' }}
-              className="h-px w-full bg-light-outline-variant/65 dark:bg-dark-outline-variant/60"
+              className="h-px w-full bg-light-outline-variant/65 dark:bg-[#9ED1BD]/15"
             />
           </div>
         </div>
@@ -1226,24 +1333,24 @@ export function ApexLandingPage({
       {/* SECTION 5: Transparent Naira Pricing */}
       <section
         id="pricing"
-        className="relative z-10 w-full py-20 sm:py-24 md:py-28 bg-light-surface-container-low/42 dark:bg-dark-surface-container/32 border-y border-light-outline-variant/50 dark:border-dark-outline-variant/45 scroll-mt-16"
+        className="relative z-10 w-full py-16 sm:py-24 md:py-28 bg-light-surface-container-low/42 dark:bg-[#141A17]/80 border-y border-light-outline-variant/50 dark:border-[#9ED1BD]/12 scroll-mt-16"
       >
-        <div className="max-w-6xl mx-auto px-5 sm:px-8">
-          <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 mb-12">
+        <div className="max-w-6xl mx-auto px-4 sm:px-8">
+          <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 mb-10 sm:mb-12">
             <div className="max-w-xl">
               <p className="font-label text-xs font-semibold tracking-[0.04em] text-[#8E4E00] dark:text-[#FFB778] mb-2.5">
                 Simple Naira pricing
               </p>
-              <h2 className="font-landing-display text-3xl sm:text-4xl font-extrabold tracking-[-0.025em] text-light-on-surface dark:text-dark-on-surface text-balance">
+              <h2 className="font-landing-display text-2xl sm:text-4xl font-extrabold tracking-[-0.025em] text-light-on-surface dark:text-[#F4F2ED] text-balance">
                 Start free. Upgrade only when exam season heats up.
               </h2>
             </div>
 
-            {/* Interactive Billing Cycle Toggle */}
+            {/* Interactive Billing Cycle Toggle (44px mobile touch ergonomics) */}
             <div
               role="tablist"
               aria-label="Billing cycle"
-              className="inline-flex items-center gap-1 p-1.5 rounded-full border border-light-outline-variant/75 dark:border-dark-outline-variant/65 bg-light-surface-container-lowest dark:bg-dark-surface-container-low self-start md:self-auto"
+              className="inline-flex items-center gap-1 p-1.5 rounded-full border border-light-outline-variant/75 dark:border-[#9ED1BD]/18 bg-light-surface-container-lowest dark:bg-[#171E1B] self-start md:self-auto"
             >
               {(
                 [
@@ -1260,10 +1367,10 @@ export function ApexLandingPage({
                     role="tab"
                     aria-selected={isSelected}
                     onClick={() => setBillingCycle(cycle.id)}
-                    className={`relative min-h-[38px] px-4 rounded-full font-label text-xs sm:text-[13px] font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                    className={`relative min-h-[42px] sm:min-h-[38px] px-4 rounded-full font-label text-xs sm:text-[13px] font-semibold transition-colors whitespace-nowrap shrink-0 ${
                       isSelected
                         ? 'text-[#FBF9F5] dark:text-[#003629]'
-                        : 'text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface'
+                        : 'text-light-on-surface-variant dark:text-[#B4BDB8] hover:text-light-on-surface dark:hover:text-[#F4F2ED]'
                     }`}
                   >
                     {isSelected && (
@@ -1280,22 +1387,23 @@ export function ApexLandingPage({
             </div>
           </div>
 
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 items-stretch">
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5 items-stretch">
             {PRICING_TIERS.map((tier, idx) => {
               const priceInfo = tier.prices[billingCycle];
               const isPro = Boolean(tier.recommended);
+              const isLastOnTablet = idx === PRICING_TIERS.length - 1;
               return (
                 <motion.div
                   key={tier.id}
                   initial={prefersReducedMotion ? false : { opacity: 0, y: 18 }}
                   whileInView={{ opacity: 1, y: 0 }}
-                  viewport={{ once: true, amount: 0.2 }}
+                  viewport={{ once: true, amount: 0.15 }}
                   transition={{ duration: 0.45, delay: idx * 0.06, ease: [0.16, 1, 0.3, 1] }}
-                  className={
+                  className={`${isLastOnTablet ? 'md:col-span-2 lg:col-span-1' : ''} ${
                     isPro
-                      ? 'rounded-[24px] bg-[#003629]/95 text-[#F5F3EE] p-6 sm:p-7 flex flex-col justify-between gap-6 border border-[#9ED1BD]/28 shadow-[0_28px_70px_-28px_rgba(0,54,41,0.55)] backdrop-blur-sm'
-                      : 'rounded-[24px] bg-light-surface-container-lowest/92 dark:bg-dark-surface-container-low/92 text-light-on-surface dark:text-dark-on-surface p-6 sm:p-7 flex flex-col justify-between gap-6 border border-light-outline-variant/75 dark:border-dark-outline-variant/60 backdrop-blur-sm'
-                  }
+                      ? 'rounded-[24px] bg-[#003629]/95 dark:bg-[#0D2720] text-[#F5F3EE] p-6 sm:p-7 flex flex-col justify-between gap-6 border border-[#9ED1BD]/28 dark:border-[#9ED1BD]/32 shadow-[0_28px_70px_-28px_rgba(0,54,41,0.55)] dark:shadow-[0_28px_70px_-28px_rgba(0,0,0,0.7)] backdrop-blur-sm'
+                      : 'rounded-[24px] bg-light-surface-container-lowest/92 dark:bg-[#171E1B]/95 text-light-on-surface dark:text-[#ECEAE4] p-6 sm:p-7 flex flex-col justify-between gap-6 border border-light-outline-variant/75 dark:border-[#9ED1BD]/15 backdrop-blur-sm'
+                  }`}
                 >
                   <div className="flex flex-col gap-5">
                     <div className="flex items-start justify-between gap-3">
@@ -1307,7 +1415,7 @@ export function ApexLandingPage({
                           className={
                             isPro
                               ? 'font-body text-xs sm:text-sm text-[#C4D6CE] mt-1'
-                              : 'font-body text-xs sm:text-sm text-light-on-surface-variant dark:text-dark-on-surface-variant mt-1'
+                              : 'font-body text-xs sm:text-sm text-light-on-surface-variant dark:text-[#B4BDB8] mt-1'
                           }
                         >
                           {tier.tagline}
@@ -1329,7 +1437,7 @@ export function ApexLandingPage({
                             animate={{ opacity: 1, y: 0 }}
                             exit={prefersReducedMotion ? undefined : { opacity: 0, y: -6 }}
                             transition={{ duration: 0.16 }}
-                            className="font-landing-display text-4xl font-extrabold tracking-tight tabular-nums"
+                            className="font-landing-display text-3xl sm:text-4xl font-extrabold tracking-tight tabular-nums"
                           >
                             {priceInfo.amount}
                           </motion.span>
@@ -1338,7 +1446,7 @@ export function ApexLandingPage({
                           className={
                             isPro
                               ? 'font-body text-sm text-[#B8C7C0]'
-                              : 'font-body text-sm text-light-on-surface-variant dark:text-dark-on-surface-variant'
+                              : 'font-body text-sm text-light-on-surface-variant dark:text-[#B4BDB8]'
                           }
                         >
                           {priceInfo.period}
@@ -1349,7 +1457,7 @@ export function ApexLandingPage({
                           className={
                             isPro
                               ? 'font-label text-xs text-[#9ED1BD]'
-                              : 'font-label text-xs text-light-on-surface-variant/85 dark:text-dark-on-surface-variant/85'
+                              : 'font-label text-xs text-light-on-surface-variant/85 dark:text-[#B4BDB8]/85'
                           }
                         >
                           {priceInfo.note}
@@ -1361,7 +1469,7 @@ export function ApexLandingPage({
                       className={
                         isPro
                           ? 'flex flex-col gap-2.5 pt-4 border-t border-[#9ED1BD]/18 text-sm text-[#E4ECE8]'
-                          : 'flex flex-col gap-2.5 pt-4 border-t border-light-outline-variant/55 dark:border-dark-outline-variant/55 text-sm text-light-on-surface-variant dark:text-dark-on-surface-variant'
+                          : 'flex flex-col gap-2.5 pt-4 border-t border-light-outline-variant/55 dark:border-[#9ED1BD]/14 text-sm text-light-on-surface-variant dark:text-[#C5CFC9]'
                       }
                     >
                       {tier.features.map((feat) => (
@@ -1370,7 +1478,7 @@ export function ApexLandingPage({
                             className={
                               isPro
                                 ? 'material-symbols-outlined text-[18px] text-[#9ED1BD] shrink-0 mt-0.5'
-                                : 'material-symbols-outlined text-[18px] text-light-primary dark:text-dark-primary shrink-0 mt-0.5'
+                                : 'material-symbols-outlined text-[18px] text-light-primary dark:text-[#9ED1BD] shrink-0 mt-0.5'
                             }
                             aria-hidden="true"
                           >
@@ -1387,8 +1495,8 @@ export function ApexLandingPage({
                     onClick={onStartSignUp}
                     className={
                       isPro
-                        ? 'min-h-[46px] w-full rounded-full bg-[#9ED1BD] text-[#003629] font-label text-sm font-semibold hover:bg-[#B4E0CF] transition-colors whitespace-nowrap'
-                        : 'min-h-[46px] w-full rounded-full border border-light-outline-variant dark:border-dark-outline-variant bg-transparent hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container font-label text-sm font-semibold transition-colors whitespace-nowrap'
+                        ? 'min-h-[48px] w-full rounded-full bg-[#9ED1BD] text-[#003629] font-label text-sm font-semibold hover:bg-[#B4E0CF] transition-colors whitespace-nowrap'
+                        : 'min-h-[48px] w-full rounded-full border border-light-outline-variant dark:border-[#9ED1BD]/24 bg-transparent hover:bg-light-surface-container-low dark:hover:bg-[#1E2A25] font-label text-sm font-semibold transition-colors whitespace-nowrap'
                     }
                   >
                     {tier.cta}
@@ -1401,18 +1509,18 @@ export function ApexLandingPage({
       </section>
 
       {/* SECTION 6: Student FAQ Accordion + Final CTA Banner */}
-      <section id="faq" className="relative z-10 w-full py-20 sm:py-24 scroll-mt-16">
-        <div className="max-w-4xl mx-auto px-5 sm:px-8">
-          <div className="text-center max-w-2xl mx-auto mb-12">
+      <section id="faq" className="relative z-10 w-full py-16 sm:py-24 scroll-mt-16">
+        <div className="max-w-4xl mx-auto px-4 sm:px-8">
+          <div className="text-center max-w-2xl mx-auto mb-10 sm:mb-12">
             <p className="font-label text-xs font-semibold tracking-[0.04em] text-[#8E4E00] dark:text-[#FFB778] mb-2.5">
               Questions &amp; answers
             </p>
-            <h2 className="font-landing-display text-3xl sm:text-4xl font-extrabold tracking-[-0.025em] text-light-on-surface dark:text-dark-on-surface text-balance">
+            <h2 className="font-landing-display text-2xl sm:text-4xl font-extrabold tracking-[-0.025em] text-light-on-surface dark:text-[#F4F2ED] text-balance">
               Everything students ask before starting
             </h2>
           </div>
 
-          <div className="divide-y divide-light-outline-variant/65 dark:divide-dark-outline-variant/60 border-y border-light-outline-variant/65 dark:border-dark-outline-variant/60">
+          <div className="divide-y divide-light-outline-variant/65 dark:divide-[#9ED1BD]/16 border-y border-light-outline-variant/65 dark:border-[#9ED1BD]/16">
             {FAQ_ITEMS.map((item, idx) => {
               const isOpen = openFaqIdx === idx;
               return (
@@ -1421,13 +1529,13 @@ export function ApexLandingPage({
                     type="button"
                     aria-expanded={isOpen}
                     onClick={() => setOpenFaqIdx(isOpen ? null : idx)}
-                    className="w-full min-h-[56px] py-4 flex items-center justify-between gap-4 text-left font-landing-display text-base sm:text-[17px] font-bold text-light-on-surface dark:text-dark-on-surface hover:text-light-primary dark:hover:text-dark-primary transition-colors"
+                    className="w-full min-h-[56px] py-4 flex items-center justify-between gap-4 text-left font-landing-display text-[15px] sm:text-[17px] font-bold text-light-on-surface dark:text-[#F4F2ED] hover:text-light-primary dark:hover:text-[#9ED1BD] transition-colors"
                   >
                     <span>{item.q}</span>
                     <motion.span
                       animate={{ rotate: isOpen ? 45 : 0 }}
                       transition={{ duration: 0.2 }}
-                      className="material-symbols-outlined text-[22px] shrink-0 text-light-on-surface-variant dark:text-dark-on-surface-variant"
+                      className="material-symbols-outlined text-[22px] shrink-0 text-light-on-surface-variant dark:text-[#9ED1BD]/80"
                       aria-hidden="true"
                     >
                       add
@@ -1442,7 +1550,7 @@ export function ApexLandingPage({
                         transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
                         className="overflow-hidden"
                       >
-                        <p className="pb-5 pr-8 font-body text-sm sm:text-[15px] leading-relaxed text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                        <p className="pb-5 pr-4 sm:pr-8 font-body text-sm sm:text-[15px] leading-relaxed text-light-on-surface-variant dark:text-[#B4BDB8]">
                           {item.a}
                         </p>
                       </motion.div>
@@ -1455,15 +1563,15 @@ export function ApexLandingPage({
         </div>
 
         {/* Final Conversion Banner with WhatsApp Support */}
-        <div className="max-w-6xl mx-auto px-5 sm:px-8 mt-20">
-          <div className="relative overflow-hidden rounded-[28px] bg-[#0B1411] text-[#F5F3EE] px-6 py-12 sm:px-12 sm:py-16 border border-[#9ED1BD]/20">
+        <div className="max-w-6xl mx-auto px-4 sm:px-8 mt-14 sm:mt-20">
+          <div className="relative overflow-hidden rounded-[24px] sm:rounded-[28px] bg-[#0B1411] dark:bg-[#070D0B] text-[#F5F3EE] px-5 py-10 sm:px-12 sm:py-16 border border-[#9ED1BD]/22">
             <InteractiveDarkAtmosphere />
-            <div className="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-8">
+            <div className="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-7 sm:gap-8">
               <div className="max-w-xl flex flex-col gap-3">
                 <p className="font-label text-xs font-semibold tracking-[0.04em] text-[#FFB778]">
                   Ready for your next test or exam?
                 </p>
-                <h2 className="font-landing-display text-3xl sm:text-4xl font-extrabold tracking-[-0.025em] text-balance">
+                <h2 className="font-landing-display text-2xl sm:text-4xl font-extrabold tracking-[-0.025em] text-balance">
                   Turn tonight&apos;s study session into real exam mastery.
                 </h2>
                 <p className="font-body text-sm sm:text-base text-[#B8C7C0]">
@@ -1499,31 +1607,31 @@ export function ApexLandingPage({
         </div>
       </section>
 
-      {/* Quiet Editorial Footer */}
-      <footer className="relative z-10 w-full max-w-6xl mx-auto px-5 sm:px-8 py-8 border-t border-light-outline-variant/55 dark:border-dark-outline-variant/50 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
-        <div className="flex items-center gap-3">
+      {/* Quiet Editorial Footer with Safe-Area Bottom Padding */}
+      <footer className="relative z-10 w-full max-w-6xl mx-auto px-4 sm:px-8 pt-8 pb-[max(2rem,env(safe-area-inset-bottom))] border-t border-light-outline-variant/55 dark:border-[#9ED1BD]/15 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-light-on-surface-variant dark:text-[#B4BDB8]">
+        <div className="flex flex-col sm:flex-row items-center gap-2 sm:gap-3 text-center sm:text-left">
           <ApexBrandLogo size="sm" />
           <span className="hidden sm:inline opacity-45">·</span>
           <span>© {new Date().getFullYear()} ApexStudy AI · hello@apexstudyai.com.ng</span>
         </div>
-        <div className="flex items-center gap-5">
+        <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-2">
           <a
             href={APEXSTUDY_SUPPORT_WHATSAPP_URL}
             target="_blank"
             rel="noopener noreferrer"
-            className="hover:text-light-primary dark:hover:text-dark-primary transition-colors"
+            className="min-h-[40px] inline-flex items-center hover:text-light-primary dark:hover:text-[#9ED1BD] transition-colors"
           >
             WhatsApp Support
           </a>
           <a
             href="/terms"
-            className="hover:text-light-primary dark:hover:text-dark-primary transition-colors"
+            className="min-h-[40px] inline-flex items-center hover:text-light-primary dark:hover:text-[#9ED1BD] transition-colors"
           >
             Terms of Service
           </a>
           <a
             href="/privacy"
-            className="hover:text-light-primary dark:hover:text-dark-primary transition-colors"
+            className="min-h-[40px] inline-flex items-center hover:text-light-primary dark:hover:text-[#9ED1BD] transition-colors"
           >
             Privacy Policy
           </a>

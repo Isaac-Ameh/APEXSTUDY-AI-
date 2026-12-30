@@ -10,6 +10,7 @@ import {
 } from '../lib/authRouting';
 import { captureReferralFromUrl } from '../lib/referrals';
 import { lookupReferralCodeApi } from '../lib/api';
+import { useThemeSync } from '../lib/theme';
 import { ApexLandingPage } from './landing/ApexLandingPage';
 
 export function WelcomeAuthView() {
@@ -17,6 +18,7 @@ export function WelcomeAuthView() {
   const [isHandlingCallback, setIsHandlingCallback] = useState<boolean>(() => isSsoCallbackUrl());
   const [invitedBy, setInvitedBy] = useState<{ name: string; partnerType: 'ambassador' | 'tutorial' } | null>(null);
   const prefersReducedMotion = useReducedMotion();
+  const { isDark, toggleTheme } = useThemeSync();
 
   useEffect(() => {
     const code = captureReferralFromUrl();
@@ -68,38 +70,80 @@ export function WelcomeAuthView() {
   }
 
   const clerkAppearance = {
+    variables: isDark
+      ? {
+          colorBackground: '#171E1B',
+          colorInputBackground: '#111614',
+          colorText: '#F4F2ED',
+          colorTextSecondary: '#B4BDB8',
+          colorInputText: '#F4F2ED',
+          colorPrimary: '#9ED1BD',
+          colorTextOnPrimaryBackground: '#003629',
+          colorNeutral: '#9ED1BD',
+        }
+      : {
+          colorBackground: '#FFFFFF',
+          colorInputBackground: '#FBF9F5',
+          colorText: '#0E1B16',
+          colorTextSecondary: '#404945',
+          colorInputText: '#0E1B16',
+          colorPrimary: '#003629',
+          colorTextOnPrimaryBackground: '#FBF9F5',
+        },
     elements: {
       rootBox: 'w-full max-w-[420px] flex justify-center',
-      cardBox: 'w-full max-w-full shadow-sm rounded-md',
+      cardBox: isDark
+        ? 'w-full max-w-full shadow-lg rounded-2xl border border-[#9ED1BD]/18'
+        : 'w-full max-w-full shadow-sm rounded-2xl border border-light-outline-variant/65',
+      card: isDark ? 'bg-[#171E1B] text-[#F4F2ED]' : 'bg-white text-[#0E1B16]',
+      socialButtonsBlockButton: isDark
+        ? 'border-[#9ED1BD]/22 bg-[#111715] text-[#F4F2ED] hover:bg-[#1C2622]'
+        : undefined,
+      formFieldInput: isDark
+        ? 'border-[#9ED1BD]/22 bg-[#111614] text-[#F4F2ED]'
+        : undefined,
+      footer: isDark ? 'bg-[#141A17] border-t border-[#9ED1BD]/12' : undefined,
     },
   };
 
   return (
-    <div className="min-h-[100dvh] w-full bg-light-surface dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface flex flex-col overflow-x-hidden">
-      {/* Quiet Top Bar */}
-      <header className="w-full max-w-5xl mx-auto px-5 md:px-8 h-16 flex items-center justify-between gap-4">
+    <div className="min-h-[100dvh] w-full bg-[#FBF9F5] dark:bg-[#111513] text-light-on-surface dark:text-[#ECEAE4] flex flex-col overflow-x-hidden transition-colors duration-200">
+      {/* Quiet Top Bar with Safe-Area Top Padding & Theme Toggle */}
+      <header className="w-full max-w-5xl mx-auto px-4 sm:px-8 pt-[env(safe-area-inset-top)] h-16 flex items-center justify-between gap-4">
         <button
           type="button"
           onClick={() => goToStage('welcome')}
-          className="rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary"
+          className="rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary dark:focus-visible:outline-[#9ED1BD]"
           aria-label="Back to ApexStudy AI landing page"
         >
           <ApexBrandLogo size="sm" />
         </button>
-        <a
-          href={APEXSTUDY_SUPPORT_WHATSAPP_URL}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="min-h-[40px] px-3 inline-flex items-center gap-1.5 rounded-full text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-primary dark:hover:text-dark-primary font-label text-label-md transition-colors whitespace-nowrap shrink-0"
-        >
-          <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
-            support_agent
-          </span>
-          <span>Support</span>
-        </a>
+        <div className="flex items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={toggleTheme}
+            aria-label={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
+            className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-full border border-light-outline-variant/65 dark:border-[#9ED1BD]/22 text-light-on-surface dark:text-[#ECEAE4] hover:bg-light-surface-container-low dark:hover:bg-[#1C2622] transition-colors"
+          >
+            <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
+              {isDark ? 'light_mode' : 'dark_mode'}
+            </span>
+          </button>
+          <a
+            href={APEXSTUDY_SUPPORT_WHATSAPP_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="min-h-[40px] px-3 inline-flex items-center gap-1.5 rounded-full text-light-on-surface-variant dark:text-[#B4BDB8] hover:text-light-primary dark:hover:text-[#9ED1BD] font-label text-label-md transition-colors whitespace-nowrap shrink-0"
+          >
+            <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
+              support_agent
+            </span>
+            <span>Support</span>
+          </a>
+        </div>
       </header>
 
-      <main className="flex-1 w-full max-w-5xl mx-auto px-5 md:px-8 py-6 md:py-12 pb-[max(2rem,env(safe-area-inset-bottom))] flex flex-col justify-center">
+      <main className="flex-1 w-full max-w-5xl mx-auto px-4 sm:px-8 py-6 md:py-12 pb-[max(2rem,env(safe-area-inset-bottom))] flex flex-col justify-center">
         <AnimatePresence mode="wait">
           {stage === 'sso-callback' ? (
             <motion.section

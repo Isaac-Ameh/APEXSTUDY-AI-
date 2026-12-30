@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   AnimatePresence,
   motion,
@@ -251,70 +252,194 @@ export function RealScreenshotStage({
   priority = false,
 }: RealScreenshotStageProps) {
   const [failed, setFailed] = useState(false);
+  const [lightboxOpen, setLightboxOpen] = useState(false);
+  const prefersReducedMotion = useReducedMotion();
+
+  useEffect(() => {
+    if (!lightboxOpen) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setLightboxOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [lightboxOpen]);
 
   return (
-    <div
-      className={
-        darkFrame
-          ? 'w-full overflow-hidden rounded-[20px] border border-[#9ED1BD]/20 bg-[#12201B] shadow-[0_30px_80px_-24px_rgba(0,0,0,0.72)]'
-          : 'w-full overflow-hidden rounded-[20px] border border-light-outline-variant/80 dark:border-dark-outline-variant/65 bg-light-surface-container-lowest dark:bg-dark-surface-container-low shadow-[0_28px_70px_-28px_rgba(0,54,41,0.22)]'
-      }
-    >
-      {/* Minimal Window Bar */}
+    <>
       <div
         className={
           darkFrame
-            ? 'flex items-center justify-between gap-4 px-4 py-2.5 border-b border-[#9ED1BD]/12 bg-[#0E1A16]'
-            : 'flex items-center justify-between gap-4 px-4 py-2.5 border-b border-light-outline-variant/45 dark:border-dark-outline-variant/45 bg-light-surface-container-low/90 dark:bg-dark-surface-container/85'
+            ? 'group w-full overflow-hidden rounded-[18px] sm:rounded-[20px] border border-[#9ED1BD]/20 bg-[#12201B] shadow-[0_30px_80px_-24px_rgba(0,0,0,0.72)]'
+            : 'group w-full overflow-hidden rounded-[18px] sm:rounded-[20px] border border-light-outline-variant/80 dark:border-[#9ED1BD]/18 bg-light-surface-container-lowest dark:bg-[#171E1B] shadow-[0_28px_70px_-28px_rgba(0,54,41,0.22)] dark:shadow-[0_30px_80px_-28px_rgba(0,0,0,0.68)]'
         }
       >
-        <div className="flex items-center gap-1.5 shrink-0" aria-hidden="true">
-          <span className={darkFrame ? 'w-2.5 h-2.5 rounded-full bg-[#9ED1BD]/35' : 'w-2.5 h-2.5 rounded-full bg-light-outline-variant/75 dark:bg-dark-outline-variant/60'} />
-          <span className={darkFrame ? 'w-2.5 h-2.5 rounded-full bg-[#9ED1BD]/22' : 'w-2.5 h-2.5 rounded-full bg-light-outline-variant/50 dark:bg-dark-outline-variant/45'} />
-          <span className={darkFrame ? 'w-2.5 h-2.5 rounded-full bg-[#9ED1BD]/14' : 'w-2.5 h-2.5 rounded-full bg-light-outline-variant/35 dark:bg-dark-outline-variant/30'} />
+        {/* Minimal Responsive Window Bar */}
+        <div
+          className={
+            darkFrame
+              ? 'flex items-center justify-between gap-3 px-3.5 sm:px-4 py-2 border-b border-[#9ED1BD]/12 bg-[#0E1A16]'
+              : 'flex items-center justify-between gap-3 px-3.5 sm:px-4 py-2 border-b border-light-outline-variant/45 dark:border-[#9ED1BD]/12 bg-light-surface-container-low/90 dark:bg-[#131A17]'
+          }
+        >
+          <div className="flex items-center gap-1.5 shrink-0" aria-hidden="true">
+            <span className={darkFrame ? 'w-2 h-2 sm:w-2.5 sm:h-2.5 rounded-full bg-[#9ED1BD]/35' : 'w-2 h-2 sm:w-2.5 sm:h-2.5 rounded-full bg-light-outline-variant/75 dark:bg-[#9ED1BD]/30'} />
+            <span className={darkFrame ? 'w-2 h-2 sm:w-2.5 sm:h-2.5 rounded-full bg-[#9ED1BD]/22' : 'w-2 h-2 sm:w-2.5 sm:h-2.5 rounded-full bg-light-outline-variant/50 dark:bg-[#9ED1BD]/20'} />
+            <span className={darkFrame ? 'w-2 h-2 sm:w-2.5 sm:h-2.5 rounded-full bg-[#9ED1BD]/14' : 'w-2 h-2 sm:w-2.5 sm:h-2.5 rounded-full bg-light-outline-variant/35 dark:bg-[#9ED1BD]/12'} />
+          </div>
+
+          <span
+            className={
+              darkFrame
+                ? 'font-mono text-[10.5px] sm:text-[11px] text-[#9ED1BD]/80 truncate'
+                : 'font-mono text-[10.5px] sm:text-[11px] text-light-on-surface-variant dark:text-[#9ED1BD]/80 truncate'
+            }
+          >
+            {windowLabel}
+          </span>
+
+          <div className="flex items-center gap-2.5 shrink-0">
+            <span
+              className={
+                darkFrame
+                  ? 'hidden sm:inline font-label text-[11px] text-[#E4E2DE]/60 whitespace-nowrap'
+                  : 'hidden sm:inline font-label text-[11px] text-light-on-surface-variant/80 dark:text-[#B4BDB8]/75 whitespace-nowrap'
+              }
+            >
+              {caption}
+            </span>
+            {!failed && (
+              <button
+                type="button"
+                onClick={() => setLightboxOpen(true)}
+                aria-label={`Expand ${caption} screenshot`}
+                className={
+                  darkFrame
+                    ? 'inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-label font-medium text-[#9ED1BD] hover:bg-[#192D26] transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#9ED1BD]'
+                    : 'inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-label font-medium text-light-primary dark:text-[#9ED1BD] hover:bg-light-surface-container dark:hover:bg-[#1F2B26] transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary dark:focus-visible:outline-[#9ED1BD]'
+                }
+              >
+                <span className="material-symbols-outlined text-[14px]" aria-hidden="true">
+                  open_in_full
+                </span>
+                <span className="hidden xs:inline sm:hidden">Zoom</span>
+              </button>
+            )}
+          </div>
         </div>
-        <span
-          className={
-            darkFrame
-              ? 'font-mono text-[11px] text-[#9ED1BD]/80 truncate'
-              : 'font-mono text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant truncate'
-          }
-        >
-          {windowLabel}
-        </span>
-        <span
-          className={
-            darkFrame
-              ? 'font-label text-[11px] text-[#E4E2DE]/60 whitespace-nowrap shrink-0'
-              : 'font-label text-[11px] text-light-on-surface-variant/80 dark:text-dark-on-surface-variant/80 whitespace-nowrap shrink-0'
-          }
-        >
-          {caption}
-        </span>
+
+        {/* Zero-Crop Natural Aspect Screenshot Viewport (Tap anywhere to expand) */}
+        <div className="relative w-full bg-[#FBF9F5] dark:bg-[#141A17] overflow-hidden">
+          {!failed ? (
+            <button
+              type="button"
+              onClick={() => setLightboxOpen(true)}
+              aria-label={`Inspect full-screen view: ${alt}`}
+              className="relative block w-full text-left cursor-zoom-in focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-light-primary dark:focus-visible:outline-[#9ED1BD]"
+            >
+              <img
+                src={src}
+                alt={alt}
+                loading={priority ? 'eager' : 'lazy'}
+                referrerPolicy="no-referrer"
+                onError={() => setFailed(true)}
+                className="w-full h-auto block select-none dark:brightness-[0.95] dark:contrast-[1.03] transition-transform duration-300 group-hover:scale-[1.006]"
+              />
+              {/* Subtle mobile/hover expand cue */}
+              <span
+                aria-hidden="true"
+                className="pointer-events-none absolute bottom-2.5 right-2.5 inline-flex items-center gap-1 rounded-full bg-[#0B1411]/78 text-[#F4F2ED] backdrop-blur-md px-2.5 py-1 text-[11px] font-label font-medium border border-[#9ED1BD]/25 opacity-90 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity duration-200"
+              >
+                <span className="material-symbols-outlined text-[13px] text-[#9ED1BD]">
+                  zoom_in
+                </span>
+                <span>Tap to expand</span>
+              </span>
+            </button>
+          ) : (
+            <div className="w-full py-16 flex flex-col items-center justify-center gap-2 p-6 bg-gradient-to-br from-[#FBF9F5] to-[#EAE8E4] dark:from-[#161E1B] dark:to-[#111513] text-[#1B1C1A] dark:text-[#ECEAE4] text-center">
+              <span className="material-symbols-outlined text-[28px] text-[#003629] dark:text-[#9ED1BD]" aria-hidden="true">
+                school
+              </span>
+              <p className="font-headline text-sm font-semibold">{windowLabel}</p>
+              <p className="font-body text-xs text-[#404945] dark:text-[#B4BDB8] max-w-xs">{alt}</p>
+            </div>
+          )}
+        </div>
       </div>
 
-      {/* Zero-Crop Natural Aspect Screenshot Viewport */}
-      <div className="relative w-full bg-[#FBF9F5] overflow-hidden">
-        {!failed ? (
-          <img
-            src={src}
-            alt={alt}
-            loading={priority ? 'eager' : 'lazy'}
-            referrerPolicy="no-referrer"
-            onError={() => setFailed(true)}
-            className="w-full h-auto block select-none"
-          />
-        ) : (
-          <div className="w-full py-16 flex flex-col items-center justify-center gap-2 p-6 bg-gradient-to-br from-[#FBF9F5] to-[#EAE8E4] text-[#1B1C1A] text-center">
-            <span className="material-symbols-outlined text-[28px] text-[#003629]" aria-hidden="true">
-              school
-            </span>
-            <p className="font-headline text-sm font-semibold">{windowLabel}</p>
-            <p className="font-body text-xs text-[#404945] max-w-xs">{alt}</p>
-          </div>
+      {/* Accessible Full-Screen Tap-to-Expand Screenshot Lightbox */}
+      {typeof document !== 'undefined' &&
+        createPortal(
+          <AnimatePresence>
+            {lightboxOpen && (
+              <motion.div
+                role="dialog"
+                aria-modal="true"
+                aria-label={`${caption} screenshot preview`}
+                initial={prefersReducedMotion ? { opacity: 1 } : { opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0 }}
+                transition={{ duration: 0.18 }}
+                onClick={() => setLightboxOpen(false)}
+                className="fixed inset-0 z-[100] bg-[#060C0A]/92 backdrop-blur-md flex flex-col p-3 sm:p-6 pt-[max(0.75rem,env(safe-area-inset-top))] pb-[max(0.75rem,env(safe-area-inset-bottom))]"
+              >
+                {/* Lightbox Top Bar */}
+                <div
+                  onClick={(e) => e.stopPropagation()}
+                  className="mx-auto w-full max-w-6xl flex items-center justify-between gap-3 pb-3 text-[#F4F2ED]"
+                >
+                  <div className="min-w-0 flex flex-col">
+                    <span className="font-label text-xs sm:text-sm font-semibold text-[#F4F2ED] truncate">
+                      {caption}
+                    </span>
+                    <span className="font-mono text-[11px] text-[#9ED1BD]/80 truncate">
+                      {windowLabel}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setLightboxOpen(false)}
+                    aria-label="Close expanded screenshot"
+                    className="min-h-[44px] min-w-[44px] px-3.5 rounded-full border border-[#9ED1BD]/28 bg-[#12201B]/90 text-[#F4F2ED] hover:bg-[#1B2F28] inline-flex items-center justify-center gap-1.5 font-label text-xs font-semibold transition-colors shrink-0"
+                  >
+                    <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
+                      close
+                    </span>
+                    <span className="hidden sm:inline">Close</span>
+                  </button>
+                </div>
+
+                {/* Zoomable Full-Screen Image Frame */}
+                <motion.div
+                  initial={prefersReducedMotion ? false : { opacity: 0, scale: 0.96 }}
+                  animate={{ opacity: 1, scale: 1 }}
+                  exit={prefersReducedMotion ? undefined : { opacity: 0, scale: 0.97 }}
+                  transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
+                  onClick={(e) => e.stopPropagation()}
+                  className="flex-1 min-h-0 w-full max-w-6xl mx-auto flex items-center justify-center overflow-auto"
+                >
+                  <img
+                    src={src}
+                    alt={alt}
+                    referrerPolicy="no-referrer"
+                    className="max-h-[82dvh] w-auto max-w-full rounded-xl border border-[#9ED1BD]/22 shadow-[0_32px_90px_-20px_rgba(0,0,0,0.85)] object-contain"
+                  />
+                </motion.div>
+
+                <p className="mx-auto pt-2.5 text-center font-body text-xs text-[#B4BDB8] max-w-2xl">
+                  {alt}
+                </p>
+              </motion.div>
+            )}
+          </AnimatePresence>,
+          document.body
         )}
-      </div>
-    </div>
+    </>
   );
 }
 
@@ -351,28 +476,28 @@ export function VisualSlidesLivePreview({ darkFrame = false }: { darkFrame?: boo
     <div
       className={
         darkFrame
-          ? 'w-full overflow-hidden rounded-[20px] border border-[#9ED1BD]/20 bg-[#12201B] shadow-[0_30px_80px_-24px_rgba(0,0,0,0.72)]'
-          : 'w-full overflow-hidden rounded-[20px] border border-light-outline-variant/80 dark:border-dark-outline-variant/65 bg-light-surface-container-lowest dark:bg-dark-surface-container-low shadow-[0_28px_70px_-28px_rgba(0,54,41,0.22)]'
+          ? 'w-full overflow-hidden rounded-[18px] sm:rounded-[20px] border border-[#9ED1BD]/20 bg-[#12201B] shadow-[0_30px_80px_-24px_rgba(0,0,0,0.72)]'
+          : 'w-full overflow-hidden rounded-[18px] sm:rounded-[20px] border border-light-outline-variant/80 dark:border-[#9ED1BD]/18 bg-light-surface-container-lowest dark:bg-[#171E1B] shadow-[0_28px_70px_-28px_rgba(0,54,41,0.22)] dark:shadow-[0_30px_80px_-28px_rgba(0,0,0,0.68)]'
       }
     >
       {/* Window Header */}
       <div
         className={
           darkFrame
-            ? 'flex items-center justify-between gap-3 px-4 py-2.5 border-b border-[#9ED1BD]/12 bg-[#0E1A16]'
-            : 'flex items-center justify-between gap-3 px-4 py-2.5 border-b border-light-outline-variant/45 dark:border-dark-outline-variant/45 bg-light-surface-container-low/90 dark:bg-dark-surface-container/85'
+            ? 'flex items-center justify-between gap-3 px-3.5 sm:px-4 py-2.5 border-b border-[#9ED1BD]/12 bg-[#0E1A16]'
+            : 'flex items-center justify-between gap-3 px-3.5 sm:px-4 py-2.5 border-b border-light-outline-variant/45 dark:border-[#9ED1BD]/12 bg-light-surface-container-low/90 dark:bg-[#131A17]'
         }
       >
         <div className="flex items-center gap-1.5 shrink-0" aria-hidden="true">
-          <span className={darkFrame ? 'w-2.5 h-2.5 rounded-full bg-[#9ED1BD]/35' : 'w-2.5 h-2.5 rounded-full bg-light-outline-variant/75 dark:bg-dark-outline-variant/60'} />
-          <span className={darkFrame ? 'w-2.5 h-2.5 rounded-full bg-[#9ED1BD]/22' : 'w-2.5 h-2.5 rounded-full bg-light-outline-variant/50 dark:bg-dark-outline-variant/45'} />
-          <span className={darkFrame ? 'w-2.5 h-2.5 rounded-full bg-[#9ED1BD]/14' : 'w-2.5 h-2.5 rounded-full bg-light-outline-variant/35 dark:bg-dark-outline-variant/30'} />
+          <span className={darkFrame ? 'w-2 h-2 sm:w-2.5 sm:h-2.5 rounded-full bg-[#9ED1BD]/35' : 'w-2 h-2 sm:w-2.5 sm:h-2.5 rounded-full bg-light-outline-variant/75 dark:bg-[#9ED1BD]/30'} />
+          <span className={darkFrame ? 'w-2 h-2 sm:w-2.5 sm:h-2.5 rounded-full bg-[#9ED1BD]/22' : 'w-2 h-2 sm:w-2.5 sm:h-2.5 rounded-full bg-light-outline-variant/50 dark:bg-[#9ED1BD]/20'} />
+          <span className={darkFrame ? 'w-2 h-2 sm:w-2.5 sm:h-2.5 rounded-full bg-[#9ED1BD]/14' : 'w-2 h-2 sm:w-2.5 sm:h-2.5 rounded-full bg-light-outline-variant/35 dark:bg-[#9ED1BD]/12'} />
         </div>
         <span
           className={
             darkFrame
-              ? 'font-mono text-[11px] text-[#9ED1BD]/80 truncate'
-              : 'font-mono text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant truncate'
+              ? 'font-mono text-[10.5px] sm:text-[11px] text-[#9ED1BD]/80 truncate'
+              : 'font-mono text-[10.5px] sm:text-[11px] text-light-on-surface-variant dark:text-[#9ED1BD]/80 truncate'
           }
         >
           apexstudy.app / learning-space / visual-slides
@@ -392,8 +517,8 @@ export function VisualSlidesLivePreview({ darkFrame = false }: { darkFrame?: boo
       <div
         className={
           darkFrame
-            ? 'p-6 sm:p-8 md:p-9 min-h-[300px] sm:min-h-[340px] flex flex-col justify-between bg-gradient-to-br from-[#12201B] via-[#0F1B17] to-[#0B1411] text-[#E8ECE9]'
-            : 'p-6 sm:p-8 md:p-9 min-h-[300px] sm:min-h-[340px] flex flex-col justify-between bg-light-surface-container-lowest dark:bg-dark-surface-container-low text-light-on-surface dark:text-dark-on-surface'
+            ? 'p-5 sm:p-8 md:p-9 min-h-[290px] sm:min-h-[340px] flex flex-col justify-between bg-gradient-to-br from-[#12201B] via-[#0F1B17] to-[#0B1411] text-[#E8ECE9]'
+            : 'p-5 sm:p-8 md:p-9 min-h-[290px] sm:min-h-[340px] flex flex-col justify-between bg-light-surface-container-lowest dark:bg-[#171E1B] text-light-on-surface dark:text-[#ECEAE4]'
         }
       >
         <AnimatePresence mode="wait">
@@ -414,14 +539,14 @@ export function VisualSlidesLivePreview({ darkFrame = false }: { darkFrame?: boo
             >
               {current.kicker}
             </p>
-            <h3 className="font-landing-display text-xl sm:text-2xl font-bold tracking-tight text-balance">
+            <h3 className="font-landing-display text-lg sm:text-2xl font-bold tracking-tight text-balance">
               {current.heading}
             </h3>
             <p
               className={
                 darkFrame
                   ? 'font-body text-sm sm:text-[15px] leading-relaxed text-[#C9D3CE] max-w-2xl'
-                  : 'font-body text-sm sm:text-[15px] leading-relaxed text-light-on-surface-variant dark:text-dark-on-surface-variant max-w-2xl'
+                  : 'font-body text-sm sm:text-[15px] leading-relaxed text-light-on-surface-variant dark:text-[#B4BDB8] max-w-2xl'
               }
             >
               {current.body}
@@ -430,7 +555,7 @@ export function VisualSlidesLivePreview({ darkFrame = false }: { darkFrame?: boo
               className={
                 darkFrame
                   ? 'mt-1 pt-3 border-t border-[#9ED1BD]/15 font-body text-xs sm:text-[13px] text-[#9ED1BD]'
-                  : 'mt-1 pt-3 border-t border-light-outline-variant/50 dark:border-dark-outline-variant/50 font-body text-xs sm:text-[13px] text-light-primary dark:text-dark-primary font-medium'
+                  : 'mt-1 pt-3 border-t border-light-outline-variant/50 dark:border-[#9ED1BD]/14 font-body text-xs sm:text-[13px] text-light-primary dark:text-[#9ED1BD] font-medium'
               }
             >
               {current.keyTakeaway}
@@ -438,9 +563,9 @@ export function VisualSlidesLivePreview({ darkFrame = false }: { darkFrame?: boo
           </motion.div>
         </AnimatePresence>
 
-        {/* Interactive Slide Controls */}
+        {/* Interactive Slide Controls (44px+ touch ergonomics on mobile) */}
         <div className="pt-6 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-1.5" role="tablist" aria-label="Preview slides">
+          <div className="flex items-center gap-0.5" role="tablist" aria-label="Preview slides">
             {LIVE_TUTOR_SLIDES.map((s, idx) => (
               <button
                 key={s.step}
@@ -449,16 +574,20 @@ export function VisualSlidesLivePreview({ darkFrame = false }: { darkFrame?: boo
                 aria-selected={slideIdx === idx}
                 aria-label={`View ${s.step}`}
                 onClick={() => setSlideIdx(idx)}
-                className={
-                  slideIdx === idx
-                    ? darkFrame
-                      ? 'h-2 w-7 rounded-full bg-[#9ED1BD] transition-all'
-                      : 'h-2 w-7 rounded-full bg-light-primary dark:bg-dark-primary transition-all'
-                    : darkFrame
-                      ? 'h-2 w-2 rounded-full bg-[#9ED1BD]/30 hover:bg-[#9ED1BD]/55 transition-all'
-                      : 'h-2 w-2 rounded-full bg-light-outline-variant hover:bg-light-outline transition-all'
-                }
-              />
+                className="min-h-[44px] px-1.5 flex items-center justify-center focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary dark:focus-visible:outline-[#9ED1BD] rounded-full"
+              >
+                <span
+                  className={
+                    slideIdx === idx
+                      ? darkFrame
+                        ? 'block h-2 w-7 rounded-full bg-[#9ED1BD] transition-all'
+                        : 'block h-2 w-7 rounded-full bg-light-primary dark:bg-[#9ED1BD] transition-all'
+                      : darkFrame
+                        ? 'block h-2 w-2 rounded-full bg-[#9ED1BD]/30 hover:bg-[#9ED1BD]/55 transition-all'
+                        : 'block h-2 w-2 rounded-full bg-light-outline-variant dark:bg-[#9ED1BD]/30 hover:bg-light-outline transition-all'
+                  }
+                />
+              </button>
             ))}
           </div>
 
@@ -468,8 +597,8 @@ export function VisualSlidesLivePreview({ darkFrame = false }: { darkFrame?: boo
               onClick={() => setSlideIdx((prev) => (prev - 1 + LIVE_TUTOR_SLIDES.length) % LIVE_TUTOR_SLIDES.length)}
               className={
                 darkFrame
-                  ? 'min-h-[38px] px-3.5 rounded-lg border border-[#9ED1BD]/22 text-xs font-medium text-[#E8ECE9] hover:bg-[#192D26] transition-colors whitespace-nowrap shrink-0'
-                  : 'min-h-[38px] px-3.5 rounded-lg border border-light-outline-variant dark:border-dark-outline-variant text-xs font-medium text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container transition-colors whitespace-nowrap shrink-0'
+                  ? 'min-h-[44px] sm:min-h-[40px] px-3.5 rounded-lg border border-[#9ED1BD]/22 text-xs font-medium text-[#E8ECE9] hover:bg-[#192D26] transition-colors whitespace-nowrap shrink-0'
+                  : 'min-h-[44px] sm:min-h-[40px] px-3.5 rounded-lg border border-light-outline-variant dark:border-[#9ED1BD]/22 text-xs font-medium text-light-on-surface dark:text-[#ECEAE4] hover:bg-light-surface-container-low dark:hover:bg-[#1F2A25] transition-colors whitespace-nowrap shrink-0'
               }
             >
               Previous
@@ -479,8 +608,8 @@ export function VisualSlidesLivePreview({ darkFrame = false }: { darkFrame?: boo
               onClick={() => setSlideIdx((prev) => (prev + 1) % LIVE_TUTOR_SLIDES.length)}
               className={
                 darkFrame
-                  ? 'min-h-[38px] px-3.5 rounded-lg bg-[#9ED1BD] text-[#003629] text-xs font-semibold hover:bg-[#B4DFCF] transition-colors whitespace-nowrap shrink-0'
-                  : 'min-h-[38px] px-3.5 rounded-lg bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary text-xs font-semibold hover:bg-light-primary-container transition-colors whitespace-nowrap shrink-0'
+                  ? 'min-h-[44px] sm:min-h-[40px] px-3.5 rounded-lg bg-[#9ED1BD] text-[#003629] text-xs font-semibold hover:bg-[#B4DFCF] transition-colors whitespace-nowrap shrink-0'
+                  : 'min-h-[44px] sm:min-h-[40px] px-3.5 rounded-lg bg-light-primary dark:bg-[#9ED1BD] text-light-on-primary dark:text-[#003629] text-xs font-semibold hover:bg-light-primary-container dark:hover:bg-[#B4DFCF] transition-colors whitespace-nowrap shrink-0'
               }
             >
               Next slide
@@ -562,8 +691,8 @@ export function EditorialFacultyPreview() {
       onMouseLeave={() => setIsHovered(false)}
       className="flex flex-col gap-4"
     >
-      {/* Unboxed subtle underline faculty tabs with live cycle sweep */}
-      <div className="flex flex-wrap items-center gap-x-5 gap-y-2 border-b border-light-outline-variant/55 dark:border-dark-outline-variant/55 pb-2.5">
+      {/* Unboxed subtle underline faculty tabs — horizontally scrollable on narrow phones with 44px touch targets */}
+      <div className="flex items-center gap-x-5 overflow-x-auto no-scrollbar sm:flex-wrap border-b border-light-outline-variant/55 dark:border-[#9ED1BD]/16">
         {FACULTY_EXAMPLES.map((item, idx) => {
           const isSelected = idx === activeIdx;
           return (
@@ -574,10 +703,10 @@ export function EditorialFacultyPreview() {
                 setActiveIdx(idx);
                 setUserLocked(true);
               }}
-              className={`relative pb-1 font-label text-xs sm:text-[13px] font-semibold transition-colors whitespace-nowrap shrink-0 ${
+              className={`relative min-h-[44px] sm:min-h-[38px] flex items-center font-label text-xs sm:text-[13px] font-semibold transition-colors whitespace-nowrap shrink-0 ${
                 isSelected
-                  ? 'text-light-primary dark:text-dark-primary'
-                  : 'text-light-on-surface-variant/75 dark:text-dark-on-surface-variant/75 hover:text-light-on-surface dark:hover:text-dark-on-surface'
+                  ? 'text-light-primary dark:text-[#9ED1BD]'
+                  : 'text-light-on-surface-variant/75 dark:text-[#B4BDB8]/75 hover:text-light-on-surface dark:hover:text-[#ECEAE4]'
               }`}
             >
               <span>{item.id}</span>
@@ -585,7 +714,7 @@ export function EditorialFacultyPreview() {
                 <motion.span
                   layoutId="editorial-faculty-underline"
                   transition={{ type: 'spring', stiffness: 440, damping: 34 }}
-                  className="absolute left-0 right-0 -bottom-[11px] h-[2px] bg-light-primary/25 dark:bg-dark-primary/25 overflow-hidden"
+                  className="absolute left-0 right-0 bottom-0 h-[2px] bg-light-primary/25 dark:bg-[#9ED1BD]/25 overflow-hidden"
                 >
                   <motion.span
                     key={`faculty-progress-${activeIdx}-${shouldCycle ? 'auto' : 'static'}`}
@@ -597,7 +726,7 @@ export function EditorialFacultyPreview() {
                         : { duration: 0.25, ease: [0.16, 1, 0.3, 1] }
                     }
                     style={{ transformOrigin: 'left' }}
-                    className="block w-full h-full bg-light-primary dark:bg-dark-primary"
+                    className="block w-full h-full bg-light-primary dark:bg-[#9ED1BD]"
                   />
                 </motion.span>
               )}
@@ -663,7 +792,7 @@ export function EditorialMultimodalPreview() {
       onMouseLeave={() => setIsHovered(false)}
       className="flex flex-col gap-4"
     >
-      <div className="flex items-center gap-5 border-b border-light-outline-variant/55 dark:border-dark-outline-variant/55 pb-2.5">
+      <div className="flex items-center gap-5 overflow-x-auto no-scrollbar border-b border-light-outline-variant/55 dark:border-[#9ED1BD]/16">
         {(
           [
             { id: 'photo', label: 'Handwritten notebook photo' },
@@ -679,10 +808,10 @@ export function EditorialMultimodalPreview() {
                 setMode(tab.id);
                 setUserLocked(true);
               }}
-              className={`relative pb-1 font-label text-xs sm:text-[13px] font-semibold transition-colors whitespace-nowrap shrink-0 ${
+              className={`relative min-h-[44px] sm:min-h-[38px] flex items-center font-label text-xs sm:text-[13px] font-semibold transition-colors whitespace-nowrap shrink-0 ${
                 isSelected
-                  ? 'text-light-primary dark:text-dark-primary'
-                  : 'text-light-on-surface-variant/75 dark:text-dark-on-surface-variant/75 hover:text-light-on-surface dark:hover:text-dark-on-surface'
+                  ? 'text-light-primary dark:text-[#9ED1BD]'
+                  : 'text-light-on-surface-variant/75 dark:text-[#B4BDB8]/75 hover:text-light-on-surface dark:hover:text-[#ECEAE4]'
               }`}
             >
               <span>{tab.label}</span>
@@ -690,7 +819,7 @@ export function EditorialMultimodalPreview() {
                 <motion.span
                   layoutId="editorial-multimodal-underline"
                   transition={{ type: 'spring', stiffness: 440, damping: 34 }}
-                  className="absolute left-0 right-0 -bottom-[11px] h-[2px] bg-light-primary/25 dark:bg-dark-primary/25 overflow-hidden"
+                  className="absolute left-0 right-0 bottom-0 h-[2px] bg-light-primary/25 dark:bg-[#9ED1BD]/25 overflow-hidden"
                 >
                   <motion.span
                     key={`multimodal-progress-${mode}-${shouldCycle ? 'auto' : 'static'}`}
@@ -702,7 +831,7 @@ export function EditorialMultimodalPreview() {
                         : { duration: 0.25, ease: [0.16, 1, 0.3, 1] }
                     }
                     style={{ transformOrigin: 'left' }}
-                    className="block w-full h-full bg-light-primary dark:bg-dark-primary"
+                    className="block w-full h-full bg-light-primary dark:bg-[#9ED1BD]"
                   />
                 </motion.span>
               )}
