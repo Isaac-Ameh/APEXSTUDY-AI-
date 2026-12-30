@@ -19,7 +19,8 @@ import {
   SCREENSHOT_HOME_DASHBOARD,
   SCREENSHOT_TARGETED_REVISION,
   SCREENSHOT_TIMED_EXAM,
-  AmbientLightCanvas,
+  AtmosphericBackdrop,
+  InteractiveDarkAtmosphere,
   VisualSlidesLivePreview,
 } from './LandingShowcaseVisuals';
 
@@ -518,8 +519,8 @@ export function ApexLandingPage({
 
   return (
     <div className="relative min-h-[100dvh] w-full bg-light-surface dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface overflow-x-clip">
-      {/* Global Continuous Ambient Light Canvas (Aurora Ribbons + Luminous Comet Beams across all light sections) */}
-      <AmbientLightCanvas variant="light" fixed />
+      {/* Global Organic Morphing Light Mesh + Matte Paper Grain */}
+      <AtmosphericBackdrop />
 
       {/* Floating Frosted Glass Navbar — 3-zone top bar */}
       <header className="fixed top-3 sm:top-4 left-0 right-0 z-50 px-4 sm:px-6 pointer-events-none">
@@ -848,12 +849,8 @@ export function ApexLandingPage({
           className="hidden lg:block relative h-[340vh]"
         >
           <div className="sticky top-0 h-[100dvh] w-full flex items-center overflow-hidden">
-            {/* Ambient radial glow + aligned dark aurora ribbons & comet beams */}
-            <div
-              aria-hidden="true"
-              className="absolute inset-0 pointer-events-none bg-[radial-gradient(ellipse_70%_50%_at_50%_0%,rgba(26,95,74,0.34),transparent_72%)]"
-            />
-            <AmbientLightCanvas variant="dark" />
+            {/* Organic dark emerald/amber mesh + edge-masked dot grid + cursor spotlight */}
+            <InteractiveDarkAtmosphere />
 
             <div className="relative z-10 w-full max-w-6xl mx-auto px-8 flex flex-col gap-9">
               {/* Header Row */}
@@ -988,11 +985,7 @@ export function ApexLandingPage({
 
         {/* Mobile & Tablet (< lg): Smooth scroll-triggered vertical motion stack */}
         <div className="lg:hidden relative py-20 overflow-hidden">
-          <div
-            aria-hidden="true"
-            className="absolute inset-0 pointer-events-none bg-[radial-gradient(ellipse_80%_40%_at_50%_0%,rgba(26,95,74,0.32),transparent_70%)]"
-          />
-          <AmbientLightCanvas variant="dark" />
+          <InteractiveDarkAtmosphere />
 
           <div className="relative z-10 max-w-4xl mx-auto px-5 sm:px-8 flex flex-col gap-12">
             <div className="max-w-xl">
@@ -1464,11 +1457,7 @@ export function ApexLandingPage({
         {/* Final Conversion Banner with WhatsApp Support */}
         <div className="max-w-6xl mx-auto px-5 sm:px-8 mt-20">
           <div className="relative overflow-hidden rounded-[28px] bg-[#0B1411] text-[#F5F3EE] px-6 py-12 sm:px-12 sm:py-16 border border-[#9ED1BD]/20">
-            <div
-              aria-hidden="true"
-              className="absolute inset-0 pointer-events-none bg-[radial-gradient(ellipse_60%_70%_at_85%_15%,rgba(200,125,50,0.22),transparent_65%),radial-gradient(ellipse_60%_80%_at_15%_90%,rgba(0,115,87,0.34),transparent_65%)]"
-            />
-            <AmbientLightCanvas variant="dark" />
+            <InteractiveDarkAtmosphere />
             <div className="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-8">
               <div className="max-w-xl flex flex-col gap-3">
                 <p className="font-label text-xs font-semibold tracking-[0.04em] text-[#FFB778]">
