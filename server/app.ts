@@ -20,6 +20,24 @@ import {
   sanitizeTopicParts,
 } from './ai/lessonPlanner.js';
 import {
+  ExamTopicDetail,
+  ObjectiveBatchBlueprint,
+  buildObjectiveBatchBlueprints,
+  buildTopUpBatchBlueprint,
+  buildTopicDetailsMap,
+  chunkSourceMaterial,
+  formatTopicBlueprintBlock,
+  resolveAcademicLevel,
+  selectBatchContextSlice,
+} from './ai/examBlueprint.js';
+import {
+  ExamDeduplicator,
+  MemoryQuestionItem,
+  formatCompactAvoidMemory,
+  isDuplicateTheoryQuestion,
+  shuffleObjectiveOptionsBalanced,
+} from './ai/examDeduper.js';
+import {
   handleAuthSync,
   handleUpdateProfile,
   handleGetSubscriptionStatus,
@@ -2794,16 +2812,22 @@ app.post('/api/exams/generate', async (req, res) => {
     const {
       courseTitle,
       courseCode,
+      studyLevel,
       mode = 'exam',
       format,
       questionCount,
       objectiveCount: rawObjectiveCount,
       theoryCount: rawTheoryCount,
       topics,
+      topicDetails,
+      focusedSubTopic,
       coveredTopics,
       sparseTopics,
       groundingContext,
       pastQuestionsContext,
+      existingObjectivePrompts,
+      existingObjectiveItems,
+      existingTheoryPrompts,
       requestId,
       idempotencyKey,
       studentId,
@@ -2811,16 +2835,22 @@ app.post('/api/exams/generate', async (req, res) => {
     } = req.body as {
       courseTitle: string;
       courseCode?: string;
+      studyLevel?: string;
       mode?: 'exam' | 'quiz';
       format: 'objective' | 'theory' | 'mixed';
       questionCount: number;
       objectiveCount?: number;
       theoryCount?: number;
       topics: string[];
+      topicDetails?: ExamTopicDetail[];
+      focusedSubTopic?: string;
       coveredTopics?: string[];
       sparseTopics?: string[];
       groundingContext?: string;
       pastQuestionsContext?: string;
+      existingObjectivePrompts?: string[];
+      existingObjectiveItems?: MemoryQuestionItem[];
+      existingTheoryPrompts?: string[];
       requestId?: string;
       idempotencyKey?: string;
       studentId?: string;
@@ -2843,6 +2873,28 @@ app.post('/api/exams/generate', async (req, res) => {
     const safeTopics = Array.isArray(topics) && topics.length > 0 ? topics : ['General Course Topics'];
     const safeCoveredTopics = Array.isArray(coveredTopics) ? coveredTopics : [];
     const safeSparseTopics = Array.isArray(sparseTopics) ? sparseTopics : [];
+    const cleanFocusedSubTopic = typeof focusedSubTopic === 'string' ? focusedSubTopic.trim() : '';
+    const academicLevel = resolveAcademicLevel(courseCode, studyLevel);
+    const topicDetailsMap = buildTopicDetailsMap(safeTopics, topicDetails);
+    const initialVerifiedObjItems: MemoryQuestionItem[] =
+      Array.isArray(existingObjectiveItems) && existingObjectiveItems.length > 0
+        ? existingObjectiveItems
+            .filter((item) => item && typeof item.prompt === 'string' && item.prompt.trim())
+            .map((item) => ({
+              topicTitle: typeof item.topicTitle === 'string' ? item.topicTitle.trim() : undefined,
+              prompt: item.prompt.trim(),
+              correctOption: typeof item.correctOption === 'string' ? item.correctOption.trim() : undefined,
+            }))
+        : Array.isArray(existingObjectivePrompts)
+          ? existingObjectivePrompts
+              .map((p) => String(p || '').trim())
+              .filter(Boolean)
+              .map((prompt) => ({ prompt }))
+          : [];
+    const initialVerifiedTheoryPrompts = Array.isArray(existingTheoryPrompts)
+      ? existingTheoryPrompts.map((p) => String(p || '').trim()).filter(Boolean)
+      : [];
+
     const targetObjCount =
       typeof rawObjectiveCount === 'number'
         ? Math.max(0, Math.min(60, Math.round(rawObjectiveCount)))
@@ -2860,8 +2912,14 @@ app.post('/api/exams/generate', async (req, res) => {
             ? Math.min(5, Math.max(1, questionCount - targetObjCount))
             : 0;
 
-    const pastBlock = (pastQuestionsContext || '').trim().slice(0, 1800);
-    const notesBlock = (groundingContext || '').trim().slice(0, 1800);
+    // Pre-chunk full notes & past papers once so every batch receives a topic-matched, batch-rotated slice
+    const noteChunks = chunkSourceMaterial(groundingContext || '');
+    const pastChunks = chunkSourceMaterial(pastQuestionsContext || '');
+    const isPaidTier =
+      (examQuota.aiOptions.studentPlan === 'pro' || examQuota.aiOptions.studentPlan === 'plus') &&
+      !examQuota.aiOptions.ecoModeActive;
+    const notesBatchBudget = isPaidTier ? 4400 : 3200;
+    const pastBatchBudget = isPaidTier ? 2400 : 1800;
     const assessmentLabel = mode === 'quiz' ? 'Topic Quiz' : 'University Practice Examination';
 
     const objectiveSchema = {
@@ -2950,52 +3008,97 @@ app.post('/api/exams/generate', async (req, res) => {
       sourceBasis?: 'past_paper_style' | 'course_note_practice';
     }
 
-    const topicCoverageRule = [
-      safeCoveredTopics.length > 0
-        ? `Topics WITH past questions (mirror past-question phrasing, notation, and difficulty closely — "ask it and ask around it"; set sourceBasis="past_paper_style"): ${safeCoveredTopics.join(', ')}`
-        : '',
-      safeSparseTopics.length > 0
-        ? `Topics WITHOUT strong past-question coverage (generate authentic exam-ready practice strictly from COURSE GROUNDING NOTES using the course's notation, e.g., cardinality |A|, set-builder form, specific definitions; set sourceBasis="course_note_practice"): ${safeSparseTopics.join(', ')}`
-        : '',
-    ]
-      .filter(Boolean)
-      .join('\n');
+    const buildCoverageRuleForTopics = (batchTopicNames: string[]): string => {
+      const batchSet = new Set(batchTopicNames.map((t) => t.toLowerCase()));
+      const batchCovered = safeCoveredTopics.filter((t) => batchSet.has(t.toLowerCase()));
+      const batchSparse = safeSparseTopics.filter((t) => batchSet.has(t.toLowerCase()));
+      return [
+        batchCovered.length > 0
+          ? `Topics WITH past questions (mirror past-question phrasing, notation, and difficulty closely — "ask it and ask around it"; set sourceBasis="past_paper_style"): ${batchCovered.join(', ')}`
+          : '',
+        batchSparse.length > 0
+          ? `Topics WITHOUT strong past-question coverage (generate authentic exam-ready practice strictly from COURSE GROUNDING NOTES using the course's exact terminology/notation; set sourceBasis="course_note_practice"): ${batchSparse.join(', ')}`
+          : '',
+      ]
+        .filter(Boolean)
+        .join('\n');
+    };
 
     const generateObjectiveBatch = async (
       count: number,
-      batchIndex: number,
+      blueprint: ObjectiveBatchBlueprint,
       totalBatches: number,
-      avoidPrompts: string[] = []
+      memoryItems: MemoryQuestionItem[] = []
     ): Promise<RawObjQ[]> => {
       if (count <= 0) return [];
-      // Rotate topic emphasis per batch so 40-60 MCQs spread evenly across selected topics without duplicating stems
-      const rotatedTopics = safeTopics.map((_, i) => safeTopics[(i + batchIndex * 2) % safeTopics.length]);
-      const avoidSection =
-        avoidPrompts.length > 0
-          ? `\nAvoid repeating these stems:\n${avoidPrompts
-              .slice(-18)
-              .map((p, i) => `${i + 1}. ${p.slice(0, 75)}`)
-              .join('\n')}`
-          : '';
 
-      const prompt = `Create EXACTLY ${count} distinct 100-level university Objective MCQs (batch ${batchIndex + 1} of ${totalBatches}) for a ${assessmentLabel} in "${courseTitle}" (${courseCode || ''}).
+      // Adjust quota counts if count includes a +1/+2 deduplication buffer
+      const adjustedQuotas = blueprint.quotas.map((q) => ({ ...q }));
+      let quotaSum = adjustedQuotas.reduce((sum, q) => sum + q.count, 0);
+      let adjustIdx = 0;
+      while (quotaSum < count && adjustedQuotas.length > 0) {
+        adjustedQuotas[adjustIdx % adjustedQuotas.length].count += 1;
+        quotaSum += 1;
+        adjustIdx += 1;
+      }
+      while (quotaSum > count && adjustedQuotas.length > 0) {
+        const candidate = adjustedQuotas.find((q) => q.count > 1);
+        if (!candidate) break;
+        candidate.count -= 1;
+        quotaSum -= 1;
+      }
 
-SELECTED TOPICS (STRICT SCOPE — every question MUST belong strictly to one of these exact topicTitle strings, never outside selected topics):
-${rotatedTopics.map((t, i) => `${i + 1}. ${t}`).join('\n')}
+      const assignedTopicNames = adjustedQuotas.map((q) => q.topicTitle);
+      const batchCoverageRule = buildCoverageRuleForTopics(assignedTopicNames);
+      const topicBlueprintBlock = formatTopicBlueprintBlock(adjustedQuotas, cleanFocusedSubTopic);
 
-${topicCoverageRule ? `COVERAGE & PROVENANCE RULES:\n${topicCoverageRule}\n` : ''}
-PAST QUESTIONS & STYLE REFERENCE (Use as anchor & style guide: copy how questions are framed, the exact mathematical/scientific notation, and ask both direct past-paper patterns and fresh variations around them):
-${pastBlock || 'No uploaded past questions for these topics—draw rigorously from Course Grounding Notes in university exam style.'}
+      const batchNotesBlock = selectBatchContextSlice({
+        chunks: noteChunks,
+        assignedTopics: adjustedQuotas,
+        focusedSubTopic: cleanFocusedSubTopic,
+        rotationSeed: blueprint.batchIndex,
+        maxChars: notesBatchBudget,
+      });
 
-COURSE GROUNDING NOTES:
-${notesBlock || 'Standard 100-level university curriculum.'}
+      const batchPastBlock = selectBatchContextSlice({
+        chunks: pastChunks,
+        assignedTopics: adjustedQuotas,
+        focusedSubTopic: cleanFocusedSubTopic,
+        rotationSeed: blueprint.batchIndex,
+        maxChars: pastBatchBudget,
+      });
+
+      const avoidSection = formatCompactAvoidMemory({
+        items: memoryItems,
+        assignedTopics: assignedTopicNames,
+        compactMode: !isPaidTier,
+      });
+
+      const prompt = `Create EXACTLY ${count} distinct ${academicLevel} Objective MCQs (batch ${blueprint.batchIndex + 1} of ${totalBatches}) for a ${assessmentLabel} in "${courseTitle}" (${courseCode || ''}).
+
+ASSIGNED TOPICS & PER-TOPIC QUOTAS FOR THIS BATCH (STRICT SCOPE — every question MUST use one of these exact topicTitle strings and follow the assigned counts):
+${topicBlueprintBlock}
+
+PRIMARY QUESTION STYLE & COGNITIVE ANGLE FOR THIS BATCH:
+- Style: ${blueprint.lens.title}
+- Direction: ${blueprint.lens.directive}
+- Anti-Repetition Rule: ${blueprint.lens.antiRepetitionNote}
+
+${batchCoverageRule ? `COVERAGE & PROVENANCE RULES:\n${batchCoverageRule}\n` : ''}
+PAST QUESTIONS & STYLE REFERENCE FOR THIS BATCH (Use as anchor & style guide: mirror authentic exam framing, notation, and rigor, and ask fresh variations around these patterns):
+${batchPastBlock || 'No uploaded past questions for these topics—draw rigorously from Course Grounding Notes in authentic university exam style.'}
+
+COURSE GROUNDING NOTES FOR THIS BATCH (Targeted syllabus excerpts for the assigned topics):
+${batchNotesBlock || `Standard ${academicLevel} curriculum for "${courseTitle}".`}
 
 Requirements:
 - Return a single JSON object {"objectiveQuestions": [...]} containing EXACTLY ${count} items (never return a top-level bare array).
-- Each item: {"topicTitle", "prompt", "options" (4 choices), "correctIndex" (0..3), "explanation", "sourceBasis": "past_paper_style" | "course_note_practice"}.
+- Each item: {"topicTitle", "prompt", "options" (4 plausible, distinct choices without A/B/C/D prefixes), "correctIndex" (0..3), "explanation", "sourceBasis": "past_paper_style" | "course_note_practice"}.
+- Every single question in this batch MUST test a genuinely different concept, sub-part, calculation/case, or edge case—never reword the same fact or reuse the same core answer from earlier batches.
+- Write explanations referencing the concept or value directly (e.g. "Referential integrity requires...") rather than saying "Option A" or "Option B".
 - Use clean Unicode math notation (∪, ∩, ∖, ∈, ∉, ⊆, x², √, π, ≤, ≥, ×, ≠, △, ∅) or clean $...$ KaTeX formulas instead of raw broken LaTeX backslashes.
 - Whenever a question includes XML, HTML, JSON, SQL, or code snippets, format the snippet inside a cleanly indented fenced code block (e.g. \`\`\`xml ... \`\`\` or \`\`\`sql ... \`\`\`) on its own lines rather than flattening it into a single paragraph.
-- SINGLE UNAMBIGUOUS ANSWER CHECK (CRITICAL): Verify before outputting every MCQ that EXACTLY ONE option evaluates to the correct answer on the given snippet/data. NEVER include an alternative valid expression/query/path that returns the same result on the given fragment (e.g. never put both /book/chapters/chapter[2]/@number and //chapter[2]/@number when both evaluate to "2" on that XML) — every distractor MUST be genuinely wrong or invalid.
+- SINGLE UNAMBIGUOUS ANSWER CHECK (CRITICAL): Verify before outputting every MCQ that EXACTLY ONE option evaluates to the correct answer on the given snippet/data/case. NEVER include an alternative valid expression/query/path/rule that produces the same correct result — every distractor MUST be genuinely wrong or invalid.
 - NEVER claim a question is from a past paper when it was built from course notes for an uncovered topic.${avoidSection}`;
 
       const extractObjArray = (rawText: string): RawObjQ[] => {
@@ -3007,8 +3110,8 @@ Requirements:
       const objEndpointTag = mode === 'quiz' ? 'exams.generate.quiz.objective' : 'exams.generate.exam.objective';
       try {
         const resp = await provider.generateResponse({
-          requestId: `${examReqBaseId}-obj-${batchIndex}`,
-          idempotencyKey: idempotencyKey ? `${idempotencyKey}-obj-${batchIndex}` : undefined,
+          requestId: `${examReqBaseId}-obj-${blueprint.batchIndex}`,
+          idempotencyKey: idempotencyKey ? `${idempotencyKey}-obj-${blueprint.batchIndex}` : undefined,
           studentId: examQuota.aiOptions.studentId || studentId,
           studentPlan: examQuota.aiOptions.studentPlan,
           ecoModeActive: examQuota.aiOptions.ecoModeActive,
@@ -3018,6 +3121,7 @@ Requirements:
           endpointTag: objEndpointTag,
           input: prompt,
           reasoningEffort: 'low',
+          temperature: 0.48,
           maxOutputTokens: 4096,
           jsonSchema: objectiveSchema,
         });
@@ -3035,7 +3139,7 @@ Requirements:
           msg.includes('empty objective');
         if (shouldRetryJsonMode) {
           const retryResp = await provider.generateResponse({
-            requestId: `${examReqBaseId}-obj-${batchIndex}-r`,
+            requestId: `${examReqBaseId}-obj-${blueprint.batchIndex}-r`,
             studentId: examQuota.aiOptions.studentId || studentId,
             studentPlan: examQuota.aiOptions.studentPlan,
             ecoModeActive: examQuota.aiOptions.ecoModeActive,
@@ -3045,6 +3149,7 @@ Requirements:
             endpointTag: objEndpointTag,
             input: `${prompt}\n\nIMPORTANT: Output ONLY valid JSON {"objectiveQuestions":[...]}. No markdown prose before or after the JSON.`,
             reasoningEffort: 'low',
+            temperature: 0.48,
             maxOutputTokens: 4096,
           });
           return extractObjArray(retryResp.text);
@@ -3059,28 +3164,64 @@ Requirements:
       passSuffix = ''
     ): Promise<RawTheoryQ[]> => {
       if (count <= 0) return [];
+      const theoryQuotas = safeTopics.map((topicTitle, idx) => {
+        const detail = topicDetailsMap.get(topicTitle);
+        return {
+          topicTitle,
+          count: 1,
+          summary: detail?.summary || '',
+          focusParts: detail?.parts || [],
+          sourceRef: detail?.sourceRef || '',
+          visitIndex: idx,
+        };
+      });
+      const theoryNotesBlock = selectBatchContextSlice({
+        chunks: noteChunks,
+        assignedTopics: theoryQuotas,
+        focusedSubTopic: cleanFocusedSubTopic,
+        rotationSeed: passSuffix ? 2 : 0,
+        maxChars: notesBatchBudget,
+      });
+      const theoryPastBlock = selectBatchContextSlice({
+        chunks: pastChunks,
+        assignedTopics: theoryQuotas,
+        focusedSubTopic: cleanFocusedSubTopic,
+        rotationSeed: passSuffix ? 2 : 0,
+        maxChars: pastBatchBudget,
+      });
+      const theoryCoverageRule = buildCoverageRuleForTopics(safeTopics);
+      const theoryTopicsList = safeTopics
+        .map((title, i) => {
+          const detail = topicDetailsMap.get(title);
+          const summaryBit = detail?.summary ? ` — ${detail.summary.slice(0, 180)}` : '';
+          const partsBit = detail?.parts && detail.parts.length > 0 ? ` (Sub-topics: ${detail.parts.slice(0, 5).join('; ')})` : '';
+          return `${i + 1}. ${title}${summaryBit}${partsBit}`;
+        })
+        .join('\n');
+
       const avoidBlock =
         avoidTheoryPrompts.length > 0
-          ? `\nDo NOT repeat or closely paraphrase any of these already-generated theory questions:\n${avoidTheoryPrompts
-              .slice(-10)
+          ? `\nDo NOT repeat or closely paraphrase any of these already-used theory questions:\n${avoidTheoryPrompts
+              .slice(-12)
               .map((p, i) => `${i + 1}. ${p.slice(0, 140)}`)
               .join('\n')}`
           : '';
-      const prompt = `Create EXACTLY ${count} university-style Theory questions for a ${assessmentLabel} in "${courseTitle}" (${courseCode || ''}).
+      const prompt = `Create EXACTLY ${count} ${academicLevel} Theory questions for a ${assessmentLabel} in "${courseTitle}" (${courseCode || ''}).
 
-SELECTED TOPICS (STRICT SCOPE — every question MUST belong strictly to one of these exact topicTitle strings):
-${safeTopics.map((t, i) => `${i + 1}. ${t}`).join('\n')}
-
-${topicCoverageRule ? `COVERAGE & PROVENANCE RULES:\n${topicCoverageRule}\n` : ''}
+SELECTED TOPICS & SYLLABUS DETAILS (STRICT SCOPE — every question MUST belong strictly to one of these exact topicTitle strings, spreading cleanly across different topics where possible):
+${theoryTopicsList}
+${cleanFocusedSubTopic ? `\nDIAGNOSTIC SUB-TOPIC PRIORITY: Focus deeply on "${cleanFocusedSubTopic}".\n` : ''}
+${theoryCoverageRule ? `COVERAGE & PROVENANCE RULES:\n${theoryCoverageRule}\n` : ''}
 PAST QUESTIONS & THEORY REFERENCE (Model each question directly on real university past theory papers — each numbered question MUST contain multi-part sub-questions / "babies"):
-${pastBlock || 'No uploaded past theory papers for these topics—construct authentic university multi-part questions directly from Course Grounding Notes.'}
+${theoryPastBlock || 'No uploaded past theory papers for these topics—construct authentic university multi-part questions directly from Course Grounding Notes.'}
 
 COURSE GROUNDING NOTES:
-${notesBlock || 'Standard 100-level university curriculum.'}
+${theoryNotesBlock || `Standard ${academicLevel} curriculum for "${courseTitle}".`}
 
 Requirements:
 - Return a single JSON object {"theoryQuestions": [...]} containing EXACTLY ${count} theory questions (never return a top-level bare array).
-- EVERY theory question MUST have 2 to 3 structured sub-parts in \`subParts\` ("babies") labeled "(a)", "(b)", "(c)" (e.g. (a) definition/state law [2-3 marks], (b) explain mechanism / prove / classify [3-4 marks], (c) worked calculation / application / compare [3-4 marks]), whose marks sum to 10 marks per main question.
+- EVERY theory question MUST have 2 to 3 structured sub-parts in \`subParts\` ("babies") labeled "(a)", "(b)", "(c)" (e.g. (a) definition/state law or principle [2-3 marks], (b) explain mechanism / prove / analyze / classify [3-4 marks], (c) worked calculation / case application / critical evaluation [3-4 marks]), whose marks sum to 10 marks per main question.
+- Ensure each main theory question tests a genuinely distinct concept or problem angle.
 - Set \`sourceBasis\` to \`"past_paper_style"\` when modeled on past questions for that topic, or \`"course_note_practice"\` when built from lecture notes for an uncovered topic.
 - Use clean Unicode math symbols or clean $...$ KaTeX formulas rather than raw broken LaTeX backslashes, put any XML/JSON/SQL/code snippets in cleanly indented fenced code blocks, and provide a thorough \`markingGuide\` awarding explicit partial marks for each sub-part.${avoidBlock}`;
 
@@ -3108,6 +3249,7 @@ Requirements:
           endpointTag: theoryEndpointTag,
           input: prompt,
           reasoningEffort: 'low',
+          temperature: 0.45,
           maxOutputTokens: 4096,
           jsonSchema: theorySchema,
         });
@@ -3135,6 +3277,7 @@ Requirements:
           endpointTag: theoryEndpointTag,
           input: `${prompt}\n\nIMPORTANT: Output ONLY valid JSON {"theoryQuestions":[...]}. No markdown prose before or after the JSON.`,
           reasoningEffort: 'low',
+          temperature: 0.45,
           maxOutputTokens: 4096,
         });
         rawList = extractTheoryList(retryResp.text);
@@ -3172,7 +3315,7 @@ Requirements:
       });
     };
 
-    // Build objective batches of <= 10 questions (+ small deduplication buffer) so models consistently deliver 100% of requested items
+    // Build objective batches of <= 10 questions (+ small deduplication buffer) with per-batch topic blueprints & cognitive lenses
     const BATCH_SIZE = 10;
     const batchCounts: number[] = [];
     let rem = targetObjCount;
@@ -3182,17 +3325,41 @@ Requirements:
       rem -= size;
     }
 
-    const seenPrompts = new Set<string>();
-    const objectiveQuestions: RawObjQ[] = [];
+    const batchBlueprints = buildObjectiveBatchBlueprints({
+      safeTopics,
+      topicDetailsMap,
+      batchCounts,
+    });
 
-    const appendUniqueObjective = (batch: RawObjQ[]): number => {
+    const deduper = new ExamDeduplicator();
+    deduper.seedExisting(initialVerifiedObjItems);
+    const objectiveQuestions: RawObjQ[] = [];
+    const currentTopicCounts = new Map<string, number>();
+
+    const canonicalizeTopicTitle = (rawTitle?: string): string => {
+      const lower = String(rawTitle || '').trim().toLowerCase();
+      const matched = safeTopics.find((t) => t.toLowerCase() === lower);
+      return matched || safeTopics[0];
+    };
+
+    const getCurrentMemoryItems = (): MemoryQuestionItem[] => [
+      ...initialVerifiedObjItems,
+      ...objectiveQuestions.map((q) => ({
+        topicTitle: q.topicTitle,
+        prompt: q.prompt,
+        correctOption: q.options[q.correctIndex] || '',
+      })),
+    ];
+
+    const appendUniqueObjective = (batch: RawObjQ[], relaxed = false): number => {
       let added = 0;
       for (const q of batch) {
-        if (!q || !q.prompt || !Array.isArray(q.options) || q.options.length < 2) continue;
-        const norm = String(q.prompt).toLowerCase().replace(/\s+/g, ' ').trim();
-        if (!norm || seenPrompts.has(norm)) continue;
-        seenPrompts.add(norm);
-        objectiveQuestions.push(q);
+        if (!q) continue;
+        const canonicalTopic = canonicalizeTopicTitle(q.topicTitle);
+        const verdict = deduper.tryAccept({ ...q, topicTitle: canonicalTopic }, { relaxed });
+        if (!verdict.accepted || !verdict.cleaned) continue;
+        objectiveQuestions.push(verdict.cleaned);
+        currentTopicCounts.set(canonicalTopic, (currentTopicCounts.get(canonicalTopic) || 0) + 1);
         added += 1;
         if (objectiveQuestions.length >= targetObjCount) break;
       }
@@ -3204,16 +3371,27 @@ Requirements:
       const remainingNeeded = targetObjCount - objectiveQuestions.length;
       if (remainingNeeded <= 0) break;
       const baseNeed = Math.min(batchCounts[idx], remainingNeeded);
-      // Request +1 buffer item on multi-item batches so deduplication never leaves a shortfall
-      const requestCount = baseNeed >= 5 ? Math.min(12, baseNeed + 1) : baseNeed;
+      // Request +1/+2 buffer items on larger batches so fuzzy deduplication rarely triggers extra top-up calls
+      const buffer = baseNeed >= 8 && targetObjCount >= 30 ? 2 : baseNeed >= 5 ? 1 : 0;
+      const requestCount = Math.min(12, baseNeed + buffer);
+      const blueprint =
+        batchBlueprints[idx] ||
+        buildTopUpBatchBlueprint({
+          batchIndex: idx,
+          requestCount,
+          safeTopics,
+          topicDetailsMap,
+          targetTotalCount: targetObjCount,
+          currentTopicCounts,
+        });
       try {
         const batch = await generateObjectiveBatch(
           requestCount,
-          idx,
+          blueprint,
           batchCounts.length,
-          objectiveQuestions.map((q) => q.prompt)
+          getCurrentMemoryItems()
         );
-        appendUniqueObjective(batch);
+        appendUniqueObjective(batch, false);
         consecutiveBatchErrors = 0;
       } catch (err) {
         consecutiveBatchErrors += 1;
@@ -3227,20 +3405,29 @@ Requirements:
       }
     }
 
-    // Multi-pass top-up loop (up to 4 passes) to guarantee the exact requested objective count
+    // Multi-pass top-up loop (up to 5 passes) targeting under-represented topics to guarantee exact requested count
     let topUpPass = 0;
     let consecutiveEmptyTopUps = 0;
-    while (objectiveQuestions.length < targetObjCount && topUpPass < 4 && consecutiveEmptyTopUps < 2) {
+    while (objectiveQuestions.length < targetObjCount && topUpPass < 5 && consecutiveEmptyTopUps < 2) {
       const deficit = targetObjCount - objectiveQuestions.length;
       const requestCount = Math.min(12, deficit + (deficit >= 3 ? 2 : 1));
+      const topUpBlueprint = buildTopUpBatchBlueprint({
+        batchIndex: batchCounts.length + topUpPass,
+        requestCount,
+        safeTopics,
+        topicDetailsMap,
+        targetTotalCount: targetObjCount,
+        currentTopicCounts,
+      });
       try {
         const topUp = await generateObjectiveBatch(
           requestCount,
-          batchCounts.length + topUpPass,
+          topUpBlueprint,
           batchCounts.length + topUpPass + 1,
-          objectiveQuestions.map((q) => q.prompt)
+          getCurrentMemoryItems()
         );
-        const added = appendUniqueObjective(topUp);
+        // Keep strict fuzzy dedup for first 3 top-ups; relax slightly only on final passes for narrow single-topic 60-MCQ sets
+        const added = appendUniqueObjective(topUp, topUpPass >= 3);
         if (added === 0) {
           consecutiveEmptyTopUps += 1;
         } else {
@@ -3251,33 +3438,48 @@ Requirements:
         await new Promise((r) => setTimeout(r, 1500));
       }
       topUpPass += 1;
-      if (objectiveQuestions.length < targetObjCount && topUpPass < 4) {
+      if (objectiveQuestions.length < targetObjCount && topUpPass < 5) {
         await new Promise((r) => setTimeout(r, 120));
       }
     }
 
     let theoryQuestions: RawTheoryQ[] = [];
     if (targetTheoryCount > 0) {
+      const seenTheoryPrompts = [...initialVerifiedTheoryPrompts];
+      const appendUniqueTheory = (items: RawTheoryQ[]) => {
+        for (const tq of items) {
+          if (theoryQuestions.length >= targetTheoryCount) break;
+          const combinedStem = [
+            tq.partAPrompt || '',
+            ...(tq.subParts || []).map((sp) => sp.prompt || ''),
+          ]
+            .filter(Boolean)
+            .join(' ');
+          if (!combinedStem.trim()) continue;
+          if (isDuplicateTheoryQuestion(combinedStem, seenTheoryPrompts)) continue;
+          seenTheoryPrompts.push(combinedStem);
+          theoryQuestions.push(tq);
+        }
+      };
+
       try {
-        theoryQuestions = await generateTheorySection(targetTheoryCount);
+        const initialTheory = await generateTheorySection(targetTheoryCount, seenTheoryPrompts);
+        appendUniqueTheory(initialTheory);
       } catch (err) {
         if (objectiveQuestions.length === 0) {
           throw err;
         }
       }
-      // Top-up pass if theory section returned fewer questions than requested
+      // Top-up pass if theory section returned fewer unique questions than requested
       if (theoryQuestions.length < targetTheoryCount) {
         const missingTheory = targetTheoryCount - theoryQuestions.length;
         try {
           const extraTheory = await generateTheorySection(
             missingTheory,
-            theoryQuestions.map((q) => q.partAPrompt || q.topicTitle),
+            seenTheoryPrompts,
             '-topup'
           );
-          for (const tq of extraTheory) {
-            if (theoryQuestions.length >= targetTheoryCount) break;
-            theoryQuestions.push(tq);
-          }
+          appendUniqueTheory(extraTheory);
         } catch {
           // Keep already-generated theory questions
         }
@@ -3290,8 +3492,13 @@ Requirements:
       });
     }
 
+    // Balance correct answer letters (A/B/C/D) across the exam while protecting position-dependent options
+    const balancedObjectives = shuffleObjectiveOptionsBalanced(
+      objectiveQuestions.slice(0, targetObjCount)
+    );
+
     return res.json({
-      objectiveQuestions: objectiveQuestions.slice(0, targetObjCount),
+      objectiveQuestions: balancedObjectives,
       theoryQuestions: theoryQuestions.slice(0, targetTheoryCount),
     });
   } catch (err) {

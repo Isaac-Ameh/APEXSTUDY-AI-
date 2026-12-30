@@ -1,0 +1,1178 @@
+import { useEffect, useRef, useState } from 'react';
+import {
+  AnimatePresence,
+  motion,
+  useInView,
+  useReducedMotion,
+  useScroll,
+  useTransform,
+} from 'motion/react';
+import heroAtmosphereBg from '../../assets/images/hero_apex_atmosphere_1798608588896.jpg';
+import { ApexBrandLogo, APEXSTUDY_SUPPORT_WHATSAPP_URL } from '../ApexBrandLogo';
+import {
+  AllSubjectsBentoWidget,
+  DiagnosticReviewLivePreview,
+  ExamEngineBentoWidget,
+  MultimodalBentoWidget,
+  RealScreenshotStage,
+  SCREENSHOT_CREATE_SPACE,
+  SCREENSHOT_HOME_DASHBOARD,
+  SCREENSHOT_TARGETED_REVISION,
+  SCREENSHOT_TIMED_EXAM,
+  VisualSlidesLivePreview,
+} from './LandingShowcaseVisuals';
+
+export interface ApexLandingPageProps {
+  invitedBy: { name: string; partnerType: 'ambassador' | 'tutorial' } | null;
+  onStartSignUp: () => void;
+  onStartSignIn: () => void;
+}
+
+const NAV_LINKS = [
+  { label: 'How it works', href: '#how-it-works' },
+  { label: 'Showcase', href: '#showcase' },
+  { label: 'Pricing', href: '#pricing' },
+  { label: 'FAQ', href: '#faq' },
+];
+
+const WORKFLOW_STEPS = [
+  {
+    number: '01',
+    title: 'Build a Study Space in 30 seconds',
+    description:
+      'Upload lecture PDFs, Word notes, slides, or past questions—or just type a course title like Financial Accounting or Database Systems. ApexStudy structures a clean topic outline automatically.',
+    detail: 'Works with or without uploaded notes · Objective, Theory, or Both',
+  },
+  {
+    number: '02',
+    title: 'Master every topic with Visual Slides & AI Tutoring',
+    description:
+      'Step through plain-English explanations, worked formulas, SQL traces, case briefs, and quick checks without drowning in walls of text. Listen with audio or ask follow-up questions anytime.',
+    detail: 'Built-in visual concept maps · Slide-by-slide pacing',
+  },
+  {
+    number: '03',
+    title: 'Sit timed exams and close every single gap',
+    description:
+      'Practice with realistic 15–60 question CBT and theory exams that avoid repetitive stems, then jump straight into Targeted Revision to drill the exact concepts that tripped you up.',
+    detail: 'Auto-saved timer · Question navigator · Instant diagnostic table',
+  },
+];
+
+type ShowcaseTabId = 'spaces' | 'slides' | 'exam' | 'revision';
+
+const SHOWCASE_TABS: Array<{
+  id: ShowcaseTabId;
+  label: string;
+  headline: string;
+  summary: string;
+  points: string[];
+}> = [
+  {
+    id: 'spaces',
+    label: 'Study Spaces',
+    headline: 'Every course organized into one calm workspace',
+    summary:
+      'Choose how you will be tested—Objective + Theory, fast CBT MCQs, or full written proofs—and let ApexStudy turn messy handouts into an ordered study syllabus.',
+    points: [
+      'Supports PDFs, DOCX, PPTX slides, or course-title-only creation',
+      'Curated ready-made 100-level courses built in from day one',
+      'Resume any topic right where you stopped across devices',
+    ],
+  },
+  {
+    id: 'slides',
+    label: 'Visual Slides & Tutor',
+    headline: 'Bite-sized visual lessons that actually stick',
+    summary:
+      'Switch effortlessly between guided visual slides, deep step-by-step chat explanations, audio playback, and interactive recall checks.',
+    points: [
+      'Plain-English analogies paired with formal exam definitions',
+      'Clean math rendering, code traces, and structured tables',
+      'Ask follow-up questions in text, voice, or notebook photos',
+    ],
+  },
+  {
+    id: 'exam',
+    label: 'Timed CBT & Theory',
+    headline: 'Realistic exam pressure without repetitive questions',
+    summary:
+      'Sit full 40–60 question objective papers or structured theory exams with autosave, question flagging, a live countdown timer, and strict cross-batch deduplication.',
+    points: [
+      'Balanced A–D answer distribution with zero stem repetition',
+      'Six cognitive angles: definitions, traps, scenarios, derivations',
+      'Line-by-line theory marking with partial-credit feedback',
+    ],
+  },
+  {
+    id: 'revision',
+    label: 'Targeted Revision',
+    headline: 'See exactly what cost you marks—and fix it fast',
+    summary:
+      'After submitting any quiz or exam, ApexStudy builds a ranked priority checklist, reveals why missed questions tripped you up, and launches a fresh re-test drill in one tap.',
+    points: [
+      'Auto-ranked high-priority gaps with “Mark mastered” tracking',
+      'Side-by-side “Missed Item · Why it tripped you up · Core rule” table',
+      'One-tap “Fresh re-test quiz” and “Explain Q1 I missed” actions',
+    ],
+  },
+];
+
+type BillingCycle = 'monthly' | 'semester' | 'yearly';
+
+interface PricingTier {
+  id: 'free' | 'pro' | 'plus';
+  name: string;
+  tagline: string;
+  recommended?: boolean;
+  prices: Record<BillingCycle, { amount: string; period: string; note?: string }>;
+  cta: string;
+  features: string[];
+}
+
+const PRICING_TIERS: PricingTier[] = [
+  {
+    id: 'free',
+    name: 'Free',
+    tagline: 'Try ApexStudy on your active courses with zero card required.',
+    prices: {
+      monthly: { amount: '₦0', period: '/month', note: 'Free forever' },
+      semester: { amount: '₦0', period: '/semester', note: 'Free forever' },
+      yearly: { amount: '₦0', period: '/year', note: 'Free forever' },
+    },
+    cta: 'Start studying free',
+    features: [
+      '2 Study Spaces (custom or curated)',
+      '8 AI tutor messages per day',
+      '1 full practice exam + 2 topic quizzes / week',
+      '3 handwriting photo or voice turns / week',
+      '35 MB max note upload size',
+    ],
+  },
+  {
+    id: 'pro',
+    name: 'Pro',
+    tagline: 'Built for consistent semester mastery across your full course load.',
+    recommended: true,
+    prices: {
+      monthly: { amount: '₦2,000', period: '/month', note: 'Cancel anytime' },
+      semester: { amount: '₦6,500', period: '/4 months', note: 'Save ₦1,500 per semester' },
+      yearly: { amount: '₦20,000', period: '/year', note: '2 months free' },
+    },
+    cta: 'Get started with Pro',
+    features: [
+      '10 Study Spaces across all your courses',
+      '25 AI tutor messages per day (2.0M tokens/mo)',
+      '4 full practice exams + 10 topic quizzes / week',
+      '20 handwriting photo & voice turns / week',
+      '70 MB max upload · Deep theory grading',
+    ],
+  },
+  {
+    id: 'plus',
+    name: 'Plus',
+    tagline: 'Maximum capacity for heavy exam prep, projects, and finals week.',
+    prices: {
+      monthly: { amount: '₦4,500', period: '/month', note: 'Cancel anytime' },
+      semester: { amount: '₦14,500', period: '/4 months', note: 'Save ₦3,500 per semester' },
+      yearly: { amount: '₦45,000', period: '/year', note: '2 months free' },
+    },
+    cta: 'Get started with Plus',
+    features: [
+      '25 Study Spaces for multi-semester libraries',
+      '60 AI tutor messages per day (4.5M tokens/mo)',
+      '10 full practice exams + 25 topic quizzes / week',
+      '60 handwriting photo & voice turns / week',
+      '175 MB max upload · Peak exam priority',
+    ],
+  },
+];
+
+const FAQ_ITEMS = [
+  {
+    q: 'Can I use ApexStudy even if I do not have lecture notes to upload?',
+    a: 'Yes. You can either start immediately from our curated ready-made university courses or type any course title and syllabus outline—ApexStudy builds a full topic-by-topic Study Space and exam bank from scratch.',
+  },
+  {
+    q: 'Does it work for non-STEM courses like Law, Business, Medicine, or Humanities?',
+    a: 'Absolutely. ApexStudy adapts its teaching and question style to your department—from KaTeX derivations and SQL execution traces to IRAC legal case briefs, clinical vignettes, double-entry accounting tables, and structured essays.',
+  },
+  {
+    q: 'Why do long 40–60 question practice exams feel less repetitive here?',
+    a: 'Our exam engine divides your paper into explicit per-topic quotas, rotates across six distinct cognitive lenses, validates every item against previous batches to strip duplicate stems, and balances A–D answer positions automatically.',
+  },
+  {
+    q: 'How does handwritten answer grading work?',
+    a: 'Snap a photo of your worked solution or theory essay directly in chat or exam review. ApexStudy reads your steps, awards partial marks against a real marking scheme, and shows the exact missing step needed for full credit.',
+  },
+  {
+    q: 'Can I start on the Free plan and upgrade in Naira later?',
+    a: 'Yes. Create your account free with zero card required. Whenever you need more Study Spaces, deeper theory grading, or higher exam limits, you can upgrade to Pro or Plus monthly, per semester, or yearly in Naira.',
+  },
+  {
+    q: 'What if I need help setting up my courses or billing?',
+    a: 'Tap the WhatsApp support button anytime to reach our team directly, or email hello@apexstudyai.com.ng. We respond quickly—especially during test and exam weeks.',
+  },
+];
+
+function WorkflowStepItem({
+  step,
+  index,
+  isActive,
+  onSelect,
+  onVisible,
+}: {
+  step: (typeof WORKFLOW_STEPS)[number];
+  index: number;
+  isActive: boolean;
+  onSelect: () => void;
+  onVisible: (idx: number) => void;
+}) {
+  const ref = useRef<HTMLButtonElement | null>(null);
+  const inView = useInView(ref, { margin: '-42% 0px -42% 0px' });
+
+  useEffect(() => {
+    if (inView) {
+      onVisible(index);
+    }
+  }, [inView, index, onVisible]);
+
+  return (
+    <button
+      ref={ref}
+      type="button"
+      onClick={onSelect}
+      className={`group w-full text-left relative pl-6 py-5 transition-colors rounded-xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary ${
+        isActive
+          ? 'bg-light-surface-container-low/80 dark:bg-dark-surface-container/70 pr-5'
+          : 'hover:bg-light-surface-container-low/40 dark:hover:bg-dark-surface-container/35 pr-5'
+      }`}
+    >
+      {/* Vertical Step Progress Track */}
+      <span
+        aria-hidden="true"
+        className="absolute left-0 top-3 bottom-3 w-[2px] rounded-full bg-light-outline-variant/65 dark:bg-dark-outline-variant/65 overflow-hidden"
+      >
+        <motion.span
+          initial={false}
+          animate={{ scaleY: isActive ? 1 : 0 }}
+          transition={{ duration: 0.35, ease: [0.16, 1, 0.3, 1] }}
+          style={{ transformOrigin: 'top' }}
+          className="block w-full h-full bg-light-primary dark:bg-dark-primary"
+        />
+      </span>
+
+      <div className="flex flex-col gap-2">
+        <div className="flex items-center gap-2.5">
+          <span
+            className={`font-mono text-xs font-semibold tabular-nums transition-colors ${
+              isActive
+                ? 'text-[#8E4E00] dark:text-[#FFB778]'
+                : 'text-light-on-surface-variant/70 dark:text-dark-on-surface-variant/70'
+            }`}
+          >
+            {step.number}
+          </span>
+          <h3
+            className={`font-landing-display text-lg sm:text-xl font-bold tracking-tight transition-colors ${
+              isActive
+                ? 'text-light-on-surface dark:text-dark-on-surface'
+                : 'text-light-on-surface/70 dark:text-dark-on-surface/70 group-hover:text-light-on-surface dark:group-hover:text-dark-on-surface'
+            }`}
+          >
+            {step.title}
+          </h3>
+        </div>
+        <p className="font-body text-sm leading-relaxed text-light-on-surface-variant dark:text-dark-on-surface-variant text-pretty">
+          {step.description}
+        </p>
+        <p className="font-label text-xs font-medium text-light-primary dark:text-dark-primary pt-0.5">
+          {step.detail}
+        </p>
+      </div>
+    </button>
+  );
+}
+
+export function ApexLandingPage({
+  invitedBy,
+  onStartSignUp,
+  onStartSignIn,
+}: ApexLandingPageProps) {
+  const prefersReducedMotion = useReducedMotion();
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [activeStep, setActiveStep] = useState(0);
+  const [activeShowcaseTab, setActiveShowcaseTab] = useState<ShowcaseTabId>('spaces');
+  const [billingCycle, setBillingCycle] = useState<BillingCycle>('monthly');
+  const [openFaqIdx, setOpenFaqIdx] = useState<number | null>(0);
+  const [scrolled, setScrolled] = useState(false);
+
+  const heroSectionRef = useRef<HTMLElement | null>(null);
+  const { scrollYProgress: heroScrollProgress } = useScroll({
+    target: heroSectionRef,
+    offset: ['start start', 'end start'],
+  });
+  const heroBgY = useTransform(heroScrollProgress, [0, 1], ['0%', '14%']);
+  const heroPreviewY = useTransform(heroScrollProgress, [0, 1], ['0px', '-18px']);
+
+  useEffect(() => {
+    const onScroll = () => setScrolled(window.scrollY > 24);
+    onScroll();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
+
+  useEffect(() => {
+    if (!mobileMenuOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMobileMenuOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [mobileMenuOpen]);
+
+  const currentShowcaseMeta =
+    SHOWCASE_TABS.find((t) => t.id === activeShowcaseTab) || SHOWCASE_TABS[0];
+
+  const scrollToSection = (href: string) => {
+    setMobileMenuOpen(false);
+    const id = href.replace('#', '');
+    const target = document.getElementById(id);
+    if (target) {
+      target.scrollIntoView({ behavior: prefersReducedMotion ? 'auto' : 'smooth', block: 'start' });
+    }
+  };
+
+  return (
+    <div className="min-h-[100dvh] w-full bg-light-surface dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface overflow-x-clip">
+      {/* Floating Frosted Glass Navbar — Monsoon-inspired 3-zone top bar */}
+      <header className="fixed top-3 sm:top-4 left-0 right-0 z-50 px-4 sm:px-6 pointer-events-none">
+        <motion.nav
+          aria-label="Primary navigation"
+          initial={prefersReducedMotion ? false : { opacity: 0, y: -14 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.5, ease: [0.16, 1, 0.3, 1] }}
+          className={`pointer-events-auto mx-auto max-w-[920px] flex items-center justify-between gap-4 px-3.5 sm:px-5 h-14 rounded-full border backdrop-blur-xl transition-all duration-200 ${
+            scrolled
+              ? 'bg-[#FBF9F5]/86 dark:bg-[#111B17]/86 border-light-outline-variant/75 dark:border-[#9ED1BD]/20 shadow-[0_12px_36px_-14px_rgba(0,54,41,0.22)]'
+              : 'bg-[#FBF9F5]/72 dark:bg-[#111B17]/74 border-white/75 dark:border-[#9ED1BD]/18 shadow-[0_8px_28px_-12px_rgba(0,54,41,0.14)]'
+          }`}
+        >
+          {/* Zone 1: Brand Wordmark */}
+          <button
+            type="button"
+            onClick={() => window.scrollTo({ top: 0, behavior: prefersReducedMotion ? 'auto' : 'smooth' })}
+            className="shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary rounded-full"
+            aria-label="ApexStudy AI home"
+          >
+            <ApexBrandLogo size="sm" />
+          </button>
+
+          {/* Zone 2: Desktop Anchor Links */}
+          <div className="hidden md:flex items-center gap-6">
+            {NAV_LINKS.map((link) => (
+              <a
+                key={link.href}
+                href={link.href}
+                onClick={(e) => {
+                  e.preventDefault();
+                  scrollToSection(link.href);
+                }}
+                className="font-label text-[13px] font-medium text-[#2A332F] dark:text-[#D5DDD8] hover:text-[#003629] dark:hover:text-[#9ED1BD] transition-colors whitespace-nowrap"
+              >
+                {link.label}
+              </a>
+            ))}
+          </div>
+
+          {/* Zone 3: Single Primary Action (+ Mobile Menu Toggle) */}
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={onStartSignUp}
+              className="min-h-[38px] px-4 rounded-full bg-[#003629] dark:bg-[#9ED1BD] text-[#FBF9F5] dark:text-[#003629] font-label text-[13px] font-semibold hover:bg-[#0D4D3D] dark:hover:bg-[#B4E0CF] transition-colors whitespace-nowrap shrink-0"
+            >
+              Get started
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setMobileMenuOpen((prev) => !prev)}
+              aria-expanded={mobileMenuOpen}
+              aria-controls="landing-mobile-nav"
+              aria-label={mobileMenuOpen ? 'Close navigation menu' : 'Open navigation menu'}
+              className="md:hidden inline-flex items-center justify-center w-9 h-9 rounded-full border border-light-outline-variant/75 dark:border-[#9ED1BD]/25 text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container-low dark:hover:bg-[#192822] transition-colors"
+            >
+              <span className="material-symbols-outlined text-[20px]" aria-hidden="true">
+                {mobileMenuOpen ? 'close' : 'menu'}
+              </span>
+            </button>
+          </div>
+        </motion.nav>
+
+        {/* Compact Mobile Drawer */}
+        <AnimatePresence>
+          {mobileMenuOpen && (
+            <motion.div
+              id="landing-mobile-nav"
+              initial={prefersReducedMotion ? false : { opacity: 0, y: -10, scale: 0.98 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={prefersReducedMotion ? undefined : { opacity: 0, y: -8, scale: 0.98 }}
+              transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
+              className="pointer-events-auto md:hidden mx-auto mt-2 max-w-[920px] rounded-2xl border border-light-outline-variant/75 dark:border-[#9ED1BD]/20 bg-[#FBF9F5]/95 dark:bg-[#111B17]/95 backdrop-blur-xl shadow-lg p-3 flex flex-col gap-1"
+            >
+              {NAV_LINKS.map((link) => (
+                <a
+                  key={link.href}
+                  href={link.href}
+                  onClick={(e) => {
+                    e.preventDefault();
+                    scrollToSection(link.href);
+                  }}
+                  className="min-h-[44px] px-3.5 rounded-xl flex items-center justify-between font-label text-sm font-medium text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container-low dark:hover:bg-[#192822] transition-colors"
+                >
+                  <span>{link.label}</span>
+                  <span className="material-symbols-outlined text-[16px] opacity-55" aria-hidden="true">
+                    arrow_forward
+                  </span>
+                </a>
+              ))}
+              <div className="pt-2 mt-1 border-t border-light-outline-variant/50 dark:border-[#9ED1BD]/15 grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileMenuOpen(false);
+                    onStartSignIn();
+                  }}
+                  className="min-h-[44px] rounded-xl border border-light-outline-variant dark:border-[#9ED1BD]/25 font-label text-sm font-semibold text-light-on-surface dark:text-dark-on-surface"
+                >
+                  Sign in
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileMenuOpen(false);
+                    onStartSignUp();
+                  }}
+                  className="min-h-[44px] rounded-xl bg-[#003629] dark:bg-[#9ED1BD] text-[#FBF9F5] dark:text-[#003629] font-label text-sm font-semibold"
+                >
+                  Start free
+                </button>
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </header>
+
+      {/* SECTION 1: Atmospheric Bright Hero + Real Floating Product Window */}
+      <section
+        ref={heroSectionRef}
+        className="relative w-full pt-28 sm:pt-32 md:pt-36 pb-16 sm:pb-20 overflow-hidden"
+      >
+        {/* Full-bleed Atmospheric Backdrop with Subtle Scroll Parallax */}
+        <motion.div
+          aria-hidden="true"
+          style={prefersReducedMotion ? undefined : { y: heroBgY }}
+          className="absolute inset-0 -top-8 -bottom-8 pointer-events-none select-none"
+        >
+          <img
+            src={heroAtmosphereBg}
+            alt=""
+            className="w-full h-full object-cover object-center opacity-95 dark:opacity-35"
+          />
+          {/* Measured readability veil: bright misty ivory top for dark ink contrast, dissolving smoothly into page canvas */}
+          <div className="absolute inset-0 bg-gradient-to-b from-[#FBF9F5]/82 via-[#FBF9F5]/62 to-[#FBF9F5] dark:from-[#0C1411]/88 dark:via-[#0E1814]/82 dark:to-[#121311]" />
+        </motion.div>
+
+        <div className="relative z-10 max-w-6xl mx-auto px-5 sm:px-8 flex flex-col items-center text-center">
+          {/* Partner Invite Banner (only rendered if referral valid) */}
+          {invitedBy && (
+            <motion.div
+              initial={prefersReducedMotion ? false : { opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.4, ease: [0.16, 1, 0.3, 1] }}
+              className="mb-5 inline-flex items-center gap-2 rounded-full border border-[#003629]/20 dark:border-[#9ED1BD]/30 bg-white/75 dark:bg-[#13221D]/85 backdrop-blur-md px-4 py-1.5 font-label text-xs font-medium text-[#003629] dark:text-[#9ED1BD]"
+            >
+              <span className="material-symbols-outlined text-[15px]" aria-hidden="true">
+                verified
+              </span>
+              <span>
+                Invited by {invitedBy.name} · 10% off your first upgrade
+              </span>
+            </motion.div>
+          )}
+
+          {/* Clean Unboxed Eyebrow */}
+          <motion.p
+            initial={prefersReducedMotion ? false : { opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.5, ease: [0.16, 1, 0.3, 1] }}
+            className="font-label text-xs sm:text-[13px] font-semibold tracking-[0.04em] text-[#8E4E00] dark:text-[#FFB778] mb-3.5"
+          >
+            Personalized AI Tutor · University Exam Studio
+          </motion.p>
+
+          {/* Editorial Startup Display Headline */}
+          <motion.h1
+            initial={prefersReducedMotion ? false : { opacity: 0, y: 16 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.6, delay: 0.06, ease: [0.16, 1, 0.3, 1] }}
+            className="font-landing-display font-extrabold text-[clamp(2.25rem,4.7vw,3.9rem)] leading-[1.07] tracking-[-0.03em] text-[#0E1B16] dark:text-[#F4F2ED] max-w-4xl text-balance"
+          >
+            Study any university course.
+            <br className="hidden sm:inline" /> Master every exam.
+          </motion.h1>
+
+          {/* Value Proposition */}
+          <motion.p
+            initial={prefersReducedMotion ? false : { opacity: 0, y: 16 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.6, delay: 0.14, ease: [0.16, 1, 0.3, 1] }}
+            className="mt-5 font-body text-[15px] sm:text-[17px] leading-[1.6] text-[#2F3A35] dark:text-[#C5CFC9] max-w-2xl text-pretty"
+          >
+            Upload your lecture PDFs, slides, or past questions—or pick ready-made university courses. Learn through visual slides, drill timed 40–60 MCQ &amp; theory papers, and fix every missed topic before exam day.
+          </motion.p>
+
+          {/* Primary + Secondary CTAs */}
+          <motion.div
+            initial={prefersReducedMotion ? false : { opacity: 0, y: 14 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.55, delay: 0.22, ease: [0.16, 1, 0.3, 1] }}
+            className="mt-7 flex flex-col sm:flex-row items-stretch sm:items-center justify-center gap-3 w-full sm:w-auto"
+          >
+            <motion.button
+              type="button"
+              onClick={onStartSignUp}
+              whileHover={prefersReducedMotion ? undefined : { scale: 1.02 }}
+              whileTap={prefersReducedMotion ? undefined : { scale: 0.98 }}
+              className="min-h-[48px] px-7 rounded-full bg-[#003629] dark:bg-[#9ED1BD] text-[#FBF9F5] dark:text-[#003629] font-label text-[15px] font-semibold inline-flex items-center justify-center gap-2 shadow-[0_14px_34px_-12px_rgba(0,54,41,0.48)] hover:bg-[#0D4D3D] dark:hover:bg-[#B4E0CF] transition-colors whitespace-nowrap"
+            >
+              <span>Start studying free</span>
+              <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
+                arrow_forward
+              </span>
+            </motion.button>
+
+            <motion.button
+              type="button"
+              onClick={onStartSignIn}
+              whileHover={prefersReducedMotion ? undefined : { scale: 1.02 }}
+              whileTap={prefersReducedMotion ? undefined : { scale: 0.98 }}
+              className="min-h-[48px] px-7 rounded-full border border-[#003629]/22 dark:border-[#9ED1BD]/28 bg-white/75 dark:bg-[#13221D]/78 backdrop-blur-md text-[#0E1B16] dark:text-[#E8ECE9] font-label text-[15px] font-semibold hover:bg-white dark:hover:bg-[#1A2D26] transition-colors whitespace-nowrap"
+            >
+              Sign in
+            </motion.button>
+          </motion.div>
+
+          {/* Elevated Real App Window Preview */}
+          <motion.div
+            initial={prefersReducedMotion ? false : { opacity: 0, y: 28 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.72, delay: 0.3, ease: [0.16, 1, 0.3, 1] }}
+            style={prefersReducedMotion ? undefined : { y: heroPreviewY }}
+            className="mt-11 sm:mt-14 w-full max-w-[1000px]"
+          >
+            <RealScreenshotStage
+              src={SCREENSHOT_HOME_DASHBOARD}
+              alt="ApexStudy AI Home Dashboard displaying active Study Spaces including Database Systems, The Gospel According to Saint Matthew, and MTH 101 Elementary Mathematics"
+              windowLabel="apexstudy.app / home"
+              caption="Live Study Spaces"
+              priority
+            />
+          </motion.div>
+
+          {/* Clean Unboxed All-Subjects & Levels Coverage Strip */}
+          <motion.div
+            initial={prefersReducedMotion ? false : { opacity: 0 }}
+            animate={{ opacity: 1 }}
+            transition={{ duration: 0.6, delay: 0.44 }}
+            className="mt-10 sm:mt-12 w-full max-w-4xl pt-6 border-t border-[#003629]/12 dark:border-[#9ED1BD]/14 flex flex-col items-center gap-2"
+          >
+            <p className="font-label text-[11px] font-semibold uppercase tracking-[0.12em] text-light-on-surface-variant/80 dark:text-dark-on-surface-variant/80">
+              Built for every department &amp; academic level
+            </p>
+            <p className="font-body text-xs sm:text-sm text-light-on-surface/85 dark:text-dark-on-surface/85 leading-relaxed">
+              STEM · Computer Science · Law · Medicine · Business &amp; Accounting · Humanities · 100L–500L &amp; Postgraduate
+            </p>
+          </motion.div>
+        </div>
+      </section>
+
+      {/* SECTION 2: 3-Step Scroll-Linked Workflow Story */}
+      <section
+        id="how-it-works"
+        className="w-full py-20 sm:py-24 md:py-28 scroll-mt-20"
+      >
+        <div className="max-w-6xl mx-auto px-5 sm:px-8">
+          <div className="max-w-2xl mb-12 sm:mb-16">
+            <p className="font-label text-xs font-semibold tracking-[0.04em] text-[#8E4E00] dark:text-[#FFB778] mb-2.5">
+              How ApexStudy works
+            </p>
+            <h2 className="font-landing-display text-3xl sm:text-4xl font-extrabold tracking-[-0.025em] text-light-on-surface dark:text-dark-on-surface text-balance">
+              From scattered handouts to exam confidence in three steps
+            </h2>
+          </div>
+
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-start">
+            {/* Left Column: 3 Viewport-Tracked & Clickable Steps */}
+            <div className="lg:col-span-5 flex flex-col gap-3">
+              {WORKFLOW_STEPS.map((step, idx) => (
+                <WorkflowStepItem
+                  key={step.number}
+                  step={step}
+                  index={idx}
+                  isActive={activeStep === idx}
+                  onSelect={() => setActiveStep(idx)}
+                  onVisible={(visibleIdx) => setActiveStep(visibleIdx)}
+                />
+              ))}
+            </div>
+
+            {/* Right Column: Sticky Animated Product Stage */}
+            <div className="lg:col-span-7 lg:sticky lg:top-24">
+              <AnimatePresence mode="wait">
+                <motion.div
+                  key={activeStep}
+                  initial={prefersReducedMotion ? false : { opacity: 0, y: 12 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={prefersReducedMotion ? undefined : { opacity: 0, y: -10 }}
+                  transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
+                >
+                  {activeStep === 0 && (
+                    <RealScreenshotStage
+                      src={SCREENSHOT_CREATE_SPACE}
+                      alt="ApexStudy AI Create New Study Space screen showing course title, course code, and Objective + Theory exam mode selection"
+                      windowLabel="apexstudy.app / new-study-space"
+                      caption="Step 01 · Setup"
+                    />
+                  )}
+                  {activeStep === 1 && <VisualSlidesLivePreview />}
+                  {activeStep === 2 && (
+                    <RealScreenshotStage
+                      src={SCREENSHOT_TIMED_EXAM}
+                      alt="ApexStudy AI DTS 304 Timed Practice Quiz showing Question 2 of 15, live countdown timer, autosave, and interactive question navigator"
+                      windowLabel="apexstudy.app / exam-hall / dts-304"
+                      caption="Step 03 · Timed CBT"
+                    />
+                  )}
+                </motion.div>
+              </AnimatePresence>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* SECTION 3: Sleek Deep Forest-Obsidian Interactive Tabbed Showcase */}
+      <section
+        id="showcase"
+        className="relative w-full py-20 sm:py-24 md:py-28 bg-[#0B1411] text-[#E8ECE9] scroll-mt-16 overflow-hidden"
+      >
+        {/* Subtle emerald-amber studio light wash */}
+        <div
+          aria-hidden="true"
+          className="absolute inset-0 pointer-events-none bg-[radial-gradient(ellipse_70%_45%_at_50%_0%,rgba(26,95,74,0.28),transparent_70%)]"
+        />
+
+        <div className="relative z-10 max-w-6xl mx-auto px-5 sm:px-8">
+          <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 mb-10 sm:mb-12">
+            <div className="max-w-2xl">
+              <p className="font-label text-xs font-semibold tracking-[0.04em] text-[#FFB778] mb-2.5">
+                Inside the studio
+              </p>
+              <h2 className="font-landing-display text-3xl sm:text-4xl font-extrabold tracking-[-0.025em] text-[#F5F3EE] text-balance">
+                Every real study screen, engineered for deep focus
+              </h2>
+            </div>
+
+            {/* Interactive Spring-Animated Segmented Tabs */}
+            <div
+              role="tablist"
+              aria-label="Product showcase screens"
+              className="flex items-center gap-1 p-1.5 rounded-2xl border border-[#9ED1BD]/18 bg-[#101E19] overflow-x-auto max-w-full"
+            >
+              {SHOWCASE_TABS.map((tab) => {
+                const isSelected = tab.id === activeShowcaseTab;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={isSelected}
+                    onClick={() => setActiveShowcaseTab(tab.id)}
+                    className={`relative min-h-[40px] px-3.5 sm:px-4 rounded-xl font-label text-xs sm:text-[13px] font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                      isSelected
+                        ? 'text-[#003629]'
+                        : 'text-[#B8C7C0] hover:text-[#F5F3EE]'
+                    }`}
+                  >
+                    {isSelected && (
+                      <motion.span
+                        layoutId="showcase-active-tab"
+                        transition={{ type: 'spring', stiffness: 420, damping: 34 }}
+                        className="absolute inset-0 rounded-xl bg-[#9ED1BD]"
+                      />
+                    )}
+                    <span className="relative z-10">{tab.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Showcase Stage + Side Narrative */}
+          <AnimatePresence mode="wait">
+            <motion.div
+              key={activeShowcaseTab}
+              initial={prefersReducedMotion ? false : { opacity: 0, y: 14 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={prefersReducedMotion ? undefined : { opacity: 0, y: -10 }}
+              transition={{ duration: 0.25, ease: [0.16, 1, 0.3, 1] }}
+              className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-center"
+            >
+              {/* Primary Visual Frame */}
+              <div className="lg:col-span-8">
+                {activeShowcaseTab === 'spaces' && (
+                  <RealScreenshotStage
+                    src={SCREENSHOT_CREATE_SPACE}
+                    alt="Create Study Space wizard in ApexStudy AI"
+                    windowLabel="apexstudy.app / study-spaces / create"
+                    caption="3-Step Course Setup"
+                    darkFrame
+                  />
+                )}
+                {activeShowcaseTab === 'slides' && <VisualSlidesLivePreview darkFrame />}
+                {activeShowcaseTab === 'exam' && (
+                  <RealScreenshotStage
+                    src={SCREENSHOT_TIMED_EXAM}
+                    alt="Active timed quiz in ApexStudy AI with live timer and question navigator"
+                    windowLabel="apexstudy.app / exams / dts-304-quiz"
+                    caption="Timed CBT Session"
+                    darkFrame
+                  />
+                )}
+                {activeShowcaseTab === 'revision' && (
+                  <RealScreenshotStage
+                    src={SCREENSHOT_TARGETED_REVISION}
+                    alt="ApexStudy AI Targeted Revision view showing Priority Checklist and missed-question gap table"
+                    windowLabel="apexstudy.app / revision / dts-304"
+                    caption="Targeted Revision"
+                    darkFrame
+                  />
+                )}
+              </div>
+
+              {/* Clean Editorial Details beside the Screenshot */}
+              <div className="lg:col-span-4 flex flex-col gap-5">
+                <div className="flex flex-col gap-2.5">
+                  <h3 className="font-landing-display text-2xl font-bold tracking-tight text-[#F5F3EE] text-balance">
+                    {currentShowcaseMeta.headline}
+                  </h3>
+                  <p className="font-body text-sm sm:text-[15px] leading-relaxed text-[#B8C7C0]">
+                    {currentShowcaseMeta.summary}
+                  </p>
+                </div>
+
+                <ul className="flex flex-col gap-3 pt-4 border-t border-[#9ED1BD]/15">
+                  {currentShowcaseMeta.points.map((point) => (
+                    <li key={point} className="flex items-start gap-2.5 text-sm text-[#D7E2DC]">
+                      <span
+                        className="material-symbols-outlined text-[18px] text-[#9ED1BD] shrink-0 mt-0.5"
+                        aria-hidden="true"
+                      >
+                        check_circle
+                      </span>
+                      <span>{point}</span>
+                    </li>
+                  ))}
+                </ul>
+
+                <div className="pt-2">
+                  <button
+                    type="button"
+                    onClick={onStartSignUp}
+                    className="min-h-[44px] px-5 rounded-full bg-[#9ED1BD] text-[#003629] font-label text-sm font-semibold inline-flex items-center gap-2 hover:bg-[#B4E0CF] transition-colors whitespace-nowrap"
+                  >
+                    <span>Try it on your courses</span>
+                    <span className="material-symbols-outlined text-[17px]" aria-hidden="true">
+                      arrow_forward
+                    </span>
+                  </button>
+                </div>
+              </div>
+            </motion.div>
+          </AnimatePresence>
+        </div>
+      </section>
+
+      {/* SECTION 4: Asymmetric Motion-Graphic Bento Grid */}
+      <section className="w-full py-20 sm:py-24 md:py-28">
+        <div className="max-w-6xl mx-auto px-5 sm:px-8">
+          <div className="max-w-2xl mb-12">
+            <p className="font-label text-xs font-semibold tracking-[0.04em] text-[#8E4E00] dark:text-[#FFB778] mb-2.5">
+              Engineered for real university work
+            </p>
+            <h2 className="font-landing-display text-3xl sm:text-4xl font-extrabold tracking-[-0.025em] text-light-on-surface dark:text-dark-on-surface text-balance">
+              Built for the way students actually study and get examined
+            </h2>
+          </div>
+
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+            {/* Tile 1 (7 cols): Interactive All-Subjects Switcher */}
+            <motion.div
+              initial={prefersReducedMotion ? false : { opacity: 0, y: 18 }}
+              whileInView={{ opacity: 1, y: 0 }}
+              viewport={{ once: true, amount: 0.2 }}
+              transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
+              className="lg:col-span-7 rounded-[24px] border border-light-outline-variant/75 dark:border-dark-outline-variant/60 bg-light-surface-container-lowest dark:bg-dark-surface-container-low p-6 sm:p-7"
+            >
+              <AllSubjectsBentoWidget />
+            </motion.div>
+
+            {/* Tile 2 (5 cols): Deep Forest Anti-Repetition Exam Engine */}
+            <motion.div
+              initial={prefersReducedMotion ? false : { opacity: 0, y: 18 }}
+              whileInView={{ opacity: 1, y: 0 }}
+              viewport={{ once: true, amount: 0.2 }}
+              transition={{ duration: 0.45, delay: 0.06, ease: [0.16, 1, 0.3, 1] }}
+              className="lg:col-span-5 rounded-[24px] border border-[#9ED1BD]/20 bg-[#0E1D17] text-[#F5F3EE] p-6 sm:p-7"
+            >
+              <ExamEngineBentoWidget />
+            </motion.div>
+
+            {/* Tile 3 (5 cols): Multimodal Handwriting & Voice */}
+            <motion.div
+              initial={prefersReducedMotion ? false : { opacity: 0, y: 18 }}
+              whileInView={{ opacity: 1, y: 0 }}
+              viewport={{ once: true, amount: 0.2 }}
+              transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
+              className="lg:col-span-5 rounded-[24px] border border-light-outline-variant/75 dark:border-dark-outline-variant/60 bg-light-surface-container-lowest dark:bg-dark-surface-container-low p-6 sm:p-7"
+            >
+              <MultimodalBentoWidget />
+            </motion.div>
+
+            {/* Tile 4 (7 cols): Interactive Topic Mastery & Diagnostic Review */}
+            <motion.div
+              initial={prefersReducedMotion ? false : { opacity: 0, y: 18 }}
+              whileInView={{ opacity: 1, y: 0 }}
+              viewport={{ once: true, amount: 0.2 }}
+              transition={{ duration: 0.45, delay: 0.06, ease: [0.16, 1, 0.3, 1] }}
+              className="lg:col-span-7 flex"
+            >
+              <DiagnosticReviewLivePreview />
+            </motion.div>
+          </div>
+        </div>
+      </section>
+
+      {/* SECTION 5: Transparent Naira Pricing */}
+      <section
+        id="pricing"
+        className="w-full py-20 sm:py-24 md:py-28 bg-light-surface-container-low/55 dark:bg-dark-surface-container/40 border-y border-light-outline-variant/50 dark:border-dark-outline-variant/45 scroll-mt-16"
+      >
+        <div className="max-w-6xl mx-auto px-5 sm:px-8">
+          <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 mb-12">
+            <div className="max-w-xl">
+              <p className="font-label text-xs font-semibold tracking-[0.04em] text-[#8E4E00] dark:text-[#FFB778] mb-2.5">
+                Simple Naira pricing
+              </p>
+              <h2 className="font-landing-display text-3xl sm:text-4xl font-extrabold tracking-[-0.025em] text-light-on-surface dark:text-dark-on-surface text-balance">
+                Start free. Upgrade only when exam season heats up.
+              </h2>
+            </div>
+
+            {/* Interactive Billing Cycle Toggle */}
+            <div
+              role="tablist"
+              aria-label="Billing cycle"
+              className="inline-flex items-center gap-1 p-1.5 rounded-full border border-light-outline-variant/75 dark:border-dark-outline-variant/65 bg-light-surface-container-lowest dark:bg-dark-surface-container-low self-start md:self-auto"
+            >
+              {(
+                [
+                  { id: 'monthly', label: 'Monthly' },
+                  { id: 'semester', label: 'Semester' },
+                  { id: 'yearly', label: 'Yearly' },
+                ] as const
+              ).map((cycle) => {
+                const isSelected = billingCycle === cycle.id;
+                return (
+                  <button
+                    key={cycle.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={isSelected}
+                    onClick={() => setBillingCycle(cycle.id)}
+                    className={`relative min-h-[38px] px-4 rounded-full font-label text-xs sm:text-[13px] font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                      isSelected
+                        ? 'text-[#FBF9F5] dark:text-[#003629]'
+                        : 'text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface'
+                    }`}
+                  >
+                    {isSelected && (
+                      <motion.span
+                        layoutId="pricing-cycle-pill"
+                        transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                        className="absolute inset-0 rounded-full bg-[#003629] dark:bg-[#9ED1BD]"
+                      />
+                    )}
+                    <span className="relative z-10">{cycle.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 items-stretch">
+            {PRICING_TIERS.map((tier, idx) => {
+              const priceInfo = tier.prices[billingCycle];
+              const isPro = Boolean(tier.recommended);
+              return (
+                <motion.div
+                  key={tier.id}
+                  initial={prefersReducedMotion ? false : { opacity: 0, y: 18 }}
+                  whileInView={{ opacity: 1, y: 0 }}
+                  viewport={{ once: true, amount: 0.2 }}
+                  transition={{ duration: 0.45, delay: idx * 0.06, ease: [0.16, 1, 0.3, 1] }}
+                  className={
+                    isPro
+                      ? 'rounded-[24px] bg-[#003629] text-[#F5F3EE] p-6 sm:p-7 flex flex-col justify-between gap-6 border border-[#9ED1BD]/28 shadow-[0_28px_70px_-28px_rgba(0,54,41,0.55)]'
+                      : 'rounded-[24px] bg-light-surface-container-lowest dark:bg-dark-surface-container-low text-light-on-surface dark:text-dark-on-surface p-6 sm:p-7 flex flex-col justify-between gap-6 border border-light-outline-variant/75 dark:border-dark-outline-variant/60'
+                  }
+                >
+                  <div className="flex flex-col gap-5">
+                    <div className="flex items-start justify-between gap-3">
+                      <div>
+                        <h3 className="font-landing-display text-xl font-bold tracking-tight">
+                          {tier.name}
+                        </h3>
+                        <p
+                          className={
+                            isPro
+                              ? 'font-body text-xs sm:text-sm text-[#C4D6CE] mt-1'
+                              : 'font-body text-xs sm:text-sm text-light-on-surface-variant dark:text-dark-on-surface-variant mt-1'
+                          }
+                        >
+                          {tier.tagline}
+                        </p>
+                      </div>
+                      {isPro && (
+                        <span className="font-label text-[11px] font-semibold text-[#FFB778] whitespace-nowrap shrink-0 pt-1">
+                          Most popular
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="flex flex-col gap-1 pt-1">
+                      <div className="flex items-baseline gap-1.5">
+                        <AnimatePresence mode="wait">
+                          <motion.span
+                            key={`${tier.id}-${billingCycle}`}
+                            initial={prefersReducedMotion ? false : { opacity: 0, y: 6 }}
+                            animate={{ opacity: 1, y: 0 }}
+                            exit={prefersReducedMotion ? undefined : { opacity: 0, y: -6 }}
+                            transition={{ duration: 0.16 }}
+                            className="font-landing-display text-4xl font-extrabold tracking-tight tabular-nums"
+                          >
+                            {priceInfo.amount}
+                          </motion.span>
+                        </AnimatePresence>
+                        <span
+                          className={
+                            isPro
+                              ? 'font-body text-sm text-[#B8C7C0]'
+                              : 'font-body text-sm text-light-on-surface-variant dark:text-dark-on-surface-variant'
+                          }
+                        >
+                          {priceInfo.period}
+                        </span>
+                      </div>
+                      {priceInfo.note && (
+                        <p
+                          className={
+                            isPro
+                              ? 'font-label text-xs text-[#9ED1BD]'
+                              : 'font-label text-xs text-light-on-surface-variant/85 dark:text-dark-on-surface-variant/85'
+                          }
+                        >
+                          {priceInfo.note}
+                        </p>
+                      )}
+                    </div>
+
+                    <ul
+                      className={
+                        isPro
+                          ? 'flex flex-col gap-2.5 pt-4 border-t border-[#9ED1BD]/18 text-sm text-[#E4ECE8]'
+                          : 'flex flex-col gap-2.5 pt-4 border-t border-light-outline-variant/55 dark:border-dark-outline-variant/55 text-sm text-light-on-surface-variant dark:text-dark-on-surface-variant'
+                      }
+                    >
+                      {tier.features.map((feat) => (
+                        <li key={feat} className="flex items-start gap-2.5">
+                          <span
+                            className={
+                              isPro
+                                ? 'material-symbols-outlined text-[18px] text-[#9ED1BD] shrink-0 mt-0.5'
+                                : 'material-symbols-outlined text-[18px] text-light-primary dark:text-dark-primary shrink-0 mt-0.5'
+                            }
+                            aria-hidden="true"
+                          >
+                            check
+                          </span>
+                          <span>{feat}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={onStartSignUp}
+                    className={
+                      isPro
+                        ? 'min-h-[46px] w-full rounded-full bg-[#9ED1BD] text-[#003629] font-label text-sm font-semibold hover:bg-[#B4E0CF] transition-colors whitespace-nowrap'
+                        : 'min-h-[46px] w-full rounded-full border border-light-outline-variant dark:border-dark-outline-variant bg-transparent hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container font-label text-sm font-semibold transition-colors whitespace-nowrap'
+                    }
+                  >
+                    {tier.cta}
+                  </button>
+                </motion.div>
+              );
+            })}
+          </div>
+        </div>
+      </section>
+
+      {/* SECTION 6: Student FAQ Accordion + Final CTA Banner */}
+      <section id="faq" className="w-full py-20 sm:py-24 scroll-mt-16">
+        <div className="max-w-4xl mx-auto px-5 sm:px-8">
+          <div className="text-center max-w-2xl mx-auto mb-12">
+            <p className="font-label text-xs font-semibold tracking-[0.04em] text-[#8E4E00] dark:text-[#FFB778] mb-2.5">
+              Questions &amp; answers
+            </p>
+            <h2 className="font-landing-display text-3xl sm:text-4xl font-extrabold tracking-[-0.025em] text-light-on-surface dark:text-dark-on-surface text-balance">
+              Everything students ask before starting
+            </h2>
+          </div>
+
+          <div className="divide-y divide-light-outline-variant/65 dark:divide-dark-outline-variant/60 border-y border-light-outline-variant/65 dark:border-dark-outline-variant/60">
+            {FAQ_ITEMS.map((item, idx) => {
+              const isOpen = openFaqIdx === idx;
+              return (
+                <div key={item.q} className="py-1">
+                  <button
+                    type="button"
+                    aria-expanded={isOpen}
+                    onClick={() => setOpenFaqIdx(isOpen ? null : idx)}
+                    className="w-full min-h-[56px] py-4 flex items-center justify-between gap-4 text-left font-landing-display text-base sm:text-[17px] font-bold text-light-on-surface dark:text-dark-on-surface hover:text-light-primary dark:hover:text-dark-primary transition-colors"
+                  >
+                    <span>{item.q}</span>
+                    <motion.span
+                      animate={{ rotate: isOpen ? 45 : 0 }}
+                      transition={{ duration: 0.2 }}
+                      className="material-symbols-outlined text-[22px] shrink-0 text-light-on-surface-variant dark:text-dark-on-surface-variant"
+                      aria-hidden="true"
+                    >
+                      add
+                    </motion.span>
+                  </button>
+                  <AnimatePresence initial={false}>
+                    {isOpen && (
+                      <motion.div
+                        initial={prefersReducedMotion ? false : { opacity: 0, height: 0 }}
+                        animate={{ opacity: 1, height: 'auto' }}
+                        exit={prefersReducedMotion ? undefined : { opacity: 0, height: 0 }}
+                        transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+                        className="overflow-hidden"
+                      >
+                        <p className="pb-5 pr-8 font-body text-sm sm:text-[15px] leading-relaxed text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                          {item.a}
+                        </p>
+                      </motion.div>
+                    )}
+                  </AnimatePresence>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Final Conversion Banner with WhatsApp Support */}
+        <div className="max-w-6xl mx-auto px-5 sm:px-8 mt-20">
+          <div className="relative overflow-hidden rounded-[28px] bg-[#0B1411] text-[#F5F3EE] px-6 py-12 sm:px-12 sm:py-16 border border-[#9ED1BD]/20">
+            <div
+              aria-hidden="true"
+              className="absolute inset-0 pointer-events-none bg-[radial-gradient(ellipse_60%_70%_at_85%_15%,rgba(200,125,50,0.2),transparent_65%),radial-gradient(ellipse_60%_80%_at_15%_90%,rgba(0,115,87,0.32),transparent_65%)]"
+            />
+            <div className="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-8">
+              <div className="max-w-xl flex flex-col gap-3">
+                <p className="font-label text-xs font-semibold tracking-[0.04em] text-[#FFB778]">
+                  Ready for your next test or exam?
+                </p>
+                <h2 className="font-landing-display text-3xl sm:text-4xl font-extrabold tracking-[-0.025em] text-balance">
+                  Turn tonight&apos;s study session into real exam mastery.
+                </h2>
+                <p className="font-body text-sm sm:text-base text-[#B8C7C0]">
+                  Create your free Study Space in under a minute—or message our team on WhatsApp if you have any questions.
+                </p>
+              </div>
+
+              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 shrink-0">
+                <button
+                  type="button"
+                  onClick={onStartSignUp}
+                  className="min-h-[48px] px-7 rounded-full bg-[#9ED1BD] text-[#003629] font-label text-[15px] font-semibold inline-flex items-center justify-center gap-2 hover:bg-[#B4E0CF] transition-colors whitespace-nowrap"
+                >
+                  <span>Start studying free</span>
+                  <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
+                    arrow_forward
+                  </span>
+                </button>
+                <a
+                  href={APEXSTUDY_SUPPORT_WHATSAPP_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="min-h-[48px] px-6 rounded-full border border-[#9ED1BD]/30 bg-[#14251F]/80 text-[#F5F3EE] font-label text-[15px] font-semibold inline-flex items-center justify-center gap-2 hover:bg-[#1B3129] transition-colors whitespace-nowrap"
+                >
+                  <span className="material-symbols-outlined text-[18px] text-[#9ED1BD]" aria-hidden="true">
+                    support_agent
+                  </span>
+                  <span>Chat on WhatsApp</span>
+                </a>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* Quiet Editorial Footer */}
+      <footer className="w-full max-w-6xl mx-auto px-5 sm:px-8 py-8 border-t border-light-outline-variant/55 dark:border-dark-outline-variant/50 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
+        <div className="flex items-center gap-3">
+          <ApexBrandLogo size="sm" />
+          <span className="hidden sm:inline opacity-45">·</span>
+          <span>© {new Date().getFullYear()} ApexStudy AI · hello@apexstudyai.com.ng</span>
+        </div>
+        <div className="flex items-center gap-5">
+          <a
+            href={APEXSTUDY_SUPPORT_WHATSAPP_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="hover:text-light-primary dark:hover:text-dark-primary transition-colors"
+          >
+            WhatsApp Support
+          </a>
+          <a
+            href="/terms"
+            className="hover:text-light-primary dark:hover:text-dark-primary transition-colors"
+          >
+            Terms of Service
+          </a>
+          <a
+            href="/privacy"
+            className="hover:text-light-primary dark:hover:text-dark-primary transition-colors"
+          >
+            Privacy Policy
+          </a>
+        </div>
+      </footer>
+    </div>
+  );
+}

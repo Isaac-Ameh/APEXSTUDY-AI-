@@ -174,6 +174,7 @@ export interface AIProviderGenerateRequest {
   input: string | AIMessageInput[];
   jsonSchema?: AIJsonSchemaFormat;
   reasoningEffort?: AIReasoningEffort;
+  temperature?: number;
   maxOutputTokens?: number;
   signal?: AbortSignal;
 }

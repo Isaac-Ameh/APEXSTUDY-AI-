@@ -645,6 +645,9 @@ export class GroqProvider implements AIProvider {
         if (request.maxOutputTokens) {
           body.max_completion_tokens = request.maxOutputTokens;
         }
+        if (typeof request.temperature === 'number' && Number.isFinite(request.temperature)) {
+          body.temperature = request.temperature;
+        }
         if (request.jsonSchema) {
           body.response_format = {
             type: 'json_schema',

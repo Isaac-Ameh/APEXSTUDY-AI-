@@ -308,6 +308,7 @@ export class CerebrasProvider implements AIProvider {
     model: string;
     messages: Array<Record<string, unknown>>;
     maxTokens?: number;
+    temperature?: number;
     jsonSchema?: AIProviderGenerateRequest['jsonSchema'];
     useJsonObjectFallback?: boolean;
     signal?: AbortSignal;
@@ -316,7 +317,7 @@ export class CerebrasProvider implements AIProvider {
       model: params.model,
       messages: params.messages,
       stream: false,
-      temperature: params.jsonSchema ? 0.2 : 0.4,
+      temperature: typeof params.temperature === 'number' ? params.temperature : params.jsonSchema ? 0.2 : 0.4,
     };
 
     if (params.maxTokens && params.maxTokens > 0) {
@@ -414,6 +415,7 @@ export class CerebrasProvider implements AIProvider {
             model,
             messages,
             maxTokens: request.maxOutputTokens,
+            temperature: request.temperature,
             jsonSchema: request.jsonSchema,
             signal: request.signal,
           });
@@ -433,6 +435,7 @@ export class CerebrasProvider implements AIProvider {
               model,
               messages: schemaHintMessages,
               maxTokens: request.maxOutputTokens,
+              temperature: request.temperature,
               jsonSchema: request.jsonSchema,
               useJsonObjectFallback: true,
               signal: request.signal,

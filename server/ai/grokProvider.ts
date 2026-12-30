@@ -205,6 +205,9 @@ export class GrokProvider implements AIProvider {
     };
     if (request.instructions) body.instructions = request.instructions;
     if (request.maxOutputTokens) body.max_output_tokens = request.maxOutputTokens;
+    if (typeof request.temperature === 'number' && Number.isFinite(request.temperature)) {
+      body.temperature = request.temperature;
+    }
     if (request.jsonSchema) {
       body.text = {
         format: {

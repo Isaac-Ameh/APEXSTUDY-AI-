@@ -56,6 +56,7 @@ function getTopicLearntInfo(topic: OutlineTopic): {
 interface ExamSetupViewProps {
   workspace: Workspace;
   defaultFormat: ExamFormat;
+  studyLevel?: string;
   initialPreset?: ExamSetupPreset | null;
   onClearPreset?: () => void;
   onBack: () => void;
@@ -88,6 +89,7 @@ const TIMER_PRESETS_QUIZ: Array<{ value: number | null; label: string }> = [
 export function ExamSetupView({
   workspace,
   defaultFormat,
+  studyLevel,
   initialPreset,
   onClearPreset,
   onBack,
@@ -315,41 +317,53 @@ export function ExamSetupView({
             .map((m) => `Past question paper reference: ${m.title}`),
         ].join('\n');
 
-        const topicSummaryContext = selectedTopics
-          .map((t) => `- ${t.title}: ${t.summary} (${t.sourceRef || ''})`)
-          .join('\n');
+        const topicDetails = selectedTopics.map((t) => ({
+          title: t.title,
+          summary: (t.summary || '').trim(),
+          parts: Array.isArray(t.parts) ? t.parts.map((p) => p.trim()).filter(Boolean).slice(0, 12) : [],
+          sourceRef: (t.sourceRef || '').trim(),
+        }));
 
         const pastQuestionsContext = [pastMaterials, verifiedExemplars]
           .filter(Boolean)
-          .join('\n\n');
-
-        const subTopicDirective = focusedSubTopic
-          ? `DIAGNOSTIC SUB-TOPIC FOCUS: Prioritize testing "${focusedSubTopic}" deeply with conceptual, application, and common-misconception questions directly tied to this sub-topic.`
-          : '';
+          .join('\n\n')
+          .slice(0, 40_000);
 
         const groundingContext = [
-          subTopicDirective,
           notesMaterials,
           preparedCourse?.groundingNotes,
-          `Selected Topic Details:\n${topicSummaryContext}`,
           workspace.summaryPreview,
         ]
           .filter(Boolean)
-          .join('\n\n');
+          .join('\n\n')
+          .slice(0, 80_000);
 
         const generated = await generateExamQuestionsApi({
           courseTitle: workspace.title,
           courseCode: workspace.courseCode,
+          studyLevel,
+          workspaceId: workspace.id,
           mode,
           format: apiFormat,
           questionCount: remainingObj + remainingTheory,
           objectiveCount: remainingObj,
           theoryCount: remainingTheory,
           topics: selectedTopics.map((t) => t.title),
+          topicDetails,
+          focusedSubTopic: focusedSubTopic || undefined,
           coveredTopics: topicCoverage.covered,
           sparseTopics: topicCoverage.sparse,
           groundingContext,
           pastQuestionsContext,
+          existingObjectivePrompts: pickedVerifiedObj.map((q) => q.prompt).filter(Boolean),
+          existingObjectiveItems: pickedVerifiedObj
+            .filter((q) => Boolean(q.prompt))
+            .map((q) => ({
+              topicTitle: q.topicTitle,
+              prompt: q.prompt,
+              correctOption: q.options?.[q.correctIndex] || '',
+            })),
+          existingTheoryPrompts: pickedVerifiedTheory.map((q) => q.partAPrompt).filter(Boolean),
         });
 
         const resolveProvenance = (

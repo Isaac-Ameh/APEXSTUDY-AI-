@@ -349,6 +349,7 @@ export class GeminiProvider implements AIProvider {
     instructions?: string;
     input: string | InteractionContentBlock[];
     jsonSchema?: AIJsonSchemaFormat;
+    temperature?: number;
     stream?: boolean;
   }) {
     const payload: Record<string, unknown> = {
@@ -361,8 +362,15 @@ export class GeminiProvider implements AIProvider {
       payload.system_instruction = params.instructions.trim();
     }
 
+    const generationConfig: Record<string, unknown> = {};
     if (params.model.startsWith('gemini-4-')) {
-      payload.generation_config = { thinking_level: 'low' };
+      generationConfig.thinking_level = 'low';
+    }
+    if (typeof params.temperature === 'number' && Number.isFinite(params.temperature)) {
+      generationConfig.temperature = params.temperature;
+    }
+    if (Object.keys(generationConfig).length > 0) {
+      payload.generation_config = generationConfig;
     }
 
     if (params.jsonSchema) {
@@ -397,6 +405,7 @@ export class GeminiProvider implements AIProvider {
           instructions: request.instructions,
           input,
           jsonSchema: request.jsonSchema,
+          temperature: request.temperature,
         });
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         const interaction = await withDeadline(ai.interactions.create(payload as any), timeoutMs, request.signal);

@@ -434,16 +434,32 @@ export async function sendTutorMessageApi(payload: {
 export async function generateExamQuestionsApi(payload: {
   courseTitle: string;
   courseCode?: string;
+  studyLevel?: string;
+  workspaceId?: string;
   mode?: 'exam' | 'quiz';
   format: ExamFormat;
   questionCount: number;
   objectiveCount?: number;
   theoryCount?: number;
   topics: string[];
+  topicDetails?: Array<{
+    title: string;
+    summary?: string;
+    parts?: string[];
+    sourceRef?: string;
+  }>;
+  focusedSubTopic?: string;
   coveredTopics?: string[];
   sparseTopics?: string[];
   groundingContext?: string;
   pastQuestionsContext?: string;
+  existingObjectivePrompts?: string[];
+  existingObjectiveItems?: Array<{
+    topicTitle?: string;
+    prompt: string;
+    correctOption?: string;
+  }>;
+  existingTheoryPrompts?: string[];
 }): Promise<{
   objectiveQuestions: Array<
     Omit<ExamQuestionObjective, 'id' | 'kind' | 'topicId' | 'marks' | 'provenance' | 'provenanceNote'> & {

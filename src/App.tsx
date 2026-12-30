@@ -1065,6 +1065,7 @@ function AuthenticatedApp() {
         <ExamSetupView
           workspace={activeWorkspace}
           defaultFormat={user.settings.defaultExamFormat}
+          studyLevel={user.studyLevel}
           initialPreset={examSetupPreset}
           onClearPreset={() => setExamSetupPreset(null)}
           onBack={() => {

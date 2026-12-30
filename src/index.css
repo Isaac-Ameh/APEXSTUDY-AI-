@@ -81,6 +81,7 @@
 
   /* Typography */
   --font-display: "Space Grotesk", sans-serif;
+  --font-landing-display: "Plus Jakarta Sans", "Space Grotesk", sans-serif;
   --font-headline: "Space Grotesk", sans-serif;
   --font-body: "Instrument Sans", sans-serif;
   --font-label: "Instrument Sans", sans-serif;
