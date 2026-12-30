@@ -6,85 +6,157 @@ export const SCREENSHOT_CREATE_SPACE = '/assets/aistudio/image_e394d6e0.png';
 export const SCREENSHOT_TIMED_EXAM = '/assets/aistudio/image_97459c23.png';
 export const SCREENSHOT_TARGETED_REVISION = '/assets/aistudio/landing_targeted_revision.png';
 
-const LIGHT_BEAM_TRACKS = [
-  { left: '10%', delay: 0, duration: 9.5, height: 140, tone: 'emerald' as const },
-  { left: '24%', delay: 3.2, duration: 11.5, height: 190, tone: 'amber' as const },
-  { left: '39%', delay: 1.4, duration: 10.2, height: 160, tone: 'emerald' as const },
-  { left: '54%', delay: 4.8, duration: 12.4, height: 210, tone: 'emerald' as const },
-  { left: '70%', delay: 2.1, duration: 9.8, height: 150, tone: 'amber' as const },
-  { left: '86%', delay: 5.5, duration: 11.0, height: 175, tone: 'emerald' as const },
+const AURORA_RIBBONS = [
+  { left: '6%', width: '130px', duration: 18, delay: 0, tone: 'emerald' as const },
+  { left: '29%', width: '110px', duration: 22, delay: 2.5, tone: 'amber' as const },
+  { left: '58%', width: '140px', duration: 20, delay: 1.2, tone: 'emerald' as const },
+  { left: '82%', width: '115px', duration: 17, delay: 4.0, tone: 'amber' as const },
 ];
 
-export function VerticalLightBeams({ variant }: { variant: 'light' | 'dark' }) {
+const COMET_TRACKS = [
+  { left: '7%', delay: 0.2, duration: 8.6, tailHeight: 165, tone: 'emerald' as const },
+  { left: '16%', delay: 3.4, duration: 10.8, tailHeight: 205, tone: 'amber' as const },
+  { left: '27%', delay: 1.5, duration: 9.2, tailHeight: 180, tone: 'emerald' as const },
+  { left: '38%', delay: 5.1, duration: 11.6, tailHeight: 220, tone: 'amber' as const },
+  { left: '50%', delay: 2.2, duration: 9.8, tailHeight: 195, tone: 'emerald' as const },
+  { left: '62%', delay: 6.0, duration: 8.9, tailHeight: 175, tone: 'amber' as const },
+  { left: '73%', delay: 0.9, duration: 11.2, tailHeight: 215, tone: 'emerald' as const },
+  { left: '84%', delay: 4.2, duration: 9.4, tailHeight: 185, tone: 'amber' as const },
+  { left: '93%', delay: 2.8, duration: 10.4, tailHeight: 170, tone: 'emerald' as const },
+];
+
+export function AmbientLightCanvas({
+  variant,
+  fixed = false,
+}: {
+  variant: 'light' | 'dark';
+  fixed?: boolean;
+}) {
   const prefersReducedMotion = useReducedMotion();
   const isDark = variant === 'dark';
 
   return (
     <div
       aria-hidden="true"
-      className="absolute inset-0 overflow-hidden pointer-events-none select-none"
+      className={`${
+        fixed ? 'fixed inset-0 z-[1]' : 'absolute inset-0 z-0'
+      } overflow-hidden pointer-events-none select-none`}
     >
-      {LIGHT_BEAM_TRACKS.map((track) => (
-        <div
-          key={track.left}
-          style={{ left: track.left }}
-          className="absolute top-0 bottom-0 w-px"
+      {/* Layer 1: Soft Vertical Aurora Light Ribbons */}
+      {AURORA_RIBBONS.map((ribbon) => (
+        <motion.div
+          key={ribbon.left}
+          style={{ left: ribbon.left, width: ribbon.width }}
+          initial={prefersReducedMotion ? false : { y: '-12%', opacity: 0.6 }}
+          animate={
+            prefersReducedMotion
+              ? undefined
+              : {
+                  y: ['-12%', '14%', '-12%'],
+                  opacity: [0.55, 0.95, 0.55],
+                }
+          }
+          transition={{
+            duration: ribbon.duration,
+            delay: ribbon.delay,
+            repeat: Infinity,
+            ease: 'easeInOut',
+          }}
+          className="absolute -top-[18%] -bottom-[18%]"
         >
-          {/* Subtle architectural hairline guide */}
           <div
             className={
-              isDark
-                ? 'absolute inset-0 bg-gradient-to-b from-transparent via-[#9ED1BD]/[0.09] to-transparent'
-                : 'absolute inset-0 bg-gradient-to-b from-transparent via-[#003629]/[0.07] to-transparent'
+              ribbon.tone === 'amber'
+                ? isDark
+                  ? 'w-full h-full rounded-full bg-gradient-to-b from-transparent via-[#FFB778]/[0.14] to-transparent blur-3xl'
+                  : 'w-full h-full rounded-full bg-gradient-to-b from-transparent via-[#D68C3B]/[0.13] dark:via-[#FFB778]/[0.11] to-transparent blur-3xl'
+                : isDark
+                  ? 'w-full h-full rounded-full bg-gradient-to-b from-transparent via-[#4DA98A]/[0.16] to-transparent blur-3xl'
+                  : 'w-full h-full rounded-full bg-gradient-to-b from-transparent via-[#0E6B52]/[0.11] dark:via-[#4DA98A]/[0.13] to-transparent blur-3xl'
             }
           />
-
-          {/* Soft glowing descending light beam */}
-          {!prefersReducedMotion && (
-            <motion.div
-              initial={{ y: '-25vh', opacity: 0 }}
-              animate={{
-                y: ['-25vh', '115vh'],
-                opacity: [0, 1, 1, 0],
-              }}
-              transition={{
-                duration: track.duration,
-                delay: track.delay,
-                repeat: Infinity,
-                ease: 'linear',
-                times: [0, 0.14, 0.84, 1],
-              }}
-              style={{ height: `${track.height}px` }}
-              className="relative -left-[1.5px] w-[4px]"
-            >
-              {/* Soft outer bloom */}
-              <span
-                className={
-                  track.tone === 'amber'
-                    ? isDark
-                      ? 'absolute inset-0 rounded-full bg-gradient-to-b from-transparent via-[#FFB778]/55 to-transparent blur-[3px]'
-                      : 'absolute inset-0 rounded-full bg-gradient-to-b from-transparent via-[#C87D32]/40 to-transparent blur-[2.5px]'
-                    : isDark
-                      ? 'absolute inset-0 rounded-full bg-gradient-to-b from-transparent via-[#9ED1BD]/55 to-transparent blur-[3px]'
-                      : 'absolute inset-0 rounded-full bg-gradient-to-b from-transparent via-[#005944]/35 to-transparent blur-[2.5px]'
-                }
-              />
-              {/* Crisp 1.5px bright core */}
-              <span
-                className={
-                  track.tone === 'amber'
-                    ? isDark
-                      ? 'absolute left-[1.25px] top-0 bottom-0 w-[1.5px] rounded-full bg-gradient-to-b from-transparent via-[#FFD6AE] to-transparent'
-                      : 'absolute left-[1.25px] top-0 bottom-0 w-[1.5px] rounded-full bg-gradient-to-b from-transparent via-[#C87D32]/85 to-transparent'
-                    : isDark
-                      ? 'absolute left-[1.25px] top-0 bottom-0 w-[1.5px] rounded-full bg-gradient-to-b from-transparent via-[#D2F2E4] to-transparent'
-                      : 'absolute left-[1.25px] top-0 bottom-0 w-[1.5px] rounded-full bg-gradient-to-b from-transparent via-[#003629]/75 to-transparent'
-                }
-              />
-            </motion.div>
-          )}
-        </div>
+        </motion.div>
       ))}
+
+      {/* Layer 2: Aligned Architectural Rails + Luminous Descending Comet Beams */}
+      {COMET_TRACKS.map((track) => {
+        const isAmber = track.tone === 'amber';
+        return (
+          <div
+            key={track.left}
+            style={{ left: track.left }}
+            className="absolute top-0 bottom-0 w-px"
+          >
+            {/* Delicate vertical guide rail */}
+            <div
+              className={
+                isDark
+                  ? 'absolute inset-0 bg-gradient-to-b from-transparent via-[#9ED1BD]/[0.11] to-transparent'
+                  : 'absolute inset-0 bg-gradient-to-b from-transparent via-[#003629]/[0.065] dark:via-[#9ED1BD]/[0.08] to-transparent'
+              }
+            />
+
+            {/* Descending luminous comet with soft outer bloom, tapering tail, and glowing leading spark */}
+            {!prefersReducedMotion && (
+              <motion.div
+                initial={{ y: '-28vh', opacity: 0 }}
+                animate={{
+                  y: ['-28vh', '118vh'],
+                  opacity: [0, 1, 1, 0],
+                }}
+                transition={{
+                  duration: track.duration,
+                  delay: track.delay,
+                  repeat: Infinity,
+                  ease: 'linear',
+                  times: [0, 0.12, 0.86, 1],
+                }}
+                style={{ height: `${track.tailHeight}px` }}
+                className="relative -left-[4.5px] w-[10px]"
+              >
+                {/* Soft luminous outer halo */}
+                <span
+                  className={
+                    isAmber
+                      ? isDark
+                        ? 'absolute inset-0 rounded-full bg-gradient-to-b from-transparent via-[#FFB778]/35 to-[#FFE0B5]/70 blur-[4px]'
+                        : 'absolute inset-0 rounded-full bg-gradient-to-b from-transparent via-[#D68C3B]/28 to-[#E59D4B]/55 dark:via-[#FFB778]/28 dark:to-[#FFE0B5]/55 blur-[3.5px]'
+                      : isDark
+                        ? 'absolute inset-0 rounded-full bg-gradient-to-b from-transparent via-[#7AC4AA]/35 to-[#D5F7EA]/70 blur-[4px]'
+                        : 'absolute inset-0 rounded-full bg-gradient-to-b from-transparent via-[#0E6B52]/26 to-[#1F8B6D]/52 dark:via-[#7AC4AA]/28 dark:to-[#D5F7EA]/55 blur-[3.5px]'
+                  }
+                />
+
+                {/* Crisp tapering comet core */}
+                <span
+                  className={
+                    isAmber
+                      ? isDark
+                        ? 'absolute left-[4px] top-0 bottom-[2px] w-[2px] rounded-full bg-gradient-to-b from-transparent via-[#FFC994]/80 to-[#FFF3DF]'
+                        : 'absolute left-[4px] top-0 bottom-[2px] w-[2px] rounded-full bg-gradient-to-b from-transparent via-[#C87D32]/65 to-[#E59843] dark:via-[#FFC994]/70 dark:to-[#FFF0D6]'
+                      : isDark
+                        ? 'absolute left-[4px] top-0 bottom-[2px] w-[2px] rounded-full bg-gradient-to-b from-transparent via-[#9ED1BD]/85 to-[#ECFFF7]'
+                        : 'absolute left-[4px] top-0 bottom-[2px] w-[2px] rounded-full bg-gradient-to-b from-transparent via-[#005944]/62 to-[#19876A] dark:via-[#9ED1BD]/75 dark:to-[#ECFFF7]'
+                  }
+                />
+
+                {/* Glowing comet leading spark */}
+                <span
+                  className={
+                    isAmber
+                      ? isDark
+                        ? 'absolute left-[2.5px] bottom-0 w-[5px] h-[5px] rounded-full bg-[#FFF5E4] shadow-[0_0_12px_2px_rgba(255,183,120,0.85)]'
+                        : 'absolute left-[2.5px] bottom-0 w-[5px] h-[5px] rounded-full bg-[#E69A45] dark:bg-[#FFF0D6] shadow-[0_0_10px_2px_rgba(200,125,50,0.55)]'
+                      : isDark
+                        ? 'absolute left-[2.5px] bottom-0 w-[5px] h-[5px] rounded-full bg-[#F2FFF9] shadow-[0_0_12px_2px_rgba(158,209,189,0.85)]'
+                        : 'absolute left-[2.5px] bottom-0 w-[5px] h-[5px] rounded-full bg-[#19876A] dark:bg-[#E8FFF6] shadow-[0_0_10px_2px_rgba(14,107,82,0.5)]'
+                  }
+                />
+              </motion.div>
+            )}
+          </div>
+        );
+      })}
     </div>
   );
 }

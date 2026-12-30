@@ -18,7 +18,7 @@ import {
   SCREENSHOT_HOME_DASHBOARD,
   SCREENSHOT_TARGETED_REVISION,
   SCREENSHOT_TIMED_EXAM,
-  VerticalLightBeams,
+  AmbientLightCanvas,
   VisualSlidesLivePreview,
 } from './LandingShowcaseVisuals';
 
@@ -415,7 +415,10 @@ export function ApexLandingPage({
   };
 
   return (
-    <div className="min-h-[100dvh] w-full bg-light-surface dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface overflow-x-clip">
+    <div className="relative min-h-[100dvh] w-full bg-light-surface dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface overflow-x-clip">
+      {/* Global Continuous Ambient Light Canvas (Aurora Ribbons + Luminous Comet Beams across all light sections) */}
+      <AmbientLightCanvas variant="light" fixed />
+
       {/* Floating Frosted Glass Navbar — 3-zone top bar */}
       <header className="fixed top-3 sm:top-4 left-0 right-0 z-50 px-4 sm:px-6 pointer-events-none">
         <motion.nav
@@ -535,27 +538,24 @@ export function ApexLandingPage({
         </AnimatePresence>
       </header>
 
-      {/* SECTION 1: Atmospheric Bright Hero + Live Descending Light Beams + Uncropped App Preview */}
+      {/* SECTION 1: Atmospheric Bright Hero + Uncropped App Preview */}
       <section
         ref={heroSectionRef}
         className="relative w-full pt-28 sm:pt-32 md:pt-36 pb-16 sm:pb-20 overflow-hidden"
       >
-        {/* Full-bleed Atmospheric Backdrop with Subtle Scroll Parallax */}
+        {/* Full-bleed Atmospheric Backdrop fading seamlessly below the global z-[1] light beams */}
         <motion.div
           aria-hidden="true"
           style={prefersReducedMotion ? undefined : { y: heroBgY }}
-          className="absolute inset-0 -top-8 -bottom-8 pointer-events-none select-none"
+          className="absolute inset-0 -top-8 -bottom-8 z-0 pointer-events-none select-none"
         >
           <img
             src={heroAtmosphereBg}
             alt=""
-            className="w-full h-full object-cover object-center opacity-95 dark:opacity-35"
+            className="w-full h-full object-cover object-center opacity-80 dark:opacity-30"
           />
-          <div className="absolute inset-0 bg-gradient-to-b from-[#FBF9F5]/82 via-[#FBF9F5]/62 to-[#FBF9F5] dark:from-[#0C1411]/88 dark:via-[#0E1814]/82 dark:to-[#121311]" />
+          <div className="absolute inset-0 bg-gradient-to-b from-[#FBF9F5]/75 via-[#FBF9F5]/50 to-[#FBF9F5] dark:from-[#0C1411]/86 dark:via-[#0E1814]/78 dark:to-[#121311]" />
         </motion.div>
-
-        {/* Soft Glowing Vertical Light Beams Drifting Down */}
-        <VerticalLightBeams variant="light" />
 
         <div className="relative z-10 max-w-6xl mx-auto px-5 sm:px-8 flex flex-col items-center text-center">
           {/* Partner Invite Banner */}
@@ -674,7 +674,7 @@ export function ApexLandingPage({
       {/* SECTION 2: 3-Step Scroll-Linked Workflow Story */}
       <section
         id="how-it-works"
-        className="w-full py-20 sm:py-24 md:py-28 scroll-mt-20"
+        className="relative z-10 w-full py-20 sm:py-24 md:py-28 scroll-mt-20"
       >
         <div className="max-w-6xl mx-auto px-5 sm:px-8">
           <div className="max-w-2xl mb-12 sm:mb-16">
@@ -738,7 +738,7 @@ export function ApexLandingPage({
       {/* SECTION 3: Pinned Scroll-Driven Cinematic Dark Showcase (Zero manual scrollbar!) */}
       <section
         id="showcase"
-        className="relative w-full bg-[#0B1411] text-[#E8ECE9] scroll-mt-16"
+        className="relative z-10 w-full bg-[#0B1411] text-[#E8ECE9] scroll-mt-16"
       >
         {/* Desktop (lg+): Pinned 340vh scroll track swapping all 4 real screens seamlessly on scroll */}
         <div
@@ -746,12 +746,12 @@ export function ApexLandingPage({
           className="hidden lg:block relative h-[340vh]"
         >
           <div className="sticky top-0 h-[100dvh] w-full flex items-center overflow-hidden">
-            {/* Ambient radial glow + downward glowing vertical light beams */}
+            {/* Ambient radial glow + aligned dark aurora ribbons & comet beams */}
             <div
               aria-hidden="true"
-              className="absolute inset-0 pointer-events-none bg-[radial-gradient(ellipse_70%_50%_at_50%_0%,rgba(26,95,74,0.32),transparent_72%)]"
+              className="absolute inset-0 pointer-events-none bg-[radial-gradient(ellipse_70%_50%_at_50%_0%,rgba(26,95,74,0.34),transparent_72%)]"
             />
-            <VerticalLightBeams variant="dark" />
+            <AmbientLightCanvas variant="dark" />
 
             <div className="relative z-10 w-full max-w-6xl mx-auto px-8 flex flex-col gap-9">
               {/* Header Row */}
@@ -888,9 +888,9 @@ export function ApexLandingPage({
         <div className="lg:hidden relative py-20 overflow-hidden">
           <div
             aria-hidden="true"
-            className="absolute inset-0 pointer-events-none bg-[radial-gradient(ellipse_80%_40%_at_50%_0%,rgba(26,95,74,0.3),transparent_70%)]"
+            className="absolute inset-0 pointer-events-none bg-[radial-gradient(ellipse_80%_40%_at_50%_0%,rgba(26,95,74,0.32),transparent_70%)]"
           />
-          <VerticalLightBeams variant="dark" />
+          <AmbientLightCanvas variant="dark" />
 
           <div className="relative z-10 max-w-4xl mx-auto px-5 sm:px-8 flex flex-col gap-12">
             <div className="max-w-xl">
@@ -932,7 +932,7 @@ export function ApexLandingPage({
       </section>
 
       {/* SECTION 4: Clean Editorial Feature Rows with Real Student Use-Cases */}
-      <section className="w-full py-20 sm:py-24 md:py-28">
+      <section className="relative z-10 w-full py-20 sm:py-24 md:py-28">
         <div className="max-w-6xl mx-auto px-5 sm:px-8">
           <div className="max-w-2xl mb-12 sm:mb-16">
             <p className="font-label text-xs font-semibold tracking-[0.04em] text-[#8E4E00] dark:text-[#FFB778] mb-2.5">
@@ -1084,7 +1084,7 @@ export function ApexLandingPage({
       {/* SECTION 5: Transparent Naira Pricing */}
       <section
         id="pricing"
-        className="w-full py-20 sm:py-24 md:py-28 bg-light-surface-container-low/55 dark:bg-dark-surface-container/40 border-y border-light-outline-variant/50 dark:border-dark-outline-variant/45 scroll-mt-16"
+        className="relative z-10 w-full py-20 sm:py-24 md:py-28 bg-light-surface-container-low/42 dark:bg-dark-surface-container/32 border-y border-light-outline-variant/50 dark:border-dark-outline-variant/45 scroll-mt-16"
       >
         <div className="max-w-6xl mx-auto px-5 sm:px-8">
           <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 mb-12">
@@ -1151,8 +1151,8 @@ export function ApexLandingPage({
                   transition={{ duration: 0.45, delay: idx * 0.06, ease: [0.16, 1, 0.3, 1] }}
                   className={
                     isPro
-                      ? 'rounded-[24px] bg-[#003629] text-[#F5F3EE] p-6 sm:p-7 flex flex-col justify-between gap-6 border border-[#9ED1BD]/28 shadow-[0_28px_70px_-28px_rgba(0,54,41,0.55)]'
-                      : 'rounded-[24px] bg-light-surface-container-lowest dark:bg-dark-surface-container-low text-light-on-surface dark:text-dark-on-surface p-6 sm:p-7 flex flex-col justify-between gap-6 border border-light-outline-variant/75 dark:border-dark-outline-variant/60'
+                      ? 'rounded-[24px] bg-[#003629]/95 text-[#F5F3EE] p-6 sm:p-7 flex flex-col justify-between gap-6 border border-[#9ED1BD]/28 shadow-[0_28px_70px_-28px_rgba(0,54,41,0.55)] backdrop-blur-sm'
+                      : 'rounded-[24px] bg-light-surface-container-lowest/92 dark:bg-dark-surface-container-low/92 text-light-on-surface dark:text-dark-on-surface p-6 sm:p-7 flex flex-col justify-between gap-6 border border-light-outline-variant/75 dark:border-dark-outline-variant/60 backdrop-blur-sm'
                   }
                 >
                   <div className="flex flex-col gap-5">
@@ -1259,7 +1259,7 @@ export function ApexLandingPage({
       </section>
 
       {/* SECTION 6: Student FAQ Accordion + Final CTA Banner */}
-      <section id="faq" className="w-full py-20 sm:py-24 scroll-mt-16">
+      <section id="faq" className="relative z-10 w-full py-20 sm:py-24 scroll-mt-16">
         <div className="max-w-4xl mx-auto px-5 sm:px-8">
           <div className="text-center max-w-2xl mx-auto mb-12">
             <p className="font-label text-xs font-semibold tracking-[0.04em] text-[#8E4E00] dark:text-[#FFB778] mb-2.5">
@@ -1317,9 +1317,9 @@ export function ApexLandingPage({
           <div className="relative overflow-hidden rounded-[28px] bg-[#0B1411] text-[#F5F3EE] px-6 py-12 sm:px-12 sm:py-16 border border-[#9ED1BD]/20">
             <div
               aria-hidden="true"
-              className="absolute inset-0 pointer-events-none bg-[radial-gradient(ellipse_60%_70%_at_85%_15%,rgba(200,125,50,0.2),transparent_65%),radial-gradient(ellipse_60%_80%_at_15%_90%,rgba(0,115,87,0.32),transparent_65%)]"
+              className="absolute inset-0 pointer-events-none bg-[radial-gradient(ellipse_60%_70%_at_85%_15%,rgba(200,125,50,0.22),transparent_65%),radial-gradient(ellipse_60%_80%_at_15%_90%,rgba(0,115,87,0.34),transparent_65%)]"
             />
-            <VerticalLightBeams variant="dark" />
+            <AmbientLightCanvas variant="dark" />
             <div className="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-8">
               <div className="max-w-xl flex flex-col gap-3">
                 <p className="font-label text-xs font-semibold tracking-[0.04em] text-[#FFB778]">
@@ -1362,7 +1362,7 @@ export function ApexLandingPage({
       </section>
 
       {/* Quiet Editorial Footer */}
-      <footer className="w-full max-w-6xl mx-auto px-5 sm:px-8 py-8 border-t border-light-outline-variant/55 dark:border-dark-outline-variant/50 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
+      <footer className="relative z-10 w-full max-w-6xl mx-auto px-5 sm:px-8 py-8 border-t border-light-outline-variant/55 dark:border-dark-outline-variant/50 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
         <div className="flex items-center gap-3">
           <ApexBrandLogo size="sm" />
           <span className="hidden sm:inline opacity-45">·</span>
