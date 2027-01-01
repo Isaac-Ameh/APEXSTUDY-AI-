@@ -1,9 +1,10 @@
-import { ChangeEvent, DragEvent, useRef, useState } from 'react';
+import { ChangeEvent, DragEvent, useEffect, useRef, useState } from 'react';
 import { AssessmentPreference, OutlineTopic, UploadedMaterial, Workspace } from '../types';
 import { extractMaterialApi, generateOutlineApi } from '../lib/api';
 import { isSupportedMaterialFile, prepareMaterialForUpload } from '../lib/documentExtractor';
 import { FriendlyErrorInfo, classifyAppError } from '../lib/errorHelpers';
 import { SmartErrorBanner } from '../components/SmartErrorBanner';
+import { clearPendingLandingDraft, loadPendingLandingDraftWithFiles } from '../lib/pendingSpaceDraft';
 
 type MaterialRole = UploadedMaterial['role'];
 
@@ -84,12 +85,14 @@ export function CreateWorkspaceView({
   const [editingSummary, setEditingSummary] = useState('');
   const [newTopicTitle, setNewTopicTitle] = useState('');
   const [showAddTopic, setShowAddTopic] = useState(false);
+  const [restoredDraftInfo, setRestoredDraftInfo] = useState<{ title: string; fileCount: number } | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const replaceInputRef = useRef<HTMLInputElement | null>(null);
   const replacingIdRef = useRef<string | null>(null);
   const pasteTextareaRef = useRef<HTMLTextAreaElement | null>(null);
   const outlineSectionRef = useRef<HTMLElement | null>(null);
+  const hasHydratedDraftRef = useRef(false);
 
   const maxUploadBytes = Math.max(5, maxUploadSizeMb) * 1024 * 1024;
   const anyProcessing = materials.some((m) => m.status === 'processing');
@@ -247,6 +250,42 @@ export function CreateWorkspaceView({
     setIsDragging(false);
     handleFilesSelected(e.dataTransfer.files);
   };
+
+  // Auto-hydrate saved Study Space draft started on the landing page (fields + IndexedDB files)
+  useEffect(() => {
+    if (hasHydratedDraftRef.current) return;
+    hasHydratedDraftRef.current = true;
+    let cancelled = false;
+
+    void loadPendingLandingDraftWithFiles().then((loaded) => {
+      if (cancelled || !loaded) return;
+      const { draft, files } = loaded;
+      if (draft.title) setTitle(draft.title);
+      if (draft.courseCode) setCourseCode(draft.courseCode);
+      if (draft.examStyle) setExamStyle(draft.examStyle);
+      if (draft.customInstructions) setCustomInstructions(draft.customInstructions);
+      if (draft.institutionContext) setInstitutionContext(draft.institutionContext);
+      if (draft.customInstructions || draft.institutionContext) {
+        setShowAdvancedDetails(true);
+      }
+      if (draft.contentMode === 'paste' && draft.pastedContent) {
+        setContentMode('paste');
+        setPastedCourseContent(draft.pastedContent);
+      }
+      setRestoredDraftInfo({ title: draft.title, fileCount: files.length });
+
+      if (files.length > 0) {
+        files.forEach((file) => {
+          void processSingleFile(file);
+        });
+      }
+    });
+
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const handleReplaceFile = (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -466,14 +505,15 @@ export function CreateWorkspaceView({
       examAttempts: [],
     };
 
+    void clearPendingLandingDraft();
     onCreated(ws);
   };
 
   return (
     <div className="min-h-screen bg-light-surface dark:bg-dark-surface flex flex-col overflow-x-clip">
       {/* Focused Header */}
-      <header className="sticky top-0 z-30 h-14 sm:h-16 bg-light-surface/95 dark:bg-dark-surface/95 backdrop-blur-md border-b border-light-outline-variant/60 dark:border-dark-outline-variant/60">
-        <div className="h-full max-w-3xl mx-auto px-3 sm:px-4 md:px-6 flex items-center justify-between gap-2 sm:gap-3">
+      <header className="sticky top-0 z-30 pt-[env(safe-area-inset-top)] bg-light-surface/95 dark:bg-dark-surface/95 backdrop-blur-md border-b border-light-outline-variant/60 dark:border-dark-outline-variant/60">
+        <div className="h-14 sm:h-16 max-w-3xl mx-auto px-3 sm:px-4 md:px-6 flex items-center justify-between gap-2 sm:gap-3">
           <div className="flex items-center gap-2 sm:gap-3 min-w-0">
             <button
               type="button"
@@ -503,6 +543,37 @@ export function CreateWorkspaceView({
       </header>
 
       <main className="flex-1 w-full max-w-3xl mx-auto px-3 sm:px-4 md:px-6 py-4 sm:py-6 md:py-8 pb-36 sm:pb-28 flex flex-col gap-5 sm:gap-7">
+        {/* Saved Landing Draft Confirmation Banner */}
+        {restoredDraftInfo && (
+          <div className="rounded-xl border border-zinc-300 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-950 px-3.5 py-3 flex items-start justify-between gap-3">
+            <div className="flex items-start gap-2.5 min-w-0">
+              <span className="w-2 h-2 rounded-full bg-amber-400 mt-1.5 shrink-0" aria-hidden="true" />
+              <div className="min-w-0">
+                <p className="font-label text-xs sm:text-sm text-zinc-950 dark:text-white">
+                  Loaded your saved Study Space draft for{' '}
+                  <span className="font-semibold">{restoredDraftInfo.title}</span>
+                </p>
+                <p className="font-body text-xs text-zinc-600 dark:text-zinc-400 mt-0.5">
+                  {restoredDraftInfo.fileCount > 0
+                    ? `We also re-attached your ${restoredDraftInfo.fileCount} ${restoredDraftInfo.fileCount === 1 ? 'file' : 'files'}. Review your details below and generate your outline.`
+                    : 'Review anything below, attach lecture notes if you like, and generate your outline.'}
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setRestoredDraftInfo(null);
+                void clearPendingLandingDraft();
+              }}
+              aria-label="Dismiss saved draft banner"
+              className="min-h-[32px] px-2 rounded-lg text-xs font-label text-zinc-500 hover:text-zinc-950 dark:hover:text-white transition-colors shrink-0"
+            >
+              Dismiss
+            </button>
+          </div>
+        )}
+
         {/* Visual 3-Step Progress Strip */}
         <nav
           aria-label="Study Space creation steps"
@@ -517,7 +588,7 @@ export function CreateWorkspaceView({
               key={step.num}
               className={`rounded-sm px-2 sm:px-2.5 py-2 flex flex-col sm:flex-row items-center justify-center sm:justify-start gap-1 sm:gap-2 text-center sm:text-left min-w-0 transition-colors ${
                 step.done
-                  ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+                  ? 'bg-zinc-900/10 dark:bg-white/10 text-zinc-950 dark:text-white'
                   : step.active
                     ? 'bg-light-surface-container-lowest dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface shadow-xs'
                     : 'text-light-on-surface-variant dark:text-dark-on-surface-variant'
@@ -526,7 +597,7 @@ export function CreateWorkspaceView({
               <span
                 className={`w-5 h-5 rounded-full text-[11px] font-label inline-flex items-center justify-center shrink-0 ${
                   step.done
-                    ? 'bg-emerald-600 text-white'
+                    ? 'bg-zinc-950 dark:bg-white text-white dark:text-zinc-950'
                     : step.active
                       ? 'bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary'
                       : 'bg-light-surface-container-high dark:bg-dark-surface-container-high'

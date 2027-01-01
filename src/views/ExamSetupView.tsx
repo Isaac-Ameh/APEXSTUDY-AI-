@@ -497,7 +497,7 @@ export function ExamSetupView({
   return (
     <div className="min-h-screen flex flex-col bg-light-surface dark:bg-dark-surface">
       {/* Contextual Task Flow Header */}
-      <header className="sticky top-0 z-30 bg-light-surface-container-lowest dark:bg-dark-surface-container-low border-b border-light-outline-variant dark:border-dark-outline-variant">
+      <header className="sticky top-0 z-30 pt-[env(safe-area-inset-top)] bg-light-surface-container-lowest dark:bg-dark-surface-container-low border-b border-light-outline-variant dark:border-dark-outline-variant">
         <div className="max-w-6xl mx-auto px-4 md:px-6 h-14 md:h-16 flex items-center justify-between gap-2 md:gap-4">
           <div className="flex items-center gap-2 md:gap-4 min-w-0">
             <button
@@ -525,19 +525,19 @@ export function ExamSetupView({
             </div>
           </div>
 
-          <span className="lg:hidden font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant shrink-0 truncate max-w-[140px]">
+          <span className="md:hidden font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant shrink-0 truncate max-w-[140px]">
             {workspace.courseCode || 'Course'}
           </span>
-          <span className="hidden lg:inline font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant shrink-0 truncate max-w-[260px]">
+          <span className="hidden md:inline font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant shrink-0 truncate max-w-[220px] lg:max-w-[260px]">
             {workspace.title}
           </span>
         </div>
       </header>
 
       {/* Main Configuration Grid */}
-      <main className="flex-1 w-full max-w-6xl mx-auto px-4 md:px-6 pt-5 pb-32 lg:py-8 grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start">
-        {/* Left: Configuration Form (8 cols) */}
-        <div className="lg:col-span-8 flex flex-col gap-6 md:gap-7">
+      <main className="flex-1 w-full max-w-6xl mx-auto px-4 md:px-6 pt-5 pb-32 md:py-8 grid grid-cols-1 md:grid-cols-12 gap-6 lg:gap-8 items-start">
+        {/* Left: Configuration Form (7 cols on tablet, 8 cols on desktop) */}
+        <div className="md:col-span-7 lg:col-span-8 flex flex-col gap-6 md:gap-7">
           {/* Mode Switch: Full Practice Exam vs Topic Quiz */}
           <section className="flex flex-col gap-3">
             <h2 className="font-headline text-headline-md md:text-headline-lg text-light-on-surface dark:text-dark-on-surface text-balance">
@@ -1003,8 +1003,8 @@ export function ExamSetupView({
           )}
         </div>
 
-        {/* Right: Assessment Summary & Start CTA (4 cols, desktop) */}
-        <aside className="hidden lg:flex lg:col-span-4 rounded-md bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-6 flex-col gap-5 lg:sticky lg:top-24">
+        {/* Right: Assessment Summary & Start CTA (5 cols on tablet, 4 cols on desktop) */}
+        <aside className="hidden md:flex md:col-span-5 lg:col-span-4 rounded-md bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-5 lg:p-6 flex-col gap-5 md:sticky md:top-24">
           <header className="flex flex-col gap-1 pb-4 border-b border-light-surface-container dark:border-dark-surface-container">
             <span className="font-label text-label-md text-light-secondary dark:text-dark-secondary">
               {mode === 'quiz' ? 'Focused Topic Quiz' : 'Full Exam Simulation'}
@@ -1099,8 +1099,8 @@ export function ExamSetupView({
         </aside>
       </main>
 
-      {/* Fixed Mobile & Tablet Bottom Summary & Start Bar */}
-      <div className="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-light-surface-container-lowest dark:bg-dark-surface-container-low border-t border-light-outline-variant dark:border-dark-outline-variant px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+      {/* Fixed Mobile Bottom Summary & Start Bar */}
+      <div className="md:hidden fixed bottom-0 inset-x-0 z-30 bg-light-surface-container-lowest dark:bg-dark-surface-container-low border-t border-light-outline-variant dark:border-dark-outline-variant px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
         <div className="max-w-3xl mx-auto w-full flex items-center justify-between gap-3">
           <div className="flex flex-col min-w-0">
             <span className="font-label text-label-md text-light-on-surface dark:text-dark-on-surface tabular-nums truncate">

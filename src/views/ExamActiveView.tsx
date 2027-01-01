@@ -388,7 +388,7 @@ export function ExamActiveView({
   return (
     <div className="min-h-screen flex flex-col bg-light-surface dark:bg-dark-surface">
       {/* Dedicated Distraction-Free Exam Header */}
-      <header className="sticky top-0 z-30 bg-light-surface-container-lowest dark:bg-dark-surface-container-low border-b border-light-outline-variant dark:border-dark-outline-variant">
+      <header className="sticky top-0 z-30 pt-[env(safe-area-inset-top)] bg-light-surface-container-lowest dark:bg-dark-surface-container-low border-b border-light-outline-variant dark:border-dark-outline-variant">
         <div className="max-w-6xl mx-auto px-3 sm:px-6 h-14 md:h-16 flex items-center justify-between gap-2 sm:gap-4">
           <div className="flex items-center gap-2 sm:gap-3 min-w-0">
             <button
@@ -464,9 +464,9 @@ export function ExamActiveView({
       </header>
 
       {/* Exam Workspace Grid */}
-      <main className="flex-1 w-full max-w-6xl mx-auto px-4 sm:px-6 pt-4 pb-28 lg:py-8 grid grid-cols-1 lg:grid-cols-12 gap-5 lg:gap-8 items-start">
-        {/* Left: Question Area (8 cols) */}
-        <div className="lg:col-span-8 flex flex-col gap-5 lg:gap-6 min-w-0">
+      <main className="flex-1 w-full max-w-6xl mx-auto px-4 sm:px-6 pt-4 pb-28 md:py-8 grid grid-cols-1 md:grid-cols-12 gap-5 lg:gap-8 items-start">
+        {/* Left: Question Area (7 cols on tablet, 8 cols on desktop) */}
+        <div className="md:col-span-7 lg:col-span-8 flex flex-col gap-5 lg:gap-6 min-w-0">
           {/* Mobile Provenance & Autosave Strip */}
           <div className="flex lg:hidden items-center justify-between gap-2">
             <span
@@ -941,7 +941,7 @@ export function ExamActiveView({
           )}
 
           {/* Compact Mobile Question Strip */}
-          <section className="lg:hidden flex flex-col gap-2">
+          <section className="md:hidden flex flex-col gap-2">
             <div className="flex items-center justify-between">
               <span className="font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
                 Jump to question
@@ -1031,8 +1031,8 @@ export function ExamActiveView({
           </section>
         </div>
 
-        {/* Right: Question Navigator (4 cols) */}
-        <aside className="hidden lg:flex lg:col-span-4 rounded-md bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-6 flex-col gap-5 lg:sticky lg:top-24">
+        {/* Right: Question Navigator (5 cols on tablet, 4 cols on desktop) */}
+        <aside className="hidden md:flex md:col-span-5 lg:col-span-4 rounded-md bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-5 lg:p-6 flex-col gap-5 md:sticky md:top-24">
           <header className="flex items-center justify-between gap-2">
             <h2 className="font-headline text-headline-sm text-light-on-surface dark:text-dark-on-surface">
               Question navigator
@@ -1197,8 +1197,8 @@ export function ExamActiveView({
         </aside>
       </main>
 
-      {/* Mobile & Tablet Bottom Prev / Next Bar */}
-      <div className="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-light-surface-container-lowest dark:bg-dark-surface-container-low border-t border-light-outline-variant dark:border-dark-outline-variant px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+      {/* Mobile Bottom Prev / Next Bar */}
+      <div className="md:hidden fixed bottom-0 inset-x-0 z-30 bg-light-surface-container-lowest dark:bg-dark-surface-container-low border-t border-light-outline-variant dark:border-dark-outline-variant px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
         <div className="max-w-3xl mx-auto w-full flex items-center justify-between gap-3">
           <button
             type="button"

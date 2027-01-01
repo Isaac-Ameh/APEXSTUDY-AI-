@@ -16,53 +16,31 @@ import {
   AtmosphericBackdrop,
   CreateSpaceLivePreview,
   EditorialFacultyPreview,
-  EditorialMultimodalPreview,
-  HomeDashboardLivePreview,
   InteractiveDarkAtmosphere,
   TargetedRevisionLivePreview,
   TimedExamLivePreview,
   VisualSlidesLivePreview,
 } from './LandingShowcaseVisuals';
+import { LandingCreateSpaceCard } from './LandingCreateSpaceCard';
+import { PendingLandingSpaceDraft } from '../../lib/pendingSpaceDraft';
 
 export interface ApexLandingPageProps {
   invitedBy: { name: string; partnerType: 'ambassador' | 'tutorial' } | null;
   returningUser?: {
     firstName: string;
     onContinueToDashboard: () => void;
+    onContinueWithDraft?: (draft: PendingLandingSpaceDraft) => void;
   } | null;
   onStartSignUp: () => void;
   onStartSignIn: () => void;
+  onDraftSignUp?: (draft: PendingLandingSpaceDraft) => void;
 }
 
 const NAV_LINKS = [
   { label: 'How it works', href: '#how-it-works' },
-  { label: 'Walkthrough', href: '#showcase' },
+  { label: 'Why ApexStudy', href: '#why-apexstudy' },
   { label: 'Pricing', href: '#pricing' },
   { label: 'FAQ', href: '#faq' },
-];
-
-const WORKFLOW_STEPS = [
-  {
-    number: '01',
-    title: 'Build a Study Space in 30 seconds',
-    description:
-      'Upload lecture PDFs, Word notes, slides, or past questions—or just type a course title like Financial Accounting or Database Systems. ApexStudy structures a clean topic outline automatically.',
-    detail: 'Works with or without uploaded notes · Objective, Theory, or Both',
-  },
-  {
-    number: '02',
-    title: 'Master every topic with Visual Slides & AI Tutoring',
-    description:
-      'Step through plain-English explanations, worked formulas, SQL traces, case briefs, and quick checks without drowning in walls of text. Listen with audio or ask follow-up questions anytime.',
-    detail: 'Built-in visual concept maps · Slide-by-slide pacing',
-  },
-  {
-    number: '03',
-    title: 'Sit timed exams and close every single gap',
-    description:
-      'Practice with realistic 15–60 question CBT and theory exams that avoid repetitive stems, then jump straight into Targeted Revision to drill the exact concepts that tripped you up.',
-    detail: 'Auto-saved timer · Question navigator · Instant diagnostic table',
-  },
 ];
 
 type ShowcaseChapterId = 'spaces' | 'slides' | 'exam' | 'revision';
@@ -226,94 +204,7 @@ const FAQ_ITEMS = [
   },
 ];
 
-function WorkflowStepItem({
-  step,
-  index,
-  isActive,
-  onSelect,
-  onVisible,
-}: {
-  step: (typeof WORKFLOW_STEPS)[number];
-  index: number;
-  isActive: boolean;
-  onSelect: () => void;
-  onVisible: (idx: number) => void;
-}) {
-  const ref = useRef<HTMLButtonElement | null>(null);
-  const inView = useInView(ref, { margin: '-42% 0px -42% 0px' });
-
-  useEffect(() => {
-    if (inView) {
-      onVisible(index);
-    }
-  }, [inView, index, onVisible]);
-
-  return (
-    <button
-      ref={ref}
-      type="button"
-      onClick={onSelect}
-      className={`group w-full text-left relative pl-5 sm:pl-6 py-4 sm:py-5 transition-colors rounded-xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary dark:focus-visible:outline-dark-primary ${
-        isActive
-          ? 'bg-light-surface-container-low/95 dark:bg-[#0E0E10] pr-4 sm:pr-5'
-          : 'hover:bg-light-surface-container-low/50 dark:hover:bg-[#0E0E10]/60 pr-4 sm:pr-5'
-      }`}
-    >
-      {/* Vertical Step Progress Track */}
-      <span
-        aria-hidden="true"
-        className="absolute left-0 top-3 bottom-3 w-[2px] rounded-full bg-light-outline-variant/80 dark:bg-[#242428] overflow-hidden"
-      >
-        <motion.span
-          initial={false}
-          animate={{ scaleY: isActive ? 1 : 0 }}
-          transition={{ duration: 0.35, ease: [0.16, 1, 0.3, 1] }}
-          style={{ transformOrigin: 'top' }}
-          className="block w-full h-full bg-light-primary dark:bg-dark-primary"
-        />
-      </span>
-
-      <div className="flex flex-col gap-2">
-        <div className="flex items-center gap-2.5">
-          <span
-            className={`font-mono text-xs font-semibold tabular-nums transition-colors ${
-              isActive
-                ? 'text-[#D97706] dark:text-[#FBBF24]'
-                : 'text-light-on-surface-variant/75 dark:text-[#A1A1AA]/75'
-            }`}
-          >
-            {step.number}
-          </span>
-          <h3
-            className={`font-landing-display text-lg sm:text-xl font-bold tracking-tight transition-colors ${
-              isActive
-                ? 'text-light-on-surface dark:text-white'
-                : 'text-light-on-surface/75 dark:text-white/75 group-hover:text-light-on-surface dark:group-hover:text-white'
-            }`}
-          >
-            {step.title}
-          </h3>
-        </div>
-        <p className="font-body text-sm leading-relaxed text-light-on-surface-variant dark:text-[#A1A1AA] text-pretty">
-          {step.description}
-        </p>
-        <p className="font-label text-xs font-medium text-light-primary dark:text-dark-primary pt-0.5">
-          {step.detail}
-        </p>
-      </div>
-    </button>
-  );
-}
-
-function renderWorkflowVisual(stepIdx: number) {
-  if (stepIdx === 0) {
-    return <CreateSpaceLivePreview />;
-  }
-  if (stepIdx === 1) {
-    return <VisualSlidesLivePreview />;
-  }
-  return <TimedExamLivePreview />;
-}
+// Unified 4-stage interactive walkthrough screens
 
 function renderShowcaseScreen(id: ShowcaseChapterId) {
   switch (id) {
@@ -424,13 +315,28 @@ export function ApexLandingPage({
   returningUser,
   onStartSignUp,
   onStartSignIn,
+  onDraftSignUp,
 }: ApexLandingPageProps) {
   const handlePrimaryAction = returningUser ? returningUser.onContinueToDashboard : onStartSignUp;
   const handleSecondaryAction = returningUser ? returningUser.onContinueToDashboard : onStartSignIn;
+  const handleDraftSubmitted = (draft: PendingLandingSpaceDraft) => {
+    if (returningUser) {
+      if (returningUser.onContinueWithDraft) {
+        returningUser.onContinueWithDraft(draft);
+      } else {
+        returningUser.onContinueToDashboard();
+      }
+      return;
+    }
+    if (onDraftSignUp) {
+      onDraftSignUp(draft);
+    } else {
+      onStartSignUp();
+    }
+  };
   const prefersReducedMotion = useReducedMotion();
   const { isDark, toggleTheme } = useThemeSync();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [activeStep, setActiveStep] = useState(0);
   const [activeShowcaseIdx, setActiveShowcaseIdx] = useState(0);
   const [billingCycle, setBillingCycle] = useState<BillingCycle>('monthly');
   const [openFaqIdx, setOpenFaqIdx] = useState<number | null>(0);
@@ -810,22 +716,25 @@ export function ApexLandingPage({
             )}
           </motion.div>
 
-          {/* Elevated Pure Black & White Live App Preview */}
+          {/* Interactive Create Study Space Starter right in the Hero */}
           <motion.div
-            initial={prefersReducedMotion ? false : { opacity: 0, y: 28 }}
+            initial={prefersReducedMotion ? false : { opacity: 0, y: 24 }}
             animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.72, delay: 0.3, ease: [0.16, 1, 0.3, 1] }}
+            transition={{ duration: 0.65, delay: 0.28, ease: [0.16, 1, 0.3, 1] }}
             style={prefersReducedMotion || !isDesktopParallaxEnabled ? undefined : { y: heroPreviewY }}
-            className="mt-9 sm:mt-14 w-full max-w-[1040px]"
+            className="mt-9 sm:mt-12 w-full max-w-[960px]"
           >
-            <HomeDashboardLivePreview />
+            <LandingCreateSpaceCard
+              isReturningUser={Boolean(returningUser)}
+              onDraftSubmitted={handleDraftSubmitted}
+            />
           </motion.div>
 
           {/* Clean Unboxed All-Subjects & Levels Coverage Strip */}
           <motion.div
             initial={prefersReducedMotion ? false : { opacity: 0 }}
             animate={{ opacity: 1 }}
-            transition={{ duration: 0.6, delay: 0.44 }}
+            transition={{ duration: 0.6, delay: 0.4 }}
             className="mt-9 sm:mt-12 w-full max-w-4xl pt-6 border-t border-light-outline-variant/80 dark:border-[#242428] flex flex-col items-center gap-2"
           >
             <p className="font-label text-[11px] font-semibold uppercase tracking-[0.12em] text-light-on-surface-variant dark:text-[#A1A1AA]">
@@ -838,94 +747,9 @@ export function ApexLandingPage({
         </div>
       </section>
 
-      {/* SECTION 2: 3-Step Workflow Story (Inline preview under each step on Mobile/Tablet, Sticky split on Desktop) */}
+      {/* SECTION 2: Unified Interactive Walkthrough & How It Works (Pure OLED Black) */}
       <section
         id="how-it-works"
-        className="relative z-10 w-full py-16 sm:py-24 md:py-28 scroll-mt-20"
-      >
-        <div className="max-w-6xl mx-auto px-4 sm:px-8">
-          <div className="max-w-2xl mb-10 sm:mb-16">
-            <p className="font-label text-xs font-semibold tracking-[0.04em] text-[#D97706] dark:text-[#FBBF24] mb-2.5">
-              How ApexStudy works
-            </p>
-            <h2 className="font-landing-display text-2xl sm:text-4xl font-extrabold tracking-[-0.025em] text-light-on-surface dark:text-white text-balance">
-              From scattered handouts to exam confidence in three steps
-            </h2>
-          </div>
-
-          {/* Mobile & Tablet (< lg): Inline visual preview directly beneath each step card */}
-          <div className="lg:hidden flex flex-col gap-10">
-            {WORKFLOW_STEPS.map((step, idx) => (
-              <motion.div
-                key={step.number}
-                initial={prefersReducedMotion ? false : { opacity: 0, y: 18 }}
-                whileInView={{ opacity: 1, y: 0 }}
-                viewport={{ once: true, amount: 0.18 }}
-                transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
-                className="flex flex-col gap-4"
-              >
-                <div className="relative pl-5 py-1">
-                  <span
-                    aria-hidden="true"
-                    className="absolute left-0 top-1 bottom-1 w-[2px] rounded-full bg-gradient-to-b from-[#09090B] to-[#F59E0B] dark:from-white dark:to-[#FBBF24]"
-                  />
-                  <div className="flex flex-col gap-2">
-                    <div className="flex items-center gap-2.5">
-                      <span className="font-mono text-xs font-semibold tabular-nums text-[#D97706] dark:text-[#FBBF24]">
-                        {step.number}
-                      </span>
-                      <h3 className="font-landing-display text-lg sm:text-xl font-bold tracking-tight text-light-on-surface dark:text-white">
-                        {step.title}
-                      </h3>
-                    </div>
-                    <p className="font-body text-sm leading-relaxed text-light-on-surface-variant dark:text-[#A1A1AA] text-pretty">
-                      {step.description}
-                    </p>
-                    <p className="font-label text-xs font-medium text-light-primary dark:text-dark-primary pt-0.5">
-                      {step.detail}
-                    </p>
-                  </div>
-                </div>
-                {renderWorkflowVisual(idx)}
-              </motion.div>
-            ))}
-          </div>
-
-          {/* Desktop (lg+): 12-Column Scroll-Linked Sticky Stage */}
-          <div className="hidden lg:grid lg:grid-cols-12 gap-12 items-start">
-            <div className="lg:col-span-5 flex flex-col gap-3">
-              {WORKFLOW_STEPS.map((step, idx) => (
-                <WorkflowStepItem
-                  key={step.number}
-                  step={step}
-                  index={idx}
-                  isActive={activeStep === idx}
-                  onSelect={() => setActiveStep(idx)}
-                  onVisible={(visibleIdx) => setActiveStep(visibleIdx)}
-                />
-              ))}
-            </div>
-
-            <div className="lg:col-span-7 lg:sticky lg:top-24">
-              <AnimatePresence mode="wait">
-                <motion.div
-                  key={activeStep}
-                  initial={prefersReducedMotion ? false : { opacity: 0, y: 12 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={prefersReducedMotion ? undefined : { opacity: 0, y: -10 }}
-                  transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
-                >
-                  {renderWorkflowVisual(activeStep)}
-                </motion.div>
-              </AnimatePresence>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* SECTION 3: Pinned Scroll-Driven Cinematic Dark Showcase (Pure OLED Black) */}
-      <section
-        id="showcase"
         className="relative z-10 w-full bg-black dark:bg-[#08080A] border-y border-white/10 text-white scroll-mt-16"
       >
         {/* Desktop (lg+): Pinned 340vh scroll track swapping all 4 real screens seamlessly on scroll */}
@@ -942,10 +766,10 @@ export function ApexLandingPage({
               <div className="flex items-end justify-between gap-8">
                 <div className="max-w-2xl">
                   <p className="font-label text-xs font-semibold tracking-[0.04em] text-[#FBBF24] mb-2">
-                    See ApexStudy in action
+                    How ApexStudy works
                   </p>
                   <h2 className="font-landing-display text-3xl xl:text-4xl font-extrabold tracking-[-0.025em] text-white text-balance">
-                    Every screen built to take you from first lecture to exam day
+                    From scattered handouts to exam confidence in four stages
                   </h2>
                 </div>
 
@@ -1075,10 +899,10 @@ export function ApexLandingPage({
           <div className="relative z-10 max-w-4xl mx-auto px-4 sm:px-8 flex flex-col gap-10 sm:gap-12">
             <div className="max-w-xl">
               <p className="font-label text-xs font-semibold tracking-[0.04em] text-[#FBBF24] mb-2.5">
-                See ApexStudy in action
+                How ApexStudy works
               </p>
               <h2 className="font-landing-display text-2xl sm:text-3xl font-extrabold tracking-[-0.025em] text-white text-balance">
-                Every screen built to take you from first lecture to exam day
+                From scattered handouts to exam confidence in four stages
               </h2>
             </div>
 
@@ -1124,8 +948,11 @@ export function ApexLandingPage({
         </div>
       </section>
 
-      {/* SECTION 4: Clean Editorial Feature Rows with Glowing Scroll Rail & Staggered Parallax */}
-      <section className="relative z-10 w-full py-16 sm:py-24 md:py-28">
+      {/* SECTION 3: Why Students Stick With ApexStudy — Exam-Readiness Differentiators */}
+      <section
+        id="why-apexstudy"
+        className="relative z-10 w-full py-16 sm:py-24 md:py-28 scroll-mt-20"
+      >
         <div className="max-w-6xl mx-auto px-4 sm:px-8">
           <motion.div
             initial={prefersReducedMotion ? false : { opacity: 0, y: 16 }}
@@ -1138,7 +965,7 @@ export function ApexLandingPage({
               Why students stick with ApexStudy
             </p>
             <h2 className="font-landing-display text-2xl sm:text-4xl font-extrabold tracking-[-0.025em] text-light-on-surface dark:text-white text-balance">
-              Built around how university courses are actually taught and graded
+              Engineered to take you from confused to genuinely exam ready
             </h2>
           </motion.div>
 
@@ -1164,96 +991,157 @@ export function ApexLandingPage({
               )}
             </div>
 
-            {/* Editorial Row 01: Every Faculty, Native Format */}
+            {/* Differentiator 01: Step-by-Step Outline & Teach Until You Know It */}
             <EditorialScrollRow
-              eyebrow="01 · All faculties, 100L to Postgraduate"
-              title="Adapts natively to every university subject"
-              description="Whether your handouts contain calculus proofs, SQL queries, legal precedents, clinical pathways, or accounting ledgers, ApexStudy teaches and tests in your department's real format."
+              eyebrow="01 · Step-by-step outline & mastery tutoring"
+              title="Turns your material into a clear outline and teaches until you know it"
+              description="Upload a messy 90-page PDF or type a course title. ApexStudy breaks it into a clean topic-by-topic outline, explains every idea plainly with worked steps, and checks your understanding before moving on."
               enableParallax={isDesktopParallaxEnabled}
             >
-              <EditorialFacultyPreview />
-            </EditorialScrollRow>
-
-            {/* Editorial Row 02: Non-Repetitive 40–60 Exam Engine */}
-            <EditorialScrollRow
-              eyebrow="02 · Full-length CBT & written theory"
-              title="40–60 unique questions without repetitive stems"
-              description="Long practice exams stay sharp from Question 1 to Question 60. Each paper enforces per-topic quotas, rotates question angles, removes duplicate stems across batches, and shuffles A–D keys evenly."
-              enableParallax={isDesktopParallaxEnabled}
-            >
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-6 pt-1">
+              <div className="rounded-2xl border border-[#E4E4E7] dark:border-[#242428] bg-[#FAFAFA] dark:bg-[#0E0E10] p-4 sm:p-5 flex flex-col gap-3">
+                <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-[#E4E4E7] dark:border-[#242428]">
+                  <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-[#52525B] dark:text-[#A1A1AA]">
+                    Auto-Built Course Outline · CSC 304
+                  </span>
+                  <span className="font-mono text-[11px] font-semibold text-[#D97706] dark:text-[#FBBF24]">
+                    Topic-by-topic mastery
+                  </span>
+                </div>
                 {[
-                  {
-                    title: 'Dedicated topic quotas',
-                    body: 'Every chapter in your outline gets fair exam coverage instead of clustering on page one of your notes.',
-                  },
-                  {
-                    title: 'Six distinct exam angles',
-                    body: 'Blends core definitions, applied scenarios, comparisons, error traps, and step-by-step derivations.',
-                  },
-                  {
-                    title: 'Balanced A–D answer keys',
-                    body: 'Protects “All/None of the above” options while keeping correct letters evenly distributed.',
-                  },
-                ].map((pillar, pIdx) => (
-                  <motion.div
-                    key={pillar.title}
-                    initial={prefersReducedMotion ? false : { opacity: 0, y: 16 }}
-                    whileInView={{ opacity: 1, y: 0 }}
-                    viewport={{ once: true, amount: 0.35 }}
-                    transition={{
-                      duration: 0.45,
-                      delay: pIdx * 0.1,
-                      ease: [0.16, 1, 0.3, 1],
-                    }}
-                    className="flex flex-col gap-2"
+                  { num: '01', name: 'Relational Algebra & Integrity Keys', state: 'Mastered' },
+                  { num: '02', name: 'Functional Dependencies & Closure', state: 'Mastered' },
+                  { num: '03', name: 'Normalization (1NF → 3NF → BCNF)', state: 'Teaching now' },
+                  { num: '04', name: 'Transaction ACID & Concurrency Locks', state: 'Up next' },
+                ].map((topic) => (
+                  <div
+                    key={topic.num}
+                    className={`rounded-xl px-3.5 py-2.5 border flex items-center justify-between gap-3 ${
+                      topic.state === 'Teaching now'
+                        ? 'border-[#09090B] dark:border-white bg-[#09090B] dark:bg-white text-white dark:text-[#09090B]'
+                        : 'border-[#E4E4E7] dark:border-[#242428] bg-white dark:bg-[#141416] text-[#09090B] dark:text-white'
+                    }`}
                   >
-                    <motion.span
-                      aria-hidden="true"
-                      initial={prefersReducedMotion ? false : { scaleX: 0 }}
-                      whileInView={{ scaleX: 1 }}
-                      viewport={{ once: true, amount: 0.35 }}
-                      transition={{
-                        duration: 0.5,
-                        delay: 0.08 + pIdx * 0.1,
-                        ease: [0.16, 1, 0.3, 1],
-                      }}
-                      style={{ transformOrigin: 'left' }}
-                      className="block h-[2px] w-10 rounded-full bg-gradient-to-r from-[#09090B] to-[#F59E0B] dark:from-white dark:to-[#FBBF24]"
-                    />
-                    <p className="font-landing-display text-sm font-bold text-light-on-surface dark:text-dark-on-surface pt-0.5">
-                      {pillar.title}
-                    </p>
-                    <p className="font-body text-xs sm:text-[13px] leading-relaxed text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                      {pillar.body}
-                    </p>
-                  </motion.div>
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <span className="font-mono text-[11px] opacity-70">{topic.num}</span>
+                      <span className="font-body text-xs sm:text-[13px] font-medium truncate">
+                        {topic.name}
+                      </span>
+                    </div>
+                    <span
+                      className={`font-mono text-[10.5px] font-semibold shrink-0 ${
+                        topic.state === 'Mastered'
+                          ? 'text-emerald-600 dark:text-emerald-400'
+                          : topic.state === 'Teaching now'
+                            ? 'text-[#FBBF24] dark:text-[#D97706]'
+                            : 'opacity-55'
+                      }`}
+                    >
+                      {topic.state}
+                    </span>
+                  </div>
                 ))}
               </div>
             </EditorialScrollRow>
 
-            {/* Editorial Row 03: Handwritten Photo & Voice Support */}
+            {/* Differentiator 02: School & Lecturer Past-Question Pattern Personalization */}
             <EditorialScrollRow
-              eyebrow="03 · Notebook photos & voice"
-              title="Snap handwritten work or ask questions out loud"
-              description="Upload photos of your handwritten calculations or theory scripts for partial-mark grading, or speak questions directly when revising away from your keyboard."
+              eyebrow="02 · Past questions & lecturer personalization"
+              title="Learns your school’s past-question patterns and what your lecturer actually tests"
+              description="When you upload past questions, handouts, or your lecturer's preferences, ApexStudy spots recurring question styles and phrasing—so it teaches what your lecturer emphasizes and drills you with realistic exam-style questions."
               enableParallax={isDesktopParallaxEnabled}
             >
-              <EditorialMultimodalPreview />
+              <div className="flex flex-col gap-4">
+                <div className="rounded-2xl border border-[#E4E4E7] dark:border-[#242428] bg-[#FAFAFA] dark:bg-[#0E0E10] p-4 flex flex-col gap-2.5">
+                  <div className="flex items-center gap-2">
+                    <span className="material-symbols-outlined text-[18px] text-[#D97706] dark:text-[#FBBF24]" aria-hidden="true">
+                      tune
+                    </span>
+                    <span className="font-label text-xs font-semibold text-[#09090B] dark:text-white">
+                      Detected School &amp; Past-Question Signals
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
+                    <div className="rounded-xl border border-[#E4E4E7] dark:border-[#242428] bg-white dark:bg-[#141416] p-3">
+                      <p className="font-mono text-[10.5px] uppercase tracking-wider text-[#71717A]">
+                        Recurring Pattern
+                      </p>
+                      <p className="font-body text-[#09090B] dark:text-white mt-1 leading-snug">
+                        3 of 4 past papers ask students to prove lossless join decomposition before writing SQL.
+                      </p>
+                    </div>
+                    <div className="rounded-xl border border-[#E4E4E7] dark:border-[#242428] bg-white dark:bg-[#141416] p-3">
+                      <p className="font-mono text-[10.5px] uppercase tracking-wider text-[#71717A]">
+                        Personalized Practice
+                      </p>
+                      <p className="font-body text-[#09090B] dark:text-white mt-1 leading-snug">
+                        Generates matching school-style problems and highlights definitions your lecturer deducts marks for.
+                      </p>
+                    </div>
+                  </div>
+                </div>
+                <EditorialFacultyPreview />
+              </div>
             </EditorialScrollRow>
 
-            {/* Editorial Row 04: Post-Exam Gap Diagnosis */}
+            {/* Differentiator 03: Thought-Process Theory Grading, Advice & Model Answer */}
             <EditorialScrollRow
-              eyebrow="04 · Instant gap diagnosis"
-              title="Turn missed exam questions into a clear revision plan"
-              description="Instead of re-reading an entire 90-page PDF the night before finals, ApexStudy isolates the exact weak concepts behind your wrong answers and drills them until you mark them mastered."
+              eyebrow="03 · Thought-process theory grading"
+              title="Reads how you think—grades your reasoning, advises you, and gives a model answer"
+              description="While teaching or testing theory questions (typed or handwritten photo), ApexStudy doesn't just say right or wrong. It analyses your exact thought process, awards partial marks, explains how to fix your reasoning, and gives you a full exam-grade model answer."
+              enableParallax={isDesktopParallaxEnabled}
+            >
+              <div className="rounded-2xl border border-[#E4E4E7] dark:border-[#242428] bg-white dark:bg-[#0E0E10] p-4 sm:p-5 flex flex-col gap-3.5 shadow-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[#E4E4E7] dark:border-[#242428]">
+                  <span className="font-label text-xs font-bold text-[#09090B] dark:text-white">
+                    Theory Check · Thought-Process Review
+                  </span>
+                  <span className="rounded-full bg-[#09090B] dark:bg-white text-white dark:text-[#09090B] px-2.5 py-0.5 font-mono text-[11px] font-bold">
+                    7.5 / 10 marks
+                  </span>
+                </div>
+
+                <div className="rounded-xl bg-[#FAFAFA] dark:bg-[#141416] border border-[#E4E4E7] dark:border-[#242428] p-3">
+                  <p className="font-mono text-[10.5px] uppercase tracking-wider text-[#71717A]">
+                    Your Reasoning Analysis
+                  </p>
+                  <p className="font-body text-xs sm:text-[13px] text-[#09090B] dark:text-white mt-1 leading-relaxed">
+                    You correctly identified the partial dependency on the composite primary key (+5 marks), but stopped before explaining how separating the determinant eliminates update anomalies.
+                  </p>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div className="rounded-xl border border-amber-500/30 bg-amber-500/6 p-3">
+                    <p className="font-mono text-[10.5px] font-semibold uppercase tracking-wider text-[#D97706] dark:text-[#FBBF24]">
+                      Tutor Advice
+                    </p>
+                    <p className="font-body text-xs text-[#09090B] dark:text-[#E4E4E7] mt-1 leading-relaxed">
+                      Always state both the rule violated and the concrete resulting tables to earn the final 2.5 marks.
+                    </p>
+                  </div>
+                  <div className="rounded-xl border border-[#09090B]/20 dark:border-white/20 bg-[#FAFAFA] dark:bg-[#141416] p-3">
+                    <p className="font-mono text-[10.5px] font-semibold uppercase tracking-wider text-[#09090B] dark:text-white">
+                      Full-Marks Model Answer
+                    </p>
+                    <p className="font-body text-xs text-[#52525B] dark:text-[#A1A1AA] mt-1 leading-relaxed">
+                      “Since CourseTitle depends only on CourseID (part of StudentID, CourseID), split into Courses(CourseID, CourseTitle) and Enrollments…”
+                    </p>
+                  </div>
+                </div>
+              </div>
+            </EditorialScrollRow>
+
+            {/* Differentiator 04: AI Targeted Practice Until Exam Ready */}
+            <EditorialScrollRow
+              eyebrow="04 · AI targeted practice"
+              title="Pinpoints every concept you failed and drills it until you are exam ready"
+              description="Instead of blindly re-reading an entire 90-page handout the night before finals, ApexStudy tracks the exact concepts behind your wrong answers, re-teaches them clearly, and serves fresh targeted drills until you mark every gap mastered."
               enableParallax={isDesktopParallaxEnabled}
             >
               <div className="flex flex-col gap-5 pt-1">
-                {/* Animated directional flow bridge (clean on both mobile & desktop) */}
+                {/* Animated directional flow bridge */}
                 <div className="flex items-center gap-2.5 sm:gap-3 text-[11px] font-mono text-light-on-surface-variant dark:text-[#A1A1AA]">
                   <span className="text-[#D97706] dark:text-[#FBBF24] font-semibold whitespace-nowrap">
-                    Missed answers
+                    Failed concepts
                   </span>
                   <motion.span
                     aria-hidden="true"
@@ -1273,7 +1161,7 @@ export function ApexLandingPage({
                     arrow_forward
                   </motion.span>
                   <span className="text-light-primary dark:text-dark-primary font-semibold whitespace-nowrap">
-                    Mastery drill
+                    Exam ready
                   </span>
                 </div>
 
@@ -1286,10 +1174,10 @@ export function ApexLandingPage({
                     className="flex flex-col gap-1.5"
                   >
                     <p className="font-mono text-xs font-semibold text-light-primary dark:text-dark-primary">
-                      What the Missed Questions Reveal
+                      Diagnoses Why You Missed It
                     </p>
                     <p className="font-body text-xs sm:text-[13px] leading-relaxed text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                      Every incorrect answer is mapped to why it tripped you up alongside the exact core rule you need for full marks.
+                      Every missed question is grouped by underlying concept with plain-English re-teaching and the exact exam rule to remember.
                     </p>
                   </motion.div>
 
@@ -1301,10 +1189,10 @@ export function ApexLandingPage({
                     className="flex flex-col gap-1.5"
                   >
                     <p className="font-mono text-xs font-semibold text-light-primary dark:text-dark-primary">
-                      One-Tap Fresh Re-Test Quiz
+                      One-Tap Fresh Re-Test Drills
                     </p>
                     <p className="font-body text-xs sm:text-[13px] leading-relaxed text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                      Generate a brand-new set of practice questions targeting only your high-priority gaps before retaking the full exam.
+                      Generate brand-new questions focused strictly on your weak concepts so you walk into the exam hall confident on every topic.
                     </p>
                   </motion.div>
                 </div>

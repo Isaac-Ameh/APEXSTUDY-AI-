@@ -326,29 +326,32 @@ export async function sendWelcomeWhatsAppEmail(params: {
   const subject = `Welcome to ApexStudy AI, ${firstName} — join our student WhatsApp community`;
 
   const html = `
-    <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 560px; margin: 0 auto; padding: 24px; color: #191C1A; background: #FAF8F2; border-radius: 14px; border: 1px solid #E1E0D6;">
-      <div style="font-size: 13px; font-weight: 600; color: #1B4332; letter-spacing: 0.02em; margin-bottom: 10px;">ApexStudy AI</div>
-      <h1 style="margin: 0 0 12px 0; font-size: 22px; line-height: 1.3; color: #191C1A;">Welcome in, ${safeFirstName}!</h1>
-      <p style="margin: 0 0 14px 0; font-size: 15px; line-height: 1.6; color: #3F4942;">
+    <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 560px; margin: 0 auto; padding: 24px; color: #09090B; background: #FFFFFF; border-radius: 14px; border: 1px solid #E4E4E7;">
+      <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 14px;">
+        <img src="${escapeEmailHtml(appUrl)}/pwa-192x192.png" alt="ApexStudy AI" width="28" height="28" style="border-radius: 7px; display: inline-block; vertical-align: middle;" />
+        <span style="font-size: 14px; font-weight: 700; color: #09090B; letter-spacing: -0.01em; vertical-align: middle;">ApexStudy AI</span>
+      </div>
+      <h1 style="margin: 0 0 12px 0; font-size: 22px; line-height: 1.3; color: #09090B;">Welcome in, ${safeFirstName}!</h1>
+      <p style="margin: 0 0 14px 0; font-size: 15px; line-height: 1.6; color: #3F3F46;">
         You’re all set to turn your lecture notes, slides, and past questions into clear step-by-step lessons, interactive concept maps, and timed Objective + Theory practice exams.
       </p>
-      <div style="background: #FFFFFF; border: 1px solid #E1E0D6; border-radius: 10px; padding: 16px; margin: 16px 0;">
-        <div style="font-size: 14px; font-weight: 600; color: #1B4332; margin-bottom: 6px;">Join the ApexStudy Student WhatsApp Group</div>
-        <p style="margin: 0 0 14px 0; font-size: 14px; line-height: 1.55; color: #3F4942;">
+      <div style="background: #FAFAFA; border: 1px solid #E4E4E7; border-radius: 10px; padding: 16px; margin: 16px 0;">
+        <div style="font-size: 14px; font-weight: 700; color: #09090B; margin-bottom: 6px;">Join the ApexStudy Student WhatsApp Group</div>
+        <p style="margin: 0 0 14px 0; font-size: 14px; line-height: 1.55; color: #52525B;">
           If you skipped joining during setup, hop in anytime for exam prep tips, new course drops, direct support, and early feature updates.
         </p>
-        <a href="${escapeEmailHtml(groupUrl)}" style="display: inline-block; background: #1B4332; color: #FFFFFF; text-decoration: none; font-weight: 600; font-size: 14px; padding: 11px 20px; border-radius: 999px;">
+        <a href="${escapeEmailHtml(groupUrl)}" style="display: inline-block; background: #09090B; color: #FFFFFF; text-decoration: none; font-weight: 600; font-size: 14px; padding: 11px 20px; border-radius: 999px;">
           Join WhatsApp Community →
         </a>
       </div>
-      <p style="margin: 0 0 16px 0; font-size: 14px; line-height: 1.6; color: #3F4942;">
+      <p style="margin: 0 0 16px 0; font-size: 14px; line-height: 1.6; color: #3F3F46;">
         ${reminderLine}
       </p>
-      <p style="margin: 0 0 18px 0; font-size: 14px; line-height: 1.6; color: #3F4942;">
-        Ready to start your first course? <a href="${escapeEmailHtml(appUrl)}" style="color: #1B4332; font-weight: 600;">Open ApexStudy AI</a>.
+      <p style="margin: 0 0 18px 0; font-size: 14px; line-height: 1.6; color: #3F3F46;">
+        Ready to start your first course? <a href="${escapeEmailHtml(appUrl)}" style="color: #09090B; font-weight: 700;">Open ApexStudy AI</a>.
       </p>
-      <hr style="border: none; border-top: 1px solid #E1E0D6; margin: 16px 0;" />
-      <p style="margin: 0; font-size: 12px; color: #6B726D;">
+      <hr style="border: none; border-top: 1px solid #E4E4E7; margin: 16px 0;" />
+      <p style="margin: 0; font-size: 12px; color: #71717A;">
         Just hit Reply if you have a question or feedback—I read every message personally.<br />
         — ApexStudy AI Team
       </p>

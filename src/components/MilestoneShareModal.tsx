@@ -141,12 +141,49 @@ export function MilestoneShareModal({
     roundRectPath(ctx, 56, 56, width - 112, height - 112, 42);
     ctx.stroke();
 
-    // Top Brand Header
+    // Top Brand Header (Unified ApexStudy AI A-Emblem + Wordmark)
     const topY = isTall ? 150 : 124;
+    const emblemBox = 44;
+    const headerText = 'ApexStudy AI';
+    ctx.font = '700 32px "Plus Jakarta Sans", system-ui, sans-serif';
+    const textWidth = ctx.measureText(headerText).width;
+    const lockupWidth = emblemBox + 14 + textWidth;
+    const lockupStartX = width / 2 - lockupWidth / 2;
+    const emblemTopY = topY - 34;
+
+    // White rounded tile
+    ctx.save();
+    ctx.fillStyle = '#FFFFFF';
+    roundRectPath(ctx, lockupStartX, emblemTopY, emblemBox, emblemBox, 11);
+    ctx.fill();
+    // Black geometric A peak scaled from 64x64 viewBox
+    const s = emblemBox / 64;
+    const ox = lockupStartX;
+    const oy = emblemTopY;
+    ctx.fillStyle = '#09090B';
+    ctx.beginPath();
+    ctx.moveTo(ox + 32 * s, oy + 15 * s);
+    ctx.lineTo(ox + 49 * s, oy + 48 * s);
+    ctx.lineTo(ox + 40.2 * s, oy + 48 * s);
+    ctx.lineTo(ox + 32 * s, oy + 31.2 * s);
+    ctx.lineTo(ox + 23.8 * s, oy + 48 * s);
+    ctx.lineTo(ox + 15 * s, oy + 48 * s);
+    ctx.closePath();
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(ox + 27.4 * s, oy + 42.5 * s);
+    ctx.lineTo(ox + 36.6 * s, oy + 42.5 * s);
+    ctx.lineTo(ox + 34.3 * s, oy + 37.6 * s);
+    ctx.lineTo(ox + 29.7 * s, oy + 37.6 * s);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+
     ctx.fillStyle = '#FFFFFF';
     ctx.font = '700 32px "Plus Jakarta Sans", system-ui, sans-serif';
+    ctx.textAlign = 'left';
+    ctx.fillText(headerText, lockupStartX + emblemBox + 14, topY);
     ctx.textAlign = 'center';
-    ctx.fillText('APEXSTUDY AI', width / 2, topY);
 
     ctx.fillStyle = '#A1A1AA';
     ctx.font = '500 22px "Instrument Sans", system-ui, sans-serif';

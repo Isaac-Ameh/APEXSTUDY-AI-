@@ -4,6 +4,7 @@ import { ClerkProvider } from '@clerk/react';
 import 'katex/dist/katex.min.css';
 import App from './App.tsx';
 import { LoadingScreen } from './components/LoadingScreen';
+import { PWAStatusBanners } from './components/PWAStatusBanners';
 import { navigateAuthUrl } from './lib/authRouting';
 import './index.css';
 
@@ -110,6 +111,7 @@ function BootstrapRoot() {
       routerReplace={(to) => navigateAuthUrl(to, true)}
     >
       <App />
+      <PWAStatusBanners />
     </ClerkProvider>
   );
 }

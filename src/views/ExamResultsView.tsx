@@ -307,7 +307,7 @@ export function ExamResultsView({
   return (
     <div className="min-h-screen flex flex-col bg-light-surface dark:bg-dark-surface">
       {/* Top Header */}
-      <header className="sticky top-0 z-30 bg-light-surface dark:bg-dark-surface border-b border-light-outline-variant dark:border-dark-outline-variant">
+      <header className="sticky top-0 z-30 pt-[env(safe-area-inset-top)] bg-light-surface dark:bg-dark-surface border-b border-light-outline-variant dark:border-dark-outline-variant">
         <div className="max-w-5xl mx-auto px-3 md:px-6 h-14 md:h-16 flex items-center justify-between gap-2 md:gap-4">
           <div className="flex items-center gap-1.5 md:gap-3 min-w-0">
             <button

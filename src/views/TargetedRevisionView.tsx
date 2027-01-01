@@ -882,7 +882,7 @@ export function TargetedRevisionView({
   return (
     <div className="h-[100dvh] flex flex-col bg-light-surface dark:bg-dark-surface overflow-hidden">
       {/* Top Studio Header */}
-      <header className="shrink-0 z-30 bg-light-surface dark:bg-dark-surface border-b border-light-outline-variant dark:border-dark-outline-variant">
+      <header className="shrink-0 z-30 pt-[env(safe-area-inset-top)] bg-light-surface dark:bg-dark-surface border-b border-light-outline-variant dark:border-dark-outline-variant">
         <div className="w-full px-3 md:px-5 h-14 md:h-16 flex items-center justify-between gap-2 md:gap-4">
           <div className="flex items-center gap-2 md:gap-3 min-w-0">
             <button
@@ -910,7 +910,7 @@ export function TargetedRevisionView({
             <button
               type="button"
               onClick={() => setMobilePanelOpen((v) => !v)}
-              className="lg:hidden min-h-[36px] inline-flex items-center gap-1.5 rounded-full border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container px-2.5 sm:px-3 py-1.5 font-label text-label-sm text-light-on-surface dark:text-dark-on-surface whitespace-nowrap shrink-0"
+              className="md:hidden min-h-[36px] inline-flex items-center gap-1.5 rounded-full border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container px-2.5 sm:px-3 py-1.5 font-label text-label-sm text-light-on-surface dark:text-dark-on-surface whitespace-nowrap shrink-0"
             >
               <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
                 analytics
@@ -946,14 +946,14 @@ export function TargetedRevisionView({
 
       {/* Two-Zone Revision Clinic Body */}
       <div className="flex-1 min-h-0 flex relative overflow-hidden">
-        {/* Desktop Diagnostic & Priority Rail */}
-        <aside className="hidden lg:block w-[360px] xl:w-[380px] shrink-0 border-r border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low/50 dark:bg-dark-surface-container/30 overflow-y-auto">
+        {/* Tablet & Desktop Diagnostic & Priority Rail */}
+        <aside className="hidden md:block w-[290px] lg:w-[360px] xl:w-[380px] shrink-0 border-r border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low/50 dark:bg-dark-surface-container/30 overflow-y-auto">
           {diagnosticRailContent}
         </aside>
 
-        {/* Mobile & Tablet Diagnostic Drawer */}
+        {/* Mobile Diagnostic Drawer */}
         {mobilePanelOpen && (
-          <div className="lg:hidden fixed inset-0 z-40 flex">
+          <div className="md:hidden fixed inset-0 z-40 flex">
             <div
               className="fixed inset-0 bg-black/40"
               onClick={() => setMobilePanelOpen(false)}

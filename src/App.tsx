@@ -82,7 +82,7 @@ import { FlashcardsDeckModal } from './components/FlashcardsDeckModal';
 import { ShareSpaceModal } from './components/ShareSpaceModal';
 import { SharedSpaceImportModal } from './components/SharedSpaceImportModal';
 import { SpotlightTourOverlay } from './components/SpotlightTourOverlay';
-import { OfflineIndicator } from './components/OfflineIndicator';
+import { loadPendingLandingDraftMetadata, PendingLandingSpaceDraft } from './lib/pendingSpaceDraft';
 import {
   getDisplayName,
   getVerifiedBadgeStatus,
@@ -191,7 +191,7 @@ function buildPreparedCourseWorkspace(
   };
 }
 
-function AuthenticatedApp() {
+function AuthenticatedApp({ openDraftOnReady = false }: { openDraftOnReady?: boolean }) {
   const { user: clerkUser } = useUser();
   const { getToken } = useAuth();
   const { signOut } = useClerk();
@@ -209,6 +209,10 @@ function AuthenticatedApp() {
   const [paystackConfigured, setPaystackConfigured] = useState(false);
   const [paymentNotice, setPaymentNotice] = useState<{ kind: 'success' | 'error'; message: string } | null>(null);
   const [workspaceLimitNotice, setWorkspaceLimitNotice] = useState<string | null>(null);
+  const [pendingDraftMeta, setPendingDraftMeta] = useState<PendingLandingSpaceDraft | null>(() =>
+    loadPendingLandingDraftMetadata()
+  );
+  const autoOpenedDraftRef = useRef(false);
 
   const getTokenRef = useRef(getToken);
   getTokenRef.current = getToken;
@@ -291,20 +295,34 @@ function AuthenticatedApp() {
     };
   }, [user?.id, user?.institution, user?.fullName, habitProfile.currentStreak, habitProfile.todayMinutes, habitProfile.weeklyXp, view]);
 
-  // Automatically launch Spotlight Guided Tour once on first arrival at Home after onboarding
+  // Automatically launch Pre-Tour Story Cards + Spotlight Guided Tour once on first arrival at Home after onboarding
   useEffect(() => {
     if (!user?.id || !user.onboardingCompleted || view !== 'home') return;
+    const latestDraft = loadPendingLandingDraftMetadata();
+    setPendingDraftMeta(latestDraft);
+
     const tourKey = `apex_tour_completed_v1:${user.id}`;
+    let tourAlreadyDone = false;
     try {
-      if (window.localStorage.getItem(tourKey) === '1') return;
+      tourAlreadyDone = window.localStorage.getItem(tourKey) === '1';
     } catch {
+      tourAlreadyDone = false;
+    }
+
+    if (tourAlreadyDone) {
+      // Returning user who already took the tour and just submitted a landing Study Space draft
+      if ((openDraftOnReady || latestDraft) && !autoOpenedDraftRef.current && latestDraft) {
+        autoOpenedDraftRef.current = true;
+        setView('create-workspace');
+      }
       return;
     }
+
     const timer = window.setTimeout(() => {
       setShowSpotlightTour(true);
-    }, 520);
+    }, 450);
     return () => window.clearTimeout(timer);
-  }, [user?.id, user?.onboardingCompleted, view]);
+  }, [user?.id, user?.onboardingCompleted, view, openDraftOnReady]);
 
   const handleCloseSpotlightTour = useCallback(() => {
     setShowSpotlightTour(false);
@@ -315,9 +333,16 @@ function AuthenticatedApp() {
         // Ignore storage error
       }
     }
+    const latestDraft = loadPendingLandingDraftMetadata();
+    setPendingDraftMeta(latestDraft);
+    if (latestDraft && !autoOpenedDraftRef.current) {
+      autoOpenedDraftRef.current = true;
+      setView('create-workspace');
+    }
   }, [user?.id]);
 
   const handleReplayTour = useCallback(() => {
+    setPendingDraftMeta(loadPendingLandingDraftMetadata());
     setView('home');
     window.scrollTo({ top: 0, behavior: 'smooth' });
     window.setTimeout(() => {
@@ -1243,6 +1268,15 @@ function AuthenticatedApp() {
       );
     }
 
+    // If the student started a Study Space draft on the landing page, enter Home first so the
+    // pre-tour story cards & dashboard tour run, then automatically hand off into Create Study Space pre-filled.
+    const savedLandingDraft = loadPendingLandingDraftMetadata();
+    if (savedLandingDraft) {
+      setPendingDraftMeta(savedLandingDraft);
+      setView('home');
+      return;
+    }
+
     if (result.launchAction === 'create-workspace') {
       setView('create-workspace');
       return;
@@ -1965,9 +1999,20 @@ function AuthenticatedApp() {
         open={showSpotlightTour && view === 'home'}
         isFirstYear={isFirstYearLevel(user.studyLevel)}
         institution={user.institution || 'your school'}
+        pendingDraftTitle={pendingDraftMeta?.title || null}
         onClose={handleCloseSpotlightTour}
         onNavigateAndClose={(targetView) => {
-          handleCloseSpotlightTour();
+          setShowSpotlightTour(false);
+          if (user?.id) {
+            try {
+              window.localStorage.setItem(`apex_tour_completed_v1:${user.id}`, '1');
+            } catch {
+              // Ignore storage error
+            }
+          }
+          if (targetView === 'create-workspace') {
+            autoOpenedDraftRef.current = true;
+          }
           navigateWithGuard(targetView);
         }}
       />
@@ -2002,6 +2047,8 @@ function ClerkRootContent() {
     }
   });
 
+  const [openDraftOnEnter, setOpenDraftOnEnter] = useState(false);
+
   const handleSplashComplete = useCallback(() => {
     setSplashDone(true);
   }, []);
@@ -2016,6 +2063,11 @@ function ClerkRootContent() {
     setSplashDone(true);
     window.scrollTo({ top: 0, behavior: 'auto' });
   }, []);
+
+  const handleContinueWithDraftFromV2Landing = useCallback(() => {
+    setOpenDraftOnEnter(true);
+    handleContinueFromV2Landing();
+  }, [handleContinueFromV2Landing]);
 
   // Capture /?share=<code> before auth so classmates who sign up from WhatsApp links get the course ready to clone immediately
   useEffect(() => {
@@ -2086,17 +2138,18 @@ function ClerkRootContent() {
               returningUser={{
                 firstName: returningFirstName,
                 onContinueToDashboard: handleContinueFromV2Landing,
+                onContinueWithDraft: handleContinueWithDraftFromV2Landing,
               }}
               onStartSignUp={handleContinueFromV2Landing}
               onStartSignIn={handleContinueFromV2Landing}
+              onDraftSignUp={handleContinueWithDraftFromV2Landing}
             />
           ) : (
-            <AuthenticatedApp />
+            <AuthenticatedApp openDraftOnReady={openDraftOnEnter} />
           )
         ) : (
           <WelcomeAuthView />
         ))}
-      <OfflineIndicator />
     </>
   );
 }

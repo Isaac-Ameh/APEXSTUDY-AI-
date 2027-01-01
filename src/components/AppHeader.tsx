@@ -39,17 +39,17 @@ export function AppHeader({
 }: AppHeaderProps) {
   const navBtnClass = (isCurrent: boolean) =>
     isCurrent
-      ? 'rounded-full bg-light-primary/10 dark:bg-dark-primary/15 px-3.5 lg:px-4 py-1.5 font-label text-label-md lg:text-label-lg text-light-primary dark:text-dark-primary whitespace-nowrap shrink-0'
-      : 'rounded-full px-3.5 lg:px-4 py-1.5 font-label text-label-md lg:text-label-lg text-light-on-surface-variant dark:text-dark-on-surface-variant transition-colors duration-state-change ease-state-change hover:bg-light-surface-container dark:hover:bg-dark-surface-container hover:text-light-on-surface dark:hover:text-dark-on-surface whitespace-nowrap shrink-0';
+      ? 'rounded-full bg-light-primary/10 dark:bg-dark-primary/15 px-2.5 lg:px-4 py-1.5 font-label text-label-md lg:text-label-lg text-light-primary dark:text-dark-primary whitespace-nowrap shrink-0'
+      : 'rounded-full px-2.5 lg:px-4 py-1.5 font-label text-label-md lg:text-label-lg text-light-on-surface-variant dark:text-dark-on-surface-variant transition-colors duration-state-change ease-state-change hover:bg-light-surface-container dark:hover:bg-dark-surface-container hover:text-light-on-surface dark:hover:text-dark-on-surface whitespace-nowrap shrink-0';
 
   const isFreePlan = planName.toLowerCase() === 'free';
   const isDark = user.settings.theme === 'dark';
   const identity = resolveStudentIdentity(user);
 
   return (
-    <header className="sticky top-0 z-30 w-full bg-white/95 dark:bg-black/95 backdrop-blur-md border-b border-light-outline-variant/85 dark:border-dark-outline-variant/85">
+    <header className="sticky top-0 z-30 w-full pt-[env(safe-area-inset-top)] bg-white/95 dark:bg-black/95 backdrop-blur-md border-b border-light-outline-variant/85 dark:border-dark-outline-variant/85">
       <div className="max-w-6xl mx-auto px-3 sm:px-4 md:px-6 h-14 md:h-16 flex items-center justify-between gap-2 sm:gap-3 md:gap-4">
-        <div className="flex items-center gap-2 sm:gap-3 md:gap-5 lg:gap-8 min-w-0">
+        <div className="flex items-center gap-2 sm:gap-3 md:gap-3.5 lg:gap-8 min-w-0">
           <button
             type="button"
             onClick={() => onNavigate('home')}
@@ -59,7 +59,7 @@ export function AppHeader({
             <ApexBrandLogo size="sm" compactMobile />
           </button>
 
-          <nav aria-label="Primary navigation" className="hidden md:flex items-center gap-1 lg:gap-1.5 min-w-0">
+          <nav aria-label="Primary navigation" className="hidden md:flex items-center gap-0.5 lg:gap-1.5 min-w-0">
             <button
               type="button"
               onClick={() => onNavigate('home')}
@@ -74,7 +74,7 @@ export function AppHeader({
               aria-current={activeView === 'workspaces' ? 'page' : undefined}
               className={navBtnClass(activeView === 'workspaces')}
             >
-              <span className="lg:hidden">Study Spaces</span>
+              <span className="lg:hidden">Spaces</span>
               <span className="hidden lg:inline">My Study Spaces</span>
             </button>
             <button
@@ -171,7 +171,7 @@ export function AppHeader({
               onClick={onToggleTheme}
               aria-label={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
               title={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
-              className="inline-flex items-center justify-center w-8 h-8 sm:w-9 sm:h-9 rounded-full border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container dark:hover:bg-dark-surface-container hover:text-light-primary dark:hover:text-dark-primary transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary shrink-0"
+              className="inline-flex items-center justify-center w-9 h-9 sm:w-10 sm:h-10 rounded-full border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container dark:hover:bg-dark-surface-container hover:text-light-primary dark:hover:text-dark-primary transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary shrink-0"
             >
               <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
                 {isDark ? 'light_mode' : 'dark_mode'}
@@ -185,12 +185,12 @@ export function AppHeader({
             rel="noopener noreferrer"
             aria-label="ApexStudy AI Support on WhatsApp"
             title="ApexStudy AI Support"
-            className="hidden sm:inline-flex items-center justify-center gap-1.5 w-9 h-9 lg:w-auto lg:px-3 rounded-full border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container dark:hover:bg-dark-surface-container hover:text-light-primary dark:hover:text-dark-primary transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary shrink-0"
+            className="hidden lg:inline-flex items-center justify-center gap-1.5 h-10 px-3 rounded-full border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container dark:hover:bg-dark-surface-container hover:text-light-primary dark:hover:text-dark-primary transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary shrink-0"
           >
             <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
               support_agent
             </span>
-            <span className="hidden lg:inline font-label text-label-md whitespace-nowrap">
+            <span className="font-label text-label-md whitespace-nowrap">
               Support
             </span>
           </a>

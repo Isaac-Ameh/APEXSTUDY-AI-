@@ -2579,7 +2579,7 @@ export function LearningWorkspaceView({
   return (
     <div className="min-h-screen flex flex-col bg-light-surface dark:bg-dark-surface">
       {/* Discreet Top Header with Course & Grounding Context */}
-      <header className="sticky top-0 z-30 bg-white/92 dark:bg-black/92 backdrop-blur-md border-b border-light-outline-variant/85 dark:border-dark-outline-variant/85">
+      <header className="sticky top-0 z-30 pt-[env(safe-area-inset-top)] bg-white/92 dark:bg-black/92 backdrop-blur-md border-b border-light-outline-variant/85 dark:border-dark-outline-variant/85">
         <div className="max-w-6xl mx-auto px-3 md:px-6 h-14 md:h-16 flex items-center justify-between gap-2 md:gap-4">
           <div className="flex items-center gap-1.5 md:gap-3 min-w-0 flex-1">
             <button

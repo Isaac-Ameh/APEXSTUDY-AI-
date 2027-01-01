@@ -1,5 +1,6 @@
 import { useState, FormEvent, useEffect } from 'react';
 import { useUser, SignIn, SignUp } from '@clerk/react';
+import { ApexBrandLogo } from '../components/ApexBrandLogo';
 import { UserAccount } from '../types';
 import {
   computeInitials,
@@ -172,15 +173,8 @@ export function AuthView({ onAuthenticated }: AuthViewProps) {
   return (
     <div className="min-h-screen flex flex-col items-center justify-center px-4 md:px-6 py-8 md:py-12 bg-light-surface dark:bg-dark-surface">
       {/* Brand Mark */}
-      <div className="flex items-center gap-2 md:gap-2.5 mb-6 md:mb-8">
-        <span className="inline-flex items-center justify-center w-9 h-9 md:w-10 md:h-10 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary">
-          <span className="material-symbols-outlined text-[18px] md:text-[20px]" aria-hidden="true">
-            school
-          </span>
-        </span>
-        <span className="font-headline text-headline-sm md:text-headline-md text-light-on-surface dark:text-dark-on-surface">
-          ApexStudy
-        </span>
+      <div className="mb-6 md:mb-8">
+        <ApexBrandLogo size="md" />
       </div>
 
       {/* Centered Auth Card / Clerk Component */}

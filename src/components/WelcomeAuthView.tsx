@@ -12,11 +12,15 @@ import { captureReferralFromUrl } from '../lib/referrals';
 import { lookupReferralCodeApi } from '../lib/api';
 import { useThemeSync } from '../lib/theme';
 import { ApexLandingPage } from './landing/ApexLandingPage';
+import { loadPendingLandingDraftMetadata, PendingLandingSpaceDraft } from '../lib/pendingSpaceDraft';
 
 export function WelcomeAuthView() {
   const [stage, setStage] = useState<AuthEntryStage>(() => resolveAuthStageFromLocation());
   const [isHandlingCallback, setIsHandlingCallback] = useState<boolean>(() => isSsoCallbackUrl());
   const [invitedBy, setInvitedBy] = useState<{ name: string; partnerType: 'ambassador' | 'tutorial' } | null>(null);
+  const [pendingDraft, setPendingDraft] = useState<PendingLandingSpaceDraft | null>(() =>
+    loadPendingLandingDraftMetadata()
+  );
   const prefersReducedMotion = useReducedMotion();
   const { isDark, toggleTheme } = useThemeSync();
 
@@ -54,6 +58,7 @@ export function WelcomeAuthView() {
   const goToStage = (next: 'welcome' | 'sign-up' | 'sign-in') => {
     const targetPath = next === 'welcome' ? '/' : `/${next}`;
     navigateAuthUrl(targetPath, false);
+    setPendingDraft(loadPendingLandingDraftMetadata());
     setStage(next);
     setIsHandlingCallback(false);
     window.scrollTo({ top: 0, behavior: 'auto' });
@@ -65,6 +70,7 @@ export function WelcomeAuthView() {
         invitedBy={invitedBy}
         onStartSignUp={() => goToStage('sign-up')}
         onStartSignIn={() => goToStage('sign-in')}
+        onDraftSignUp={() => goToStage('sign-up')}
       />
     );
   }
@@ -212,6 +218,32 @@ export function WelcomeAuthView() {
                         : 'Pick up right where you left off across all your study spaces.'}
                     </p>
                   </div>
+
+                  {pendingDraft && (
+                    <div className="w-full rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-950 px-3.5 py-3 flex items-start gap-2.5 text-left">
+                      <span
+                        className="w-2 h-2 rounded-full bg-amber-400 mt-1.5 shrink-0"
+                        aria-hidden="true"
+                      />
+                      <div className="min-w-0 flex-1">
+                        <p className="font-label text-xs text-zinc-950 dark:text-white leading-snug">
+                          Study Space saved:{' '}
+                          <span className="font-semibold">
+                            {pendingDraft.courseCode ? `${pendingDraft.courseCode} · ` : ''}
+                            {pendingDraft.title}
+                          </span>
+                          {pendingDraft.fileNames.length > 0 && (
+                            <span className="ml-1.5 font-mono text-[10px] px-1.5 py-0.5 rounded bg-zinc-200 dark:bg-zinc-800 text-zinc-800 dark:text-zinc-200">
+                              {pendingDraft.fileNames.length} {pendingDraft.fileNames.length === 1 ? 'file' : 'files'}
+                            </span>
+                          )}
+                        </p>
+                        <p className="font-body text-[11px] text-zinc-600 dark:text-zinc-400 mt-0.5 leading-relaxed">
+                          After quick setup and a 60-second tour, we&apos;ll open your space pre-filled and ready to launch.
+                        </p>
+                      </div>
+                    </div>
+                  )}
                 </>
               )}
 
