@@ -56,8 +56,11 @@ const STREAMING_HOLD_LABELS: Array<{ prefix: string; message: string }> = [
 ];
 
 function normalizeStreamingMarkdown(raw: string, isStreaming?: boolean): string {
-  // Strip any accidental trailing APEX_STATE comment fragment
-  let cleaned = raw.replace(/<!--\s*APEX_STATE:[\s\S]*$/i, '').trimEnd();
+  // Strip any accidental trailing APEX_STATE comment fragment and normalize narrow non-breaking spaces
+  let cleaned = raw
+    .replace(/<!--\s*APEX_STATE:[\s\S]*$/i, '')
+    .replace(/[\u202f\u2009\u00a0]/g, ' ')
+    .trimEnd();
 
   // Convert standard LaTeX delimiters \(...\) and \[...\] to $...$ and $$...$$
   cleaned = cleaned

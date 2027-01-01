@@ -14,6 +14,12 @@ import { RevisionContextPayload, StreamTutorRequest, streamTutorApi } from '../l
 import { prepareImageUpload, PreparedImageUpload } from '../lib/imageUtils';
 import { useVoiceDictation } from '../lib/useVoiceDictation';
 import { MarkdownRenderer } from '../components/MarkdownRenderer';
+import {
+  ApexOwlAvatar,
+  ApexOwlMood,
+  ApexOwlStatusPill,
+  useOwlReactionMood,
+} from '../components/ApexOwlAvatar';
 
 interface TargetedRevisionViewProps {
   workspace: Workspace;
@@ -227,6 +233,18 @@ export function TargetedRevisionView({
   const displayedMissedItems = showAllMissed ? allMissedItems : relevantMissedItems;
   const allMastered = priorities.length > 0 && completedIndices.length >= priorities.length;
   const masteryPercent = priorities.length > 0 ? Math.round((completedIndices.length / priorities.length) * 100) : 0;
+  const owlReaction = useOwlReactionMood();
+  const activeStreamingMsg = streamingMsgId ? messages.find((m) => m.id === streamingMsgId) : undefined;
+  const isThinkingNow = isStreaming && !(activeStreamingMsg?.markdown || '').trim();
+  const revisionOwlMood: ApexOwlMood = owlReaction.mood
+    ? owlReaction.mood
+    : isThinkingNow
+      ? 'thinking'
+      : isStreaming
+        ? 'teaching'
+        : allMastered
+          ? 'celebrating'
+          : 'focused';
 
   // Persist revision session state back onto workspace cleanly
   const persistSession = useCallback(
@@ -998,10 +1016,8 @@ export function TargetedRevisionView({
           {/* Active Focus Strip */}
           {activePriority && (
             <div className="shrink-0 border-b border-light-outline-variant/70 dark:border-dark-outline-variant/70 bg-light-surface-container-lowest/80 dark:bg-dark-surface-container-low/80 px-4 md:px-6 py-2.5 flex flex-wrap items-center justify-between gap-2">
-              <div className="min-w-0 flex items-center gap-2">
-                <span className="material-symbols-outlined text-[18px] text-light-primary dark:text-dark-primary shrink-0" aria-hidden="true">
-                  target
-                </span>
+              <div className="min-w-0 flex items-center gap-2.5">
+                <ApexOwlAvatar mood={revisionOwlMood} size="xs" />
                 <p className="font-body text-body-sm text-light-on-surface dark:text-dark-on-surface truncate">
                   <span className="font-semibold">Focus #{activePriorityIdx + 1}: </span>
                   {activePriority.title}
@@ -1095,17 +1111,36 @@ export function TargetedRevisionView({
                     className="flex flex-col gap-2.5 text-light-on-surface dark:text-dark-on-surface"
                   >
                     {(!msg.markdown || msg.markdown.trim().length === 0) && isCurrentlyStreaming ? (
-                      <div className="rounded-md border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-low px-4 py-3.5 flex items-center gap-3">
-                        <span className="material-symbols-outlined text-[20px] text-light-primary dark:text-dark-primary animate-spin">
-                          progress_activity
-                        </span>
-                        <span className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                          {stageLabel}
-                        </span>
+                      <div className="py-1.5" role="status">
+                        <ApexOwlStatusPill mood="thinking" label={stageLabel} size="sm" />
                       </div>
                     ) : (
-                      <div className="min-w-0">
+                      <div className="min-w-0 flex flex-col gap-2">
+                        <div className="flex items-center gap-2">
+                          <ApexOwlAvatar
+                            mood={
+                              isCurrentlyStreaming
+                                ? 'teaching'
+                                : /\b(mastered|nailed it|great job|well done|spot on)\b/i.test(msg.markdown || '')
+                                  ? 'celebrating'
+                                  : 'focused'
+                            }
+                            size="xs"
+                            decorative
+                          />
+                          <span className="font-label text-xs font-semibold text-light-on-surface dark:text-dark-on-surface">
+                            ApexStudy AI
+                          </span>
+                          <span className="font-body text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                            · Revision Coach
+                          </span>
+                        </div>
                         <MarkdownRenderer content={msg.markdown || ''} isStreaming={isCurrentlyStreaming} />
+                        {isCurrentlyStreaming && (
+                          <div className="pt-1" role="status">
+                            <ApexOwlStatusPill mood="teaching" label="Coaching step by step..." size="xs" />
+                          </div>
+                        )}
                       </div>
                     )}
 
@@ -1146,14 +1181,17 @@ export function TargetedRevisionView({
               {/* All Priorities Mastered Completion Card */}
               {allMastered && !isStreaming && (
                 <section className="rounded-md border border-light-primary/40 dark:border-dark-primary/40 bg-light-surface-container-lowest dark:bg-dark-surface-container-low p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                  <div className="flex flex-col gap-1">
-                    <div className="flex items-center gap-2 text-light-primary dark:text-dark-primary">
-                      <span className="material-symbols-outlined text-[20px]">verified</span>
-                      <h3 className="font-headline text-title-md">All revision priorities mastered</h3>
+                  <div className="flex items-center gap-3.5 min-w-0">
+                    <ApexOwlAvatar mood="celebrating" size="md" />
+                    <div className="flex flex-col gap-1 min-w-0">
+                      <div className="flex items-center gap-2 text-light-primary dark:text-dark-primary">
+                        <span className="material-symbols-outlined text-[20px]">verified</span>
+                        <h3 className="font-headline text-title-md">All revision priorities mastered</h3>
+                      </div>
+                      <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                        You have worked through every weak area from your {scoreSummary} attempt. Retake a fresh practice exam to lock in your score gain.
+                      </p>
                     </div>
-                    <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                      You have worked through every weak area from your {scoreSummary} attempt. Retake a fresh practice exam to lock in your score gain.
-                    </p>
                   </div>
                   <button
                     type="button"
@@ -1254,6 +1292,17 @@ export function TargetedRevisionView({
                   >
                     <span className="material-symbols-outlined text-[18px]">close</span>
                   </button>
+                </div>
+              )}
+
+              {owlReaction.mood && owlReaction.note && (
+                <div className="flex justify-start pl-1" role="status" aria-live="polite">
+                  <ApexOwlStatusPill
+                    mood={owlReaction.mood}
+                    label={owlReaction.note}
+                    size="xs"
+                    className="shadow-sm"
+                  />
                 </div>
               )}
 

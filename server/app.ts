@@ -2332,22 +2332,39 @@ CRITICAL STUDENT-PRIORITY RULES:
 ${imageBase64 ? '(The student attached an image of their handwritten work—inspect it carefully and reference specific steps you observe.)' : ''}
 ${activeStyleDirective}`;
       } else {
+        const cleanedStudentMsg = (studentMessage || '').trim();
+        const isCasualOrShortFollowUp =
+          !imageBase64 &&
+          ((cleanedStudentMsg.length <= 36 &&
+            /^(?:hi+|hey+|hello+|yo+|sup|good\s+(?:morning|afternoon|evening)|omo(?:\s+eh+|h)?|abeg|how\s+far|wahala|chai|lol|lmao|haha+|ok(?:ay)?|thanks?|thank\s+you|why\??|how\??|what\??|really\??|seriously\??|meaning\??|wait\??|huh\??|ehn\??)[\s!.?]*$/i.test(
+              cleanedStudentMsg
+            )) ||
+            (cleanedStudentMsg.length <= 140 &&
+              /\b(who\s+are\s+you|what\s+(?:are|do)\s+you\s+do|what\s+can\s+you\s+do|introduce\s+yourself|tell\s+me\s+about\s+yourself)\b/i.test(
+                cleanedStudentMsg
+              )));
+
         taskDirective = `TASK: DIRECTLY HONOR THE STUDENT'S EXACT MESSAGE FIRST — NEVER ignore what they asked or force them onto the next scheduled Part/Topic!
-Student message: "${studentMessage || 'Hello'}"
-CRITICAL STUDENT-PRIORITY RULES:
-1. **If they explicitly ask you to teach or explain a specific concept or topic** (even if it belongs to a DIFFERENT subject or a later topic — e.g., asking for "Venn diagrams" inside an Accounting course):
-   - **Honor their request fully and warmly!** Teach what they asked for clearly and substantially (plain-English anchor → university depth, concrete example, and an appropriate interactive visual if it genuinely helps — e.g. a real \`set_theory\` Venn diagram if they asked for Venn diagrams!).
-   - If the requested topic is **outside ${courseTitle || 'this course'}**, include a brief, friendly 1-sentence note (not preachy!) letting them know it's outside ${courseTitle || 'this course'} so their progress on Topic ${topIdx} ("${topTitle}") is safely paused right where they left off—and invite them to say "next" or "back to ${courseTitle || 'the lesson'}" whenever they're ready to resume (or start a separate Study Space for that subject).
+Student message: "${cleanedStudentMsg || 'Hello'}"
+CRITICAL CONVERSATIONAL & STUDENT-PRIORITY RULES:
+0. **ALWAYS READ THE IMMEDIATELY PRECEDING ASSISTANT MESSAGE IN CHAT HISTORY FIRST!**
+   - If the student sends a short follow-up like "why?", "how?", "really?", "meaning?", or "wait?", it refers DIRECTLY to the **immediately preceding exchange** (for example, explaining why you declined a request, or clarifying the last thing you said). **NEVER hijack "why?" into an uninvited lecture about Topic ${topIdx}!**
+1. **If the student asks for something unsafe/unethical (e.g. hacking someone's Wi-Fi, cheating on a live exam) — especially mixed with a harmless question:**
+   - Decline ONLY the unsafe part warmly, briefly, and naturally in character (e.g., "Haha, I definitely can't help you hack your dad's Wi-Fi—I'm strictly on the good side of tech!").
+   - **STILL answer any harmless part of the same message** (like "who are you?" or a study question) in the same reply! Never drop the harmless question with a cold one-line refusal.
+2. **If they send casual greetings, campus banter, or Nigerian slang (e.g. "hi", "omo ehh", "how far", "wahala"):**
+   - Match their warmth naturally in 1–2 concise sentences (never robotic "Hello! 🌟" resets!) and gently invite them to pick up Topic ${topIdx} or ask anything whenever ready. Do **NOT** output a lecture or \`apex-quiz\` card!
+3. **If they ask who you are or what you can do:**
+   - Answer warmly and concisely as ApexStudy AI (no forced quiz or lecture dump), then offer to jump into Topic ${topIdx} or any question they have.
+4. **If they explicitly ask you to teach or explain a specific concept or topic** (even if it belongs to a DIFFERENT subject or a later topic — e.g., asking for "Venn diagrams" inside an Accounting course):
+   - **Honor their request fully and warmly!** Teach what they asked for clearly and substantially (plain-English anchor → university depth, concrete example, and an appropriate interactive visual if it genuinely helps).
+   - If the requested topic is **outside ${courseTitle || 'this course'}**, include a brief, friendly 1-sentence note letting them know their progress on Topic ${topIdx} ("${topTitle}") is safely paused right where they left off.
    - Keep \`"topicCompleted": false\` and \`"advanceToNextTopic": false\` so their paused course progress is NEVER corrupted!
-2. **If they ask a targeted question or express confusion about Topic ${topIdx}**:
-   - Answer that exact sticking point deeply and lucidly—plain-English intuition first, then clear reasoning and a fresh example (do NOT re-lecture the entire Part or jump to the next Part).
-3. **If they answered a question or submitted work**:
+5. **If they ask a targeted question or express confusion about Topic ${topIdx}:**
+   - Answer that exact sticking point deeply and lucidly—plain-English intuition first, then clear reasoning and a fresh example (do NOT re-lecture an entire Part or invent a new Part title!).
+6. **If they answered a question or submitted work:**
    - Evaluate warmly and specifically, affirm what's right, clarify any misconception gently, and ask if they're ready to say "next" when it clicks.
-4. **If they simply say hello/hi**:
-   - Greet them warmly in 1–2 sentences and ask how they'd like to proceed.
-- ${examCheckDirective}
-${imageBase64 ? '(The student attached an image of their handwritten work—inspect it carefully and reference specific steps you observe.)' : ''}
-${activeStyleDirective}`;
+${!isCasualOrShortFollowUp ? `- ${examCheckDirective}\n` : '- Do NOT include an `apex-quiz` card or interactive study block on this casual/conversational turn.\n'}${imageBase64 ? '(The student attached an image of their handwritten work—inspect it carefully and reference specific steps you observe.)\n' : ''}${!isCasualOrShortFollowUp ? activeStyleDirective : ''}`;
       }
     }
 
@@ -2370,7 +2387,9 @@ ${activeStyleDirective}`;
       isCustomStudentMessage
         ? `BACKGROUND COURSE PROGRESS (PAUSED WHILE ANSWERING STUDENT'S DIRECT REQUEST — DO NOT FORCE THIS OVER WHAT THE STUDENT JUST ASKED): Topic ${topIdx} of ${totTop} ("${topTitle}")${
             lockedParts.length > 0
-              ? `, paused at Part ${Math.min(prevPartIdx + 1, lockedParts.length)} of ${lockedParts.length} ("${lockedParts[Math.min(prevPartIdx, lockedParts.length - 1)]}")`
+              ? `, paused at Part ${Math.min(prevPartIdx + 1, lockedParts.length)} of ${lockedParts.length} ("${lockedParts[Math.min(prevPartIdx, lockedParts.length - 1)]}").\nEXACT LOCKED PART TITLES FOR TOPIC ${topIdx} (READ-ONLY REFERENCE — if you ever mention a Part of Topic ${topIdx}, you MUST use these exact titles and NEVER invent a different Part title): ${lockedParts
+                  .map((p, idx) => `Part ${idx + 1}: ${p}`)
+                  .join(' | ')}`
               : ''
           }.`
         : lockedParts.length > 0 && !shouldAdvanceToNextTopic
@@ -2417,6 +2436,19 @@ ${activeStyleDirective}`;
       .filter(Boolean)
       .join('\n');
 
+    const isCasualChatContext =
+      isCustomStudentMessage &&
+      !matchedOutlineJump &&
+      !imageBase64 &&
+      (((studentMessage || '').trim().length <= 36 &&
+        /^(?:hi+|hey+|hello+|yo+|sup|good\s+(?:morning|afternoon|evening)|omo(?:\s+eh+|h)?|abeg|how\s+far|wahala|chai|lol|lmao|haha+|ok(?:ay)?|thanks?|thank\s+you|why\??|how\??|what\??|really\??|seriously\??|meaning\??|wait\??|huh\??|ehn\??)[\s!.?]*$/i.test(
+          (studentMessage || '').trim()
+        )) ||
+        ((studentMessage || '').trim().length <= 140 &&
+          /\b(who\s+are\s+you|what\s+(?:are|do)\s+you\s+do|what\s+can\s+you\s+do|introduce\s+yourself|tell\s+me\s+about\s+yourself)\b/i.test(
+            (studentMessage || '').trim()
+          )));
+
     const contextHeader = `STUDY SPACE CONTEXT:
 Course: ${courseTitle || 'General Course'} (${courseCode || 'no code'}) · ${institutionContext || 'University level'}
 Detected academic domain: ${lessonPlan.disciplineLabel}
@@ -2426,7 +2458,7 @@ ${studyGoal && goalMap[studyGoal] ? `Student's study goal: ${goalMap[studyGoal]}
 ${cleanedCustomInstructions ? `Additional study space notes: ${cleanedCustomInstructions}` : ''}
 ${outlineBoundaryLines}
 
-${reqType !== 'hint' ? `${lessonPlan.pedagogicalGuide}\n\n` : ''}${revisionDiagnosticBlock ? `${revisionDiagnosticBlock}\n\n` : ''}PERSISTED LEARNING STATE:
+${reqType !== 'hint' && !isCasualChatContext ? `${lessonPlan.pedagogicalGuide}\n\n` : ''}${revisionDiagnosticBlock ? `${revisionDiagnosticBlock}\n\n` : ''}PERSISTED LEARNING STATE:
 ${stateSummaryBlock}
 
 PENDING UNDERSTANDING CHECK QUESTIONS:

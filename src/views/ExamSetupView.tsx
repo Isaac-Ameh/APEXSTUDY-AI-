@@ -13,6 +13,7 @@ import { PREPARED_COURSES } from '../data/preparedCourses';
 import { generateExamQuestionsApi } from '../lib/api';
 import { FriendlyErrorInfo, classifyAppError } from '../lib/errorHelpers';
 import { SmartErrorBanner } from '../components/SmartErrorBanner';
+import { ApexOwlAvatar } from '../components/ApexOwlAvatar';
 
 function getTopicLearntInfo(topic: OutlineTopic): {
   isLearnt: boolean;
@@ -540,13 +541,18 @@ export function ExamSetupView({
         <div className="md:col-span-7 lg:col-span-8 flex flex-col gap-6 md:gap-7">
           {/* Mode Switch: Full Practice Exam vs Topic Quiz */}
           <section className="flex flex-col gap-3">
-            <h2 className="font-headline text-headline-md md:text-headline-lg text-light-on-surface dark:text-dark-on-surface text-balance">
-              Choose Practice Exam or Topic Quiz
-            </h2>
-            <p className="font-body text-body-sm md:text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant text-pretty max-w-prose">
-              Draws directly from {workspace.courseCode || workspace.title} past questions and generates tightly modeled
-              variations across your selected topics.
-            </p>
+            <div className="flex items-start gap-3">
+              <ApexOwlAvatar mood="focused" size="sm" decorative className="mt-0.5" />
+              <div className="flex flex-col gap-1 min-w-0">
+                <h2 className="font-headline text-headline-md md:text-headline-lg text-light-on-surface dark:text-dark-on-surface text-balance">
+                  Choose Practice Exam or Topic Quiz
+                </h2>
+                <p className="font-body text-body-sm md:text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant text-pretty max-w-prose">
+                  Draws directly from {workspace.courseCode || workspace.title} past questions and generates tightly modeled
+                  variations across your selected topics.
+                </p>
+              </div>
+            </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
               <button

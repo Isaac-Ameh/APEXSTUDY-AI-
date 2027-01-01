@@ -1,8 +1,8 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
-import { AvatarEyeStyle, LearningStyle, StudyGoal, UserAccount } from '../types';
-import { ApexEmblem } from '../components/ApexBrandLogo';
-import { ExpressiveAvatar } from '../components/ExpressiveAvatar';
+import { LearningStyle, StudyGoal, UserAccount } from '../types';
+import { APEXSTUDY_SUPPORT_WHATSAPP_URL, ApexEmblem } from '../components/ApexBrandLogo';
+import { ApexOwlAvatar, ApexOwlMood } from '../components/ApexOwlAvatar';
 import {
   DAILY_GOAL_OPTIONS,
   FACULTY_OPTIONS,
@@ -25,6 +25,7 @@ export interface OnboardingCompletionResult {
   faculty: string;
   department: string;
   studyGoal: StudyGoal;
+  studyGoals?: StudyGoal[];
   learningStyle: LearningStyle;
   starterCourseIds: string[];
   joinedWhatsApp: boolean;
@@ -101,7 +102,12 @@ export function OnboardingView({ user, onComplete }: OnboardingViewProps) {
   const [customFaculty, setCustomFaculty] = useState<string>(isPresetFaculty ? '' : initialFacultyRaw);
   const [department, setDepartment] = useState<string>(user.department || '');
 
-  const [studyGoal, setStudyGoal] = useState<StudyGoal>(user.studyGoal || 'ace_exams');
+  const [studyGoals, setStudyGoals] = useState<StudyGoal[]>(() => {
+    if (Array.isArray(user.studyGoals) && user.studyGoals.length > 0) {
+      return user.studyGoals;
+    }
+    return [user.studyGoal || 'ace_exams'];
+  });
   const [learningStyle, setLearningStyle] = useState<LearningStyle>(
     user.learningStyle || 'step_by_step'
   );
@@ -112,6 +118,9 @@ export function OnboardingView({ user, onComplete }: OnboardingViewProps) {
   const [studyReminderTime, setStudyReminderTime] = useState<string>(
     user.settings?.studyReminderTime || '20:00'
   );
+  const [whatsappPhone, setWhatsappPhone] = useState<string>(user.whatsappPhone || '');
+  const [joinedWhatsApp, setJoinedWhatsApp] = useState<boolean>(Boolean(user.joinedWhatsApp));
+  const autoAdvanceTimerRef = useRef<number | null>(null);
 
   // Optional exam countdown & referral code
   const [showExamDateInput, setShowExamDateInput] = useState(false);
@@ -171,45 +180,80 @@ export function OnboardingView({ user, onComplete }: OnboardingViewProps) {
   const shortLevel = getShortLevelLabel(level);
   const is100Level = isFirstYearLevel(level);
 
-  const companionBubble = useMemo<{ text: string; eyeStyle: AvatarEyeStyle }>(() => {
+  const companionBubble = useMemo<{ text: string; mood: ApexOwlMood }>(() => {
     switch (step) {
       case 1:
         return {
           text: `Hey ${firstName}! Let's set up your study space in 30 seconds. First, which school do you attend?`,
-          eyeStyle: 'happy',
+          mood: 'curious',
         };
       case 2:
         return {
           text: `Nice! Now tell me your level and faculty so we only show courses made for you.`,
-          eyeStyle: 'focused',
+          mood: 'focused',
         };
       case 3:
         return {
-          text: `Got it — ${shortLevel}! What's your main goal this semester?`,
-          eyeStyle: 'starry',
+          text: `Got it — ${shortLevel}! What are your goals this semester? Pick as many as fit you.`,
+          mood: 'focused',
         };
       case 4:
         return {
-          text: `How do you like your AI tutor to explain hard topics?`,
-          eyeStyle: 'glasses',
+          text: `How do you like your AI tutor to explain hard topics? Tap your favorite style.`,
+          mood: 'teaching',
         };
       case 5:
         return {
           text: `Even 10 minutes a day beats overnight reading. Pick your daily target!`,
-          eyeStyle: 'wink',
+          mood: 'encouraging',
         };
       case 6:
         return {
-          text: `Almost done! Add an exam date or invite code if you have one, then we're ready to roll.`,
-          eyeStyle: 'happy',
+          text: `Almost done! Stay connected on WhatsApp if you like, then let's build your study plan.`,
+          mood: agreedToLegal ? 'celebrating' : 'curious',
         };
       default:
         return {
           text: `Putting everything together just for you, ${firstName}...`,
-          eyeStyle: 'starry',
+          mood: buildStage >= 3 ? 'celebrating' : 'thinking',
         };
     }
-  }, [step, firstName, shortLevel]);
+  }, [step, firstName, shortLevel, agreedToLegal, buildStage]);
+
+  useEffect(() => {
+    return () => {
+      if (autoAdvanceTimerRef.current !== null) {
+        window.clearTimeout(autoAdvanceTimerRef.current);
+      }
+    };
+  }, []);
+
+  const clearPendingAutoAdvance = () => {
+    if (autoAdvanceTimerRef.current !== null) {
+      window.clearTimeout(autoAdvanceTimerRef.current);
+      autoAdvanceTimerRef.current = null;
+    }
+  };
+
+  const scheduleAutoAdvance = (targetNextStep: number) => {
+    clearPendingAutoAdvance();
+    autoAdvanceTimerRef.current = window.setTimeout(() => {
+      autoAdvanceTimerRef.current = null;
+      setStepError(null);
+      setDirection(1);
+      setStep(targetNextStep);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }, prefersReducedMotion ? 60 : 210);
+  };
+
+  const toggleStudyGoal = (goalId: StudyGoal) => {
+    setStudyGoals((prev) => {
+      if (prev.includes(goalId)) {
+        return prev.length > 1 ? prev.filter((g) => g !== goalId) : prev;
+      }
+      return [...prev, goalId];
+    });
+  };
 
   const requestBrowserNotifications = async () => {
     if (typeof window === 'undefined' || !('Notification' in window)) {
@@ -225,6 +269,7 @@ export function OnboardingView({ user, onComplete }: OnboardingViewProps) {
   };
 
   const goNext = () => {
+    clearPendingAutoAdvance();
     setStepError(null);
     if (step === 1 && selectedUniPreset === 'Other' && !customInstitution.trim()) {
       setStepError('Please type your university or school name to continue.');
@@ -240,6 +285,7 @@ export function OnboardingView({ user, onComplete }: OnboardingViewProps) {
   };
 
   const goBack = () => {
+    clearPendingAutoAdvance();
     setStepError(null);
     setDirection(-1);
     setStep((s) => Math.max(1, s - 1));
@@ -265,16 +311,19 @@ export function OnboardingView({ user, onComplete }: OnboardingViewProps) {
       : `${level} · ${effectiveFaculty}`;
     const cleanExamCode = examCourseCode.trim().toUpperCase();
 
+    const primaryStudyGoal: StudyGoal = studyGoals[0] || 'ace_exams';
+
     const payload: OnboardingCompletionResult = {
       institution: effectiveInstitution,
       studyLevel: combinedStudyLevel,
       faculty: effectiveFaculty,
       department: department.trim(),
-      studyGoal,
+      studyGoal: primaryStudyGoal,
+      studyGoals,
       learningStyle,
       starterCourseIds: [],
-      joinedWhatsApp: Boolean(user.joinedWhatsApp),
-      whatsappPhone: user.whatsappPhone || '',
+      joinedWhatsApp,
+      whatsappPhone: whatsappPhone.trim(),
       studyReminderEnabled,
       studyReminderTime,
       studyReminderTimezone: detectBrowserTimezone(),
@@ -377,39 +426,18 @@ export function OnboardingView({ user, onComplete }: OnboardingViewProps) {
 
       {/* Main Step Stage */}
       <main className="flex-1 w-full max-w-2xl mx-auto px-4 md:px-6 pt-6 pb-28 flex flex-col">
-        {/* Duolingo-Style Companion Bubble */}
+        {/* ApexStudy AI Owl Companion Bubble (always synced to active step) */}
         {step <= TOTAL_INPUT_STEPS && (
-          <motion.div
-            key={`companion-${step}`}
-            initial={prefersReducedMotion ? false : { opacity: 0, y: 8 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.2 }}
-            className="mb-6 flex items-center gap-3.5"
-          >
-            <motion.div
-              animate={prefersReducedMotion ? undefined : { y: [0, -3, 0] }}
-              transition={{ duration: 2.8, repeat: Infinity, ease: 'easeInOut' }}
-              className="shrink-0"
-            >
-              <ExpressiveAvatar
-                fullName={user.fullName || firstName}
-                initials={user.initials || 'AS'}
-                config={{
-                  eyeStyle: companionBubble.eyeStyle,
-                  orbStyle: 'cobalt',
-                  ringColor: 'cobalt',
-                  moodReactive: true,
-                }}
-                size="md"
-                interactive
-              />
-            </motion.div>
+          <div className="mb-6 flex items-center gap-3.5">
+            <div className="shrink-0">
+              <ApexOwlAvatar mood={companionBubble.mood} size="md" />
+            </div>
             <div className="relative flex-1 rounded-2xl border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-[#0D0D10] px-4 py-3">
               <p className="font-body text-sm md:text-[15px] text-light-on-surface dark:text-dark-on-surface leading-relaxed">
                 {companionBubble.text}
               </p>
             </div>
-          </motion.div>
+          </div>
         )}
 
         <AnimatePresence mode="wait" initial={false}>
@@ -438,6 +466,11 @@ export function OnboardingView({ user, onComplete }: OnboardingViewProps) {
                       onClick={() => {
                         setSelectedUniPreset(uni);
                         setStepError(null);
+                        if (uni !== 'Other') {
+                          scheduleAutoAdvance(2);
+                        } else {
+                          clearPendingAutoAdvance();
+                        }
                       }}
                       className={`min-h-[52px] px-4 py-3 rounded-xl border-2 text-left font-label text-sm transition-colors flex items-center justify-between gap-2 ${
                         active
@@ -593,19 +626,25 @@ export function OnboardingView({ user, onComplete }: OnboardingViewProps) {
               transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
               className="flex flex-col gap-4"
             >
-              <h1 className="font-headline text-headline-md md:text-headline-lg text-light-on-surface dark:text-dark-on-surface text-balance">
-                What is your main goal this semester?
-              </h1>
+              <div className="flex flex-col gap-1">
+                <h1 className="font-headline text-headline-md md:text-headline-lg text-light-on-surface dark:text-dark-on-surface text-balance">
+                  What are your goals this semester?
+                </h1>
+                <p className="font-body text-xs sm:text-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                  Select all that apply · {studyGoals.length} selected
+                </p>
+              </div>
 
               <div className="flex flex-col gap-3">
                 {STUDY_GOAL_OPTIONS.map((option) => {
-                  const active = studyGoal === option.id;
+                  const active = studyGoals.includes(option.id);
                   return (
                     <motion.button
                       key={option.id}
                       type="button"
+                      aria-pressed={active}
                       whileTap={prefersReducedMotion ? undefined : { scale: 0.985 }}
-                      onClick={() => setStudyGoal(option.id)}
+                      onClick={() => toggleStudyGoal(option.id)}
                       className={`p-4 rounded-2xl border-2 text-left flex items-center gap-4 transition-colors ${
                         active
                           ? 'border-light-primary dark:border-dark-primary bg-light-primary/8 dark:bg-dark-primary/15'
@@ -631,11 +670,16 @@ export function OnboardingView({ user, onComplete }: OnboardingViewProps) {
                           {option.description}
                         </div>
                       </div>
-                      {active && (
-                        <span className="material-symbols-outlined text-[22px] text-light-primary dark:text-dark-primary shrink-0">
-                          check_circle
-                        </span>
-                      )}
+                      <span
+                        className={`material-symbols-outlined text-[22px] shrink-0 transition-colors ${
+                          active
+                            ? 'text-light-primary dark:text-dark-primary'
+                            : 'text-light-outline-variant dark:text-dark-outline-variant'
+                        }`}
+                        aria-hidden="true"
+                      >
+                        {active ? 'check_circle' : 'radio_button_unchecked'}
+                      </span>
                     </motion.button>
                   );
                 })}
@@ -665,7 +709,10 @@ export function OnboardingView({ user, onComplete }: OnboardingViewProps) {
                       key={option.id}
                       type="button"
                       whileTap={prefersReducedMotion ? undefined : { scale: 0.985 }}
-                      onClick={() => setLearningStyle(option.id)}
+                      onClick={() => {
+                        setLearningStyle(option.id);
+                        scheduleAutoAdvance(5);
+                      }}
                       className={`p-4 rounded-2xl border-2 text-left flex items-center gap-4 transition-colors ${
                         active
                           ? 'border-light-primary dark:border-dark-primary bg-light-primary/8 dark:bg-dark-primary/15'
@@ -842,6 +889,64 @@ export function OnboardingView({ user, onComplete }: OnboardingViewProps) {
                 </div>
               </div>
 
+              {/* WhatsApp Phone Number & Community Group */}
+              <div className="rounded-2xl border border-light-outline-variant dark:border-dark-outline-variant bg-white dark:bg-[#0B0B0E] p-4 flex flex-col gap-3.5">
+                <div className="flex flex-col gap-1">
+                  <label
+                    htmlFor="onboarding-whatsapp-phone"
+                    className="font-label text-sm text-light-on-surface dark:text-dark-on-surface flex items-center gap-2"
+                  >
+                    <span className="material-symbols-outlined text-[18px] text-light-primary dark:text-dark-primary" aria-hidden="true">
+                      chat
+                    </span>
+                    <span>WhatsApp number</span>
+                    <span className="font-body text-xs font-normal text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                      (optional)
+                    </span>
+                  </label>
+                  <p className="font-body text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                    Get exam alerts, past-question drops, and direct support when you need help.
+                  </p>
+                  <input
+                    id="onboarding-whatsapp-phone"
+                    type="tel"
+                    inputMode="tel"
+                    autoComplete="tel"
+                    value={whatsappPhone}
+                    onChange={(e) => setWhatsappPhone(e.target.value)}
+                    placeholder="e.g. 0801 234 5678"
+                    className="mt-1 min-h-[46px] w-full rounded-xl border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-black px-3.5 py-2 font-body text-sm text-light-on-surface dark:text-dark-on-surface focus:border-light-primary dark:focus:border-dark-primary focus:outline-none"
+                  />
+                </div>
+
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pt-2.5 border-t border-light-outline-variant/60 dark:border-dark-outline-variant/60">
+                  <div className="min-w-0">
+                    <p className="font-label text-sm text-light-on-surface dark:text-dark-on-surface">
+                      ApexStudy AI WhatsApp Community
+                    </p>
+                    <p className="font-body text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                      Join fellow students for study tips, new course drops &amp; exam prep updates.
+                    </p>
+                  </div>
+                  <a
+                    href={APEXSTUDY_SUPPORT_WHATSAPP_URL}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    onClick={() => setJoinedWhatsApp(true)}
+                    className={`min-h-[42px] px-4 py-2 rounded-full font-label text-xs sm:text-sm inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 transition-colors ${
+                      joinedWhatsApp
+                        ? 'border border-emerald-500/50 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400'
+                        : 'bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary hover:opacity-90'
+                    }`}
+                  >
+                    <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
+                      {joinedWhatsApp ? 'check_circle' : 'groups'}
+                    </span>
+                    <span>{joinedWhatsApp ? 'Joined WhatsApp Group' : 'Join WhatsApp Group'}</span>
+                  </a>
+                </div>
+              </div>
+
               {/* Optional Collapsible Extras */}
               <div className="flex flex-col gap-2.5">
                 <div className="rounded-2xl border border-light-outline-variant dark:border-dark-outline-variant bg-white dark:bg-[#0B0B0E] overflow-hidden">
@@ -994,26 +1099,7 @@ export function OnboardingView({ user, onComplete }: OnboardingViewProps) {
               transition={{ duration: 0.28, ease: [0.16, 1, 0.3, 1] }}
               className="flex-1 flex flex-col items-center justify-center text-center gap-6 py-8"
             >
-              <motion.div
-                animate={
-                  prefersReducedMotion
-                    ? undefined
-                    : { scale: [1, 1.07, 1], rotate: [0, -2, 2, 0] }
-                }
-                transition={{ duration: 2, repeat: Infinity, ease: 'easeInOut' }}
-              >
-                <ExpressiveAvatar
-                  fullName={user.fullName || firstName}
-                  initials={user.initials || 'AS'}
-                  config={{
-                    eyeStyle: 'starry',
-                    orbStyle: 'cobalt',
-                    ringColor: 'cobalt',
-                    moodReactive: true,
-                  }}
-                  size="xl"
-                />
-              </motion.div>
+              <ApexOwlAvatar mood={buildStage >= 3 ? 'celebrating' : 'thinking'} size="lg" />
 
               <div className="flex flex-col gap-1.5 max-w-md">
                 <h1 className="font-headline text-headline-md md:text-headline-lg text-light-on-surface dark:text-dark-on-surface">
@@ -1066,7 +1152,7 @@ export function OnboardingView({ user, onComplete }: OnboardingViewProps) {
         )}
       </main>
 
-      {/* Comfortable Thumb-Zone Bottom CTA Bar */}
+      {/* Comfortable Thumb-Zone Bottom CTA Bar (auto-advancing single-pick steps stay ultra clean) */}
       {step <= TOTAL_INPUT_STEPS && (
         <div className="fixed bottom-0 inset-x-0 z-20 bg-white/95 dark:bg-black/95 backdrop-blur-md border-t border-light-outline-variant/75 dark:border-dark-outline-variant/75 pb-[env(safe-area-inset-bottom)]">
           <div className="max-w-2xl mx-auto px-4 md:px-6 py-3 flex items-center justify-between gap-3">
@@ -1082,7 +1168,15 @@ export function OnboardingView({ user, onComplete }: OnboardingViewProps) {
               <div />
             )}
 
-            {step < TOTAL_INPUT_STEPS ? (
+            {step === 1 && selectedUniPreset !== 'Other' ? (
+              <span className="font-body text-xs sm:text-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                Tap your school to continue
+              </span>
+            ) : step === 4 ? (
+              <span className="font-body text-xs sm:text-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                Tap a teaching style to continue
+              </span>
+            ) : step < TOTAL_INPUT_STEPS ? (
               <motion.button
                 type="button"
                 whileTap={prefersReducedMotion ? undefined : { scale: 0.98 }}

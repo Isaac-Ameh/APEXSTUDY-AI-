@@ -32,6 +32,7 @@ export interface OnboardingProfile {
   faculty?: string;
   department?: string;
   studyGoal?: StudyGoal;
+  studyGoals?: StudyGoal[];
   learningStyle?: LearningStyle;
   joinedWhatsApp?: boolean;
   whatsappPhone?: string;
@@ -198,6 +199,7 @@ export interface UserAccount {
   faculty?: string;
   department?: string;
   studyGoal?: StudyGoal;
+  studyGoals?: StudyGoal[];
   learningStyle?: LearningStyle;
   onboardingCompleted?: boolean;
   joinedWhatsApp?: boolean;

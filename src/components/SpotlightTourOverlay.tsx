@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { AppView } from '../types';
 import { ApexEmblem } from './ApexBrandLogo';
+import { ApexOwlAvatar, ApexOwlMood } from './ApexOwlAvatar';
 
 export interface SpotlightTourStep {
   id: string;
@@ -536,9 +537,24 @@ export function SpotlightTourOverlay({
                 transition={{ duration: 0.14 }}
                 className="flex flex-col gap-3 py-1"
               >
-                <div className="w-11 h-11 rounded-xl bg-white text-zinc-950 inline-flex items-center justify-center shrink-0">
-                  <span className="material-symbols-outlined text-[22px]" aria-hidden="true">
-                    {slide.icon}
+                <div className="flex items-center gap-3">
+                  <ApexOwlAvatar
+                    mood={
+                      (storyIdx === 0
+                        ? 'curious'
+                        : storyIdx === 1
+                          ? 'teaching'
+                          : storyIdx === 2
+                            ? 'focused'
+                            : 'celebrating') as ApexOwlMood
+                    }
+                    size="md"
+                  />
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.06] px-3 py-1 font-label text-[11px] text-zinc-200">
+                    <span className="material-symbols-outlined text-[14px] text-amber-400" aria-hidden="true">
+                      {slide.icon}
+                    </span>
+                    <span>ApexStudy AI</span>
                   </span>
                 </div>
 
@@ -758,14 +774,22 @@ export function SpotlightTourOverlay({
               <TourIllustration kind={currentStep.illustration} />
             </div>
 
-            {/* Plain-English Title & Explanation */}
-            <div className="flex flex-col gap-1">
-              <h2 className="font-headline text-base font-bold text-white leading-snug">
-                {currentStep.title}
-              </h2>
-              <p className="font-body text-xs sm:text-sm text-zinc-300 leading-relaxed">
-                {currentStep.body}
-              </p>
+            {/* Plain-English Title & Explanation with Owl Tour Guide */}
+            <div className="flex items-start gap-2.5">
+              <ApexOwlAvatar
+                mood={isLast ? 'celebrating' : safeIdx === 0 ? 'curious' : 'teaching'}
+                size="sm"
+                decorative
+                className="mt-0.5"
+              />
+              <div className="flex flex-col gap-1 min-w-0">
+                <h2 className="font-headline text-base font-bold text-white leading-snug">
+                  {currentStep.title}
+                </h2>
+                <p className="font-body text-xs sm:text-sm text-zinc-300 leading-relaxed">
+                  {currentStep.body}
+                </p>
+              </div>
             </div>
 
             {/* Action Buttons Row */}

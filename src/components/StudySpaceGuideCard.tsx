@@ -1,4 +1,5 @@
 import { memo, useState } from 'react';
+import { ApexOwlAvatar } from './ApexOwlAvatar';
 
 interface StudySpaceGuideCardProps {
   onDismiss: () => void;
@@ -100,13 +101,8 @@ export const StudySpaceGuideCard = memo(function StudySpaceGuideCard({
     >
       {/* Header */}
       <div className="flex items-start sm:items-center justify-between gap-2.5 border-b border-light-outline-variant/60 dark:border-dark-outline-variant/60 pb-2.5">
-        <div className="flex items-start sm:items-center gap-2 min-w-0">
-          <span
-            className="material-symbols-outlined text-[20px] text-light-primary dark:text-dark-primary shrink-0 mt-0.5 sm:mt-0"
-            aria-hidden="true"
-          >
-            help
-          </span>
+        <div className="flex items-start sm:items-center gap-2.5 min-w-0">
+          <ApexOwlAvatar mood="curious" size="sm" decorative className="mt-0.5 sm:mt-0" />
           <div className="min-w-0">
             <h2 className="font-headline text-headline-sm text-light-on-surface dark:text-dark-on-surface leading-snug">
               How your Study Space works

@@ -24,6 +24,12 @@ import { SmartErrorBanner } from '../components/SmartErrorBanner';
 import { StudySpaceGuideCard } from '../components/StudySpaceGuideCard';
 import { TopicVideoPanel } from '../components/TopicVideoPanel';
 import { VisualStorySlides } from '../components/VisualStorySlides';
+import {
+  ApexOwlAvatar,
+  ApexOwlMood,
+  ApexOwlStatusPill,
+  useOwlReactionMood,
+} from '../components/ApexOwlAvatar';
 import { stopGlobalSpeech, useSpeechReader } from '../lib/speechReader';
 import { getWorkspaceFlashcardStats } from '../lib/flashcards';
 
@@ -124,6 +130,55 @@ interface MessageRowProps {
   onSimplifyLesson: (topicTitle?: string) => void;
 }
 
+function isShortRefusalText(content: string): boolean {
+  const trimmed = content.trim();
+  if (!trimmed || trimmed.length > 260) return false;
+  return /\b(can'?t help with that|cannot help with that|can'?t assist with|unable to help with|won'?t be able to help)\b/i.test(
+    trimmed
+  );
+}
+
+function isSubstantiveLessonReply(content: string): boolean {
+  const trimmed = content.trim();
+  if (!trimmed || isShortRefusalText(trimmed)) return false;
+  // Interactive study blocks or explicit markdown headings always indicate real teaching content
+  if (/```apex-(?:quiz|visual|3d|flashcards|timeline|compare|case|trace|proof|diagram|callout)\b/i.test(trimmed)) {
+    return true;
+  }
+  if (/^#{1,4}\s+\S/m.test(trimmed) && trimmed.length >= 260) {
+    // Exclude brief "Who I Am / What I Can Do" meta intros from showing Visual Slides / Watch Video
+    if (/\bwho i am\b/i.test(trimmed) && /\bwhat i can do\b/i.test(trimmed)) {
+      return false;
+    }
+    return true;
+  }
+  // Longer structured teaching explanations (multi-paragraph / bulleted breakdown)
+  const hasStructuredList = /(?:^|\n)\s*(?:[-*•]|\d+\.)\s+\S/.test(trimmed);
+  if (hasStructuredList && trimmed.length >= 340 && !/\bwhat i can do\b/i.test(trimmed)) {
+    return true;
+  }
+  return trimmed.length >= 520 && !/\bwho i am\b/i.test(trimmed);
+}
+
+function inferTutorMessageOwlMood(
+  content: string,
+  actionUsed?: string,
+  status?: string,
+  isSpeaking?: boolean
+): ApexOwlMood {
+  if (status === 'streaming' && !content.trim()) return 'thinking';
+  if (status === 'streaming' || isSpeaking) return 'teaching';
+  if (isShortRefusalText(content)) return 'encouraging';
+  if (
+    actionUsed === 'ADVANCE' ||
+    /\b(congratulations|well done|nailed it|spot on|great job|all topics completed)\b/i.test(content)
+  ) {
+    return 'celebrating';
+  }
+  if (isSubstantiveLessonReply(content)) return 'teaching';
+  return 'curious';
+}
+
 const ConversationMessageRow = memo(function ConversationMessageRow({
   msg,
   workspace,
@@ -169,6 +224,17 @@ const ConversationMessageRow = memo(function ConversationMessageRow({
     const firstTopic = workspace.topics[0];
     return (
       <article className="flex flex-col gap-4 md:gap-6 min-w-0">
+        <div className="flex flex-col items-center text-center gap-2.5 pt-1 pb-0.5">
+          <ApexOwlAvatar mood="curious" size="lg" />
+          <div className="flex flex-col gap-0.5">
+            <h2 className="font-headline text-headline-sm sm:text-headline-md text-light-on-surface dark:text-dark-on-surface tracking-tight">
+              Ask anything about {workspace.courseCode || workspace.title}
+            </h2>
+            <p className="font-label text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
+              Your ApexStudy AI tutor · ready to teach step by step
+            </p>
+          </div>
+        </div>
         <p className="font-body text-body-md md:text-body-lg text-light-on-surface dark:text-dark-on-surface text-pretty max-w-prose leading-[1.65] md:leading-[1.7]">
           {msg.text}
         </p>
@@ -422,45 +488,56 @@ const ConversationMessageRow = memo(function ConversationMessageRow({
       hasNextTopic &&
       (msg.actionUsed === 'ADVANCE' || (activeTopicObj?.status === 'completed' && !hasPendingCheck));
     const modelAnswers = msg.checkModelAnswers || [];
+    const isSubstantiveLesson = isSubstantiveLessonReply(content);
+    const isRefusalReply = isShortRefusalText(content);
+    const tutorMsgMood = inferTutorMessageOwlMood(content, msg.actionUsed, status, speech.isSpeaking);
 
     return (
-      <article className="flex flex-col gap-3.5 md:gap-4 min-w-0">
+      <article className="flex flex-col gap-3 md:gap-3.5 min-w-0">
         {isThinking ? (
-          <div className="flex items-center gap-3 text-light-on-surface-variant dark:text-dark-on-surface-variant py-2" role="status">
-            <span className="material-symbols-outlined text-[18px] text-light-primary dark:text-dark-primary animate-spin" aria-hidden="true">
-              progress_activity
-            </span>
-            <span className="font-body text-body-sm">{stageLabels[loadingStage]}</span>
+          <div className="py-1.5" role="status">
+            <ApexOwlStatusPill mood="thinking" label={stageLabels[loadingStage]} size="sm" />
           </div>
-        ) : showVisualSlides && status === 'complete' ? (
-          <VisualStorySlides
-            messageId={msg.id}
-            markdown={content}
-            topicTitle={activeTopicObj?.title || workspace.title}
-            isStreaming={isStreaming}
-            onExitSlides={() => setShowVisualSlides(false)}
-            onOpenVideos={onOpenVideoDrawer}
-            onSimplifyEvenMore={() => {
-              setShowVisualSlides(false);
-              onSimplifyLesson(activeTopicObj?.title);
-            }}
-          />
         ) : (
-          <MarkdownRenderer content={content} isStreaming={status === 'streaming'} />
+          <>
+            <div className="flex items-center gap-2">
+              <ApexOwlAvatar mood={tutorMsgMood} size="xs" decorative />
+              <span className="font-label text-xs font-semibold text-light-on-surface dark:text-dark-on-surface">
+                ApexStudy AI
+              </span>
+            </div>
+            {showVisualSlides && status === 'complete' ? (
+              <VisualStorySlides
+                messageId={msg.id}
+                markdown={content}
+                topicTitle={activeTopicObj?.title || workspace.title}
+                isStreaming={isStreaming}
+                onExitSlides={() => setShowVisualSlides(false)}
+                onOpenVideos={onOpenVideoDrawer}
+                onSimplifyEvenMore={() => {
+                  setShowVisualSlides(false);
+                  onSimplifyLesson(activeTopicObj?.title);
+                }}
+              />
+            ) : (
+              <MarkdownRenderer content={content} isStreaming={status === 'streaming'} />
+            )}
+          </>
         )}
 
         {status === 'streaming' && content.length > 0 && (
-          <div className="flex items-center gap-2 text-light-on-surface-variant dark:text-dark-on-surface-variant pt-1" role="status">
-            <span className="material-symbols-outlined text-[16px] text-light-primary dark:text-dark-primary animate-spin" aria-hidden="true">
-              progress_activity
-            </span>
-            <span className="font-body text-body-sm">
-              {loadingStage === 'generating_3d' ||
-              loadingStage === 'generating_visual' ||
-              loadingStage === 'generating_interactive'
-                ? stageLabels[loadingStage]
-                : 'Streaming explanation...'}
-            </span>
+          <div className="pt-1.5" role="status">
+            <ApexOwlStatusPill
+              mood="teaching"
+              label={
+                loadingStage === 'generating_3d' ||
+                loadingStage === 'generating_visual' ||
+                loadingStage === 'generating_interactive'
+                  ? stageLabels[loadingStage]
+                  : 'Explaining step by step...'
+              }
+              size="xs"
+            />
           </div>
         )}
 
@@ -569,7 +646,7 @@ const ConversationMessageRow = memo(function ConversationMessageRow({
                   </div>
                 )}
               </div>
-            ) : (msg.usedGeneralKnowledge || workspace.materials.length === 0) && content.length > 140 ? (
+            ) : (msg.usedGeneralKnowledge || workspace.materials.length === 0) && isSubstantiveLesson ? (
               <div className="inline-flex flex-wrap items-center gap-2 self-start rounded-full border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container/60 dark:bg-dark-surface-container/70 px-3 py-1 text-light-on-surface-variant dark:text-dark-on-surface-variant font-body text-xs">
                 <span className="w-2 h-2 rounded-full border border-current shrink-0" aria-hidden="true" />
                 <span>
@@ -584,7 +661,7 @@ const ConversationMessageRow = memo(function ConversationMessageRow({
             {/* Tutor Message Utility Bar: Visual Slides, Listen, Watch Video, Copy, Regenerate, Report */}
             <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center justify-between gap-2.5 min-w-0">
               <div className="flex flex-wrap items-center gap-2 min-w-0">
-                {content.length >= 160 && (
+                {isSubstantiveLesson && (
                   <button
                     type="button"
                     onClick={() => {
@@ -604,7 +681,7 @@ const ConversationMessageRow = memo(function ConversationMessageRow({
                   </button>
                 )}
 
-                {speech.supported && content.length >= 40 && !showVisualSlides && (
+                {speech.supported && !isRefusalReply && content.length >= 140 && !showVisualSlides && (
                   <div className="inline-flex items-center gap-1">
                     <button
                       type="button"
@@ -615,9 +692,13 @@ const ConversationMessageRow = memo(function ConversationMessageRow({
                           : 'border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface hover:border-light-primary'
                       }`}
                     >
-                      <span className="material-symbols-outlined text-[15px]" aria-hidden="true">
-                        {speech.isSpeaking ? 'pause_circle' : 'volume_up'}
-                      </span>
+                      {speech.isSpeaking ? (
+                        <ApexOwlAvatar mood="teaching" size="xs" decorative className="!w-5 !h-5" />
+                      ) : (
+                        <span className="material-symbols-outlined text-[15px]" aria-hidden="true">
+                          volume_up
+                        </span>
+                      )}
                       <span>
                         {speech.isSpeaking ? 'Pause audio' : speech.isPaused ? 'Resume' : 'Listen'}
                       </span>
@@ -650,7 +731,7 @@ const ConversationMessageRow = memo(function ConversationMessageRow({
                   </div>
                 )}
 
-                {content.length >= 160 && (
+                {isSubstantiveLesson && (
                   <button
                     type="button"
                     onClick={onOpenVideoDrawer}
@@ -1016,9 +1097,7 @@ const ConversationMessageRow = memo(function ConversationMessageRow({
   if (msg.kind === 'hint') {
     return (
       <div className="rounded-md bg-light-secondary-container text-light-on-secondary-container px-4 py-3.5 md:px-5 md:py-4 flex items-start gap-3">
-        <span className="material-symbols-outlined text-[20px] shrink-0 mt-0.5" aria-hidden="true">
-          lightbulb
-        </span>
+        <ApexOwlAvatar mood="encouraging" size="xs" decorative className="mt-0.5" />
         <p className="font-body text-body-md">{msg.text}</p>
       </div>
     );
@@ -1038,9 +1117,12 @@ const ConversationMessageRow = memo(function ConversationMessageRow({
 
         <div className="rounded-md bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-4 md:p-6 flex flex-col gap-3.5 md:gap-4">
           <header className="flex flex-wrap items-center justify-between gap-2 md:gap-3">
-            <h2 className="font-headline text-headline-sm text-light-on-surface dark:text-dark-on-surface">
-              Feedback on your check
-            </h2>
+            <div className="flex items-center gap-2.5 min-w-0">
+              <ApexOwlAvatar mood={ev.passed ? 'celebrating' : 'encouraging'} size="sm" decorative />
+              <h2 className="font-headline text-headline-sm text-light-on-surface dark:text-dark-on-surface">
+                Feedback on your check
+              </h2>
+            </div>
             <span
               className={
                 ev.passed
@@ -1290,6 +1372,21 @@ export function LearningWorkspaceView({
   const currentTopic = workspace.topics[workspace.currentTopicIndex] || workspace.topics[0];
   const allTopicsCompleted = workspace.topics.length > 0 && workspace.topics.every((t) => t.status === 'completed');
   const hasLessonStarted = workspace.messages.some((m) => m.kind !== 'orientation');
+  const owlReaction = useOwlReactionMood();
+  const latestMessage = workspace.messages[workspace.messages.length - 1];
+  const isThinkingNow =
+    isStreaming &&
+    latestMessage?.kind === 'tutor_stream' &&
+    !(latestMessage.markdown || latestMessage.text || '').trim();
+  const liveOwlMood: ApexOwlMood = owlReaction.mood
+    ? owlReaction.mood
+    : isThinkingNow
+      ? 'thinking'
+      : isStreaming
+        ? 'teaching'
+        : allTopicsCompleted
+          ? 'celebrating'
+          : 'curious';
 
   const currentTopicParts = currentTopic?.parts || [];
   const activePartIdx =
@@ -1300,8 +1397,11 @@ export function LearningWorkspaceView({
     currentTopicParts[activePartIdx] || currentTopic?.title || workspace.title;
 
   const currentTopicLearntSet = useMemo(() => {
-    const set = new Set<number>(Array.isArray(currentTopic?.completedParts) ? currentTopic.completedParts : []);
-    if (!currentTopic) return set;
+    const set = new Set<number>();
+    if (!currentTopic || currentTopic.status === 'not_started') return set;
+    if (Array.isArray(currentTopic.completedParts)) {
+      currentTopic.completedParts.forEach((p) => set.add(p));
+    }
     const total = currentTopicParts.length;
     if (currentTopic.status === 'completed') {
       if (total > 0) {
@@ -1309,7 +1409,11 @@ export function LearningWorkspaceView({
       } else {
         set.add(0);
       }
-    } else if (typeof currentTopic.currentPartIndex === 'number' && currentTopic.currentPartIndex > 0) {
+    } else if (
+      !Array.isArray(currentTopic.completedParts) &&
+      typeof currentTopic.currentPartIndex === 'number' &&
+      currentTopic.currentPartIndex > 0
+    ) {
       for (let i = 0; i < currentTopic.currentPartIndex; i++) {
         set.add(i);
       }
@@ -1702,10 +1806,26 @@ export function LearningWorkspaceView({
                 ? Math.min(88, Math.round(((nextPartIndex + 1) / nextParts.length) * 85))
                 : undefined;
 
+            const isCasualChatTurn =
+              request.requestType === 'chat' &&
+              !streamStateMeta.topicCompleted &&
+              !streamStateMeta.advanceToNextTopic &&
+              !streamStateMeta.evaluationPassed &&
+              !isSubstantiveLessonReply(accumulatedMarkdown);
+
+            if (isCasualChatTurn) {
+              return t;
+            }
+
             const mergedCompletedParts = new Set<number>(
               Array.isArray(t.completedParts) ? t.completedParts : []
             );
-            if (typeof nextPartIndex === 'number' && nextPartIndex > 0) {
+            const shouldAdvancePartCompletion =
+              request.requestType === 'lesson' ||
+              Boolean(streamStateMeta.evaluationPassed) ||
+              Boolean(streamStateMeta.topicCompleted) ||
+              Boolean(streamStateMeta.advanceToNextTopic);
+            if (shouldAdvancePartCompletion && typeof nextPartIndex === 'number' && nextPartIndex > 0) {
               for (let p = 0; p < nextPartIndex; p++) {
                 mergedCompletedParts.add(p);
               }
@@ -2345,6 +2465,8 @@ export function LearningWorkspaceView({
       const resetTopics = latest.topics.map((t) => ({
         ...t,
         status: 'not_started' as const,
+        currentPartIndex: 0,
+        completedParts: [],
         masteryPercent: undefined,
       }));
       return {
@@ -3760,16 +3882,19 @@ export function LearningWorkspaceView({
         {/* Returning-session continuation strip (only shown when returning to an existing workspace) */}
         {showReturnBanner && hasLessonStarted && (
           <div className="rounded-md bg-light-surface-container-low dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant px-4 py-3.5 md:px-5 md:py-4 flex flex-wrap items-center justify-between gap-3">
-            <div className="flex flex-col gap-0.5 min-w-0">
-              <span className="font-label text-label-md text-light-primary dark:text-dark-primary">
-                Welcome back
-              </span>
-              <p className="font-body text-body-sm text-light-on-surface dark:text-dark-on-surface">
-                {workspace.pendingCheckQuestions.length > 0
-                  ? `You have an understanding check waiting on Topic ${workspace.currentTopicIndex + 1}: ${currentTopic?.title}.`
-                  : workspace.learningState?.lastSessionSummary ||
-                    `Picking up at Topic ${workspace.currentTopicIndex + 1}: ${currentTopic?.title}.`}
-              </p>
+            <div className="flex items-center gap-3 min-w-0">
+              <ApexOwlAvatar mood="curious" size="sm" decorative />
+              <div className="flex flex-col gap-0.5 min-w-0">
+                <span className="font-label text-label-md text-light-primary dark:text-dark-primary">
+                  Welcome back
+                </span>
+                <p className="font-body text-body-sm text-light-on-surface dark:text-dark-on-surface">
+                  {workspace.pendingCheckQuestions.length > 0
+                    ? `You have an understanding check waiting on Topic ${workspace.currentTopicIndex + 1}: ${currentTopic?.title}.`
+                    : workspace.learningState?.lastSessionSummary ||
+                      `Picking up at Topic ${workspace.currentTopicIndex + 1}: ${currentTopic?.title}.`}
+                </p>
+              </div>
             </div>
             <div className="flex items-center gap-2 shrink-0">
               <button
@@ -3832,11 +3957,14 @@ export function LearningWorkspaceView({
 
         {allTopicsCompleted && !workspace.messages.some((m) => m.kind === 'course_complete') && (
           <article className="rounded-md bg-light-surface-container-low dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant p-4 md:p-6 flex flex-wrap items-center justify-between gap-3 md:gap-4">
-            <div className="flex flex-col gap-1 min-w-0">
-              <span className="font-headline text-headline-sm text-light-on-surface dark:text-dark-on-surface">All topics completed</span>
-              <span className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                Ready for a timed Practice Exam? You can also revisit any topic in the Outline.
-              </span>
+            <div className="flex items-center gap-3.5 min-w-0">
+              <ApexOwlAvatar mood="celebrating" size="md" />
+              <div className="flex flex-col gap-1 min-w-0">
+                <span className="font-headline text-headline-sm text-light-on-surface dark:text-dark-on-surface">All topics completed</span>
+                <span className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                  Ready for a timed Practice Exam? You can also revisit any topic in the Outline.
+                </span>
+              </div>
             </div>
             <button
               type="button"
@@ -3915,6 +4043,17 @@ export function LearningWorkspaceView({
                   </span>
                 </button>
               </div>
+            </div>
+          )}
+
+          {owlReaction.mood && owlReaction.note && (
+            <div className="flex justify-start pl-1" role="status" aria-live="polite">
+              <ApexOwlStatusPill
+                mood={owlReaction.mood}
+                label={owlReaction.note}
+                size="xs"
+                className="shadow-md"
+              />
             </div>
           )}
 
@@ -4034,31 +4173,34 @@ export function LearningWorkspaceView({
                 )}
               </div>
 
-              {isStreaming ? (
-                <button
-                  type="button"
-                  onClick={handleStopGeneration}
-                  aria-label="Stop generating"
-                  className="inline-flex items-center justify-center gap-2 min-h-[40px] rounded-full border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface px-4 py-2 font-label text-label-lg transition-colors duration-state-change ease-state-change hover:bg-light-surface-container"
-                >
-                  <span className="material-symbols-outlined text-[18px] text-light-error" aria-hidden="true">
-                    stop_circle
-                  </span>
-                  <span>Stop</span>
-                </button>
-              ) : (
-                <button
-                  type="submit"
-                  disabled={!composerText.trim() && !attachedImage}
-                  aria-label="Send response"
-                  className="inline-flex items-center justify-center gap-1.5 md:gap-2 min-h-[40px] rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary px-4 md:px-5 py-2 font-label text-label-md md:text-label-lg transition-opacity hover:opacity-90 disabled:opacity-50"
-                >
-                  <span>Send</span>
-                  <span className="material-symbols-outlined text-[16px] md:text-[18px]" aria-hidden="true">
-                    arrow_upward
-                  </span>
-                </button>
-              )}
+              <div className="flex items-center gap-2 shrink-0">
+                <ApexOwlAvatar mood={liveOwlMood} size="xs" />
+                {isStreaming ? (
+                  <button
+                    type="button"
+                    onClick={handleStopGeneration}
+                    aria-label="Stop generating"
+                    className="inline-flex items-center justify-center gap-2 min-h-[40px] rounded-full border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface px-4 py-2 font-label text-label-lg transition-colors duration-state-change ease-state-change hover:bg-light-surface-container"
+                  >
+                    <span className="material-symbols-outlined text-[18px] text-light-error" aria-hidden="true">
+                      stop_circle
+                    </span>
+                    <span>Stop</span>
+                  </button>
+                ) : (
+                  <button
+                    type="submit"
+                    disabled={!composerText.trim() && !attachedImage}
+                    aria-label="Send response"
+                    className="inline-flex items-center justify-center gap-1.5 md:gap-2 min-h-[40px] rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary px-4 md:px-5 py-2 font-label text-label-md md:text-label-lg transition-opacity hover:opacity-90 disabled:opacity-50"
+                  >
+                    <span>Send</span>
+                    <span className="material-symbols-outlined text-[16px] md:text-[18px]" aria-hidden="true">
+                      arrow_upward
+                    </span>
+                  </button>
+                )}
+              </div>
             </div>
           </form>
         </div>

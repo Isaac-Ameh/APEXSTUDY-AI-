@@ -11,6 +11,7 @@ import {
 import { gradeInlineCheckApi, InlineTheoryGradeResult } from '../lib/api';
 import { OptionRichText, QuestionRichText } from './QuestionRichText';
 import { RichInlineText } from './MathText';
+import { ApexOwlAvatar, ApexOwlMood, emitOwlMood } from './ApexOwlAvatar';
 
 function InlineRichText({ text }: { text: string }) {
   return <RichInlineText text={text} />;
@@ -108,6 +109,7 @@ export function QuickCheckBlock({ payload }: { payload: QuizCheckPayload }) {
     const trimmed = theoryAnswerText.trim();
     if (!trimmed || isGradingThis) return;
     setGradingIdx(safeIdx);
+    emitOwlMood('thinking', 'Reading your answer...', 15000);
     setGradeErrorByIdx((prev) => {
       const next = { ...prev };
       delete next[safeIdx];
@@ -122,7 +124,17 @@ export function QuickCheckBlock({ payload }: { payload: QuizCheckPayload }) {
         topicTitle: payload.title,
       });
       setTheoryGradeByIdx((prev) => ({ ...prev, [safeIdx]: result }));
+      if (result.verdict === 'correct' || result.scorePercent >= 70) {
+        emitOwlMood(
+          'celebrating',
+          result.verdict === 'correct' ? 'Strong reasoning!' : 'Good progress!',
+          4800
+        );
+      } else {
+        emitOwlMood('encouraging', "Let's sharpen this point", 4800);
+      }
     } catch (err) {
+      emitOwlMood('encouraging', 'Try checking again in a moment', 3200);
       setGradeErrorByIdx((prev) => ({
         ...prev,
         [safeIdx]: err instanceof Error ? err.message : 'Could not check your answer right now. Please try again.',
@@ -144,6 +156,17 @@ export function QuickCheckBlock({ payload }: { payload: QuizCheckPayload }) {
   };
 
   const modelAnswerText = q.modelAnswer || q.explanation || '';
+  const quickCheckOwlMood: ApexOwlMood = isGradingThis
+    ? 'thinking'
+    : hasAnsweredObjective
+      ? isCorrectObjective
+        ? 'celebrating'
+        : 'encouraging'
+      : hasAnsweredTheory && theoryGrade
+        ? theoryGrade.verdict === 'correct' || theoryGrade.scorePercent >= 70
+          ? 'celebrating'
+          : 'encouraging'
+        : 'curious';
 
   return (
     <section
@@ -151,13 +174,8 @@ export function QuickCheckBlock({ payload }: { payload: QuizCheckPayload }) {
       className="my-3 md:my-4 rounded-md border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-low p-4 sm:p-5 flex flex-col gap-3.5 min-w-0"
     >
       <header className="flex flex-wrap items-center justify-between gap-2 border-b border-light-outline-variant/60 dark:border-dark-outline-variant/60 pb-2.5">
-        <div className="flex items-center gap-2 min-w-0">
-          <span
-            className="material-symbols-outlined text-[18px] text-light-primary dark:text-dark-primary shrink-0"
-            aria-hidden="true"
-          >
-            {theoryMode ? 'edit_note' : 'task_alt'}
-          </span>
+        <div className="flex items-center gap-2.5 min-w-0">
+          <ApexOwlAvatar mood={quickCheckOwlMood} size="xs" decorative />
           <div className="min-w-0">
             <div className="flex items-center gap-2 flex-wrap">
               <span className="font-label text-label-sm uppercase tracking-wider text-light-primary dark:text-dark-primary">
@@ -247,12 +265,17 @@ export function QuickCheckBlock({ payload }: { payload: QuizCheckPayload }) {
                 key={optIdx}
                 type="button"
                 disabled={hasAnsweredObjective}
-                onClick={() =>
+                onClick={() => {
                   setSelectedByIdx((prev) => ({
                     ...prev,
                     [safeIdx]: optIdx,
-                  }))
-                }
+                  }));
+                  if (optIdx === safeCorrectIdx) {
+                    emitOwlMood('celebrating', 'Spot on!', 4200);
+                  } else {
+                    emitOwlMood('encouraging', 'Good try — see why below', 4500);
+                  }
+                }}
                 className={`min-h-[44px] w-full text-left rounded-DEFAULT border px-3.5 py-2.5 flex items-start gap-3 transition-colors duration-state-change ease-state-change ${rowStyle} disabled:cursor-default`}
               >
                 <span

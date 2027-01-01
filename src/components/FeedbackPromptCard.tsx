@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { APEXSTUDY_SUPPORT_WHATSAPP_URL } from './ApexBrandLogo';
+import { ApexOwlAvatar, ApexOwlMood } from './ApexOwlAvatar';
 import { FeedbackTriggerSource, submitFeedbackApi } from '../lib/api';
 import { buildFounderWhatsAppUrl, detectDeviceType } from '../lib/feedbackPrompt';
 
@@ -161,13 +162,27 @@ export function FeedbackPromptCard({
         {step === 'form' ? (
           <>
             <div className="flex items-start justify-between gap-3">
-              <div className="flex flex-col gap-0.5 min-w-0">
-                <h2 className="font-headline text-title-lg text-light-on-surface dark:text-dark-on-surface text-balance">
-                  {heading.title}
-                </h2>
-                <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant text-pretty">
-                  {heading.subtitle}
-                </p>
+              <div className="flex items-start gap-2.5 min-w-0">
+                <ApexOwlAvatar
+                  mood={
+                    (displayRating === 0
+                      ? 'curious'
+                      : displayRating >= 4
+                        ? 'celebrating'
+                        : 'encouraging') as ApexOwlMood
+                  }
+                  size="sm"
+                  decorative
+                  className="mt-0.5"
+                />
+                <div className="flex flex-col gap-0.5 min-w-0">
+                  <h2 className="font-headline text-title-lg text-light-on-surface dark:text-dark-on-surface text-balance">
+                    {heading.title}
+                  </h2>
+                  <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant text-pretty">
+                    {heading.subtitle}
+                  </p>
+                </div>
               </div>
               <button
                 type="button"
@@ -320,11 +335,12 @@ export function FeedbackPromptCard({
           <div className="flex flex-col gap-4">
             <div className="flex items-start justify-between gap-3">
               <div className="flex items-start gap-3 min-w-0">
-                <span className="inline-flex items-center justify-center w-10 h-10 rounded-full bg-light-primary/12 dark:bg-dark-primary/18 text-light-primary dark:text-dark-primary shrink-0">
-                  <span className="material-symbols-outlined text-[22px]" aria-hidden="true">
-                    check_circle
-                  </span>
-                </span>
+                <ApexOwlAvatar
+                  mood={needsDirectFounderHelp ? 'encouraging' : 'celebrating'}
+                  size="sm"
+                  decorative
+                  className="mt-0.5"
+                />
                 <div className="flex flex-col gap-0.5 min-w-0">
                   <h2 className="font-headline text-title-lg text-light-on-surface dark:text-dark-on-surface">
                     {needsDirectFounderHelp

@@ -3,6 +3,7 @@ import { AIReviewReport, ExamAttempt, Workspace } from '../types';
 import { generateAIReviewApi } from '../lib/api';
 import { MathText } from '../components/MathText';
 import { OptionRichText, QuestionRichText } from '../components/QuestionRichText';
+import { ApexOwlAvatar } from '../components/ApexOwlAvatar';
 
 interface ExamResultsViewProps {
   workspace: Workspace;
@@ -398,6 +399,23 @@ export function ExamResultsView({
             {error}
           </div>
         )}
+
+        {/* ApexStudy AI Owl Score Verdict Strip */}
+        <section className="rounded-md border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-low px-4 py-3.5 flex items-center gap-3.5">
+          <ApexOwlAvatar mood={overallPercent >= 70 ? 'celebrating' : 'encouraging'} size="sm" decorative />
+          <div className="flex flex-col gap-0.5 min-w-0">
+            <span className="font-label text-xs sm:text-sm font-semibold text-light-on-surface dark:text-dark-on-surface">
+              {overallPercent >= 70
+                ? `Strong work — ${overallPercent}% overall!`
+                : `Solid practice run — ${overallPercent}% overall`}
+            </span>
+            <p className="font-body text-xs sm:text-sm text-light-on-surface-variant dark:text-dark-on-surface-variant text-pretty">
+              {overallPercent >= 70
+                ? 'Review any missed questions below to lock in full marks, or launch a fresh paper anytime.'
+                : 'Every missed question below is a fast score jump. Tap Fix My Weak Topics to drill them step by step.'}
+            </p>
+          </div>
+        </section>
 
         {/* Score Summary Row */}
         <section

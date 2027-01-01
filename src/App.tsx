@@ -1193,6 +1193,7 @@ function AuthenticatedApp({ openDraftOnReady = false }: { openDraftOnReady?: boo
       faculty: result.faculty,
       department: result.department,
       studyGoal: result.studyGoal,
+      studyGoals: result.studyGoals && result.studyGoals.length > 0 ? result.studyGoals : [result.studyGoal],
       learningStyle: result.learningStyle,
       joinedWhatsApp: result.joinedWhatsApp,
       whatsappPhone: result.whatsappPhone || user.whatsappPhone,
