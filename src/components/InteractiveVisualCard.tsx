@@ -1158,6 +1158,8 @@ export function InteractiveVisualCard({ payload }: { payload: VisualPayload }) {
             label: p.label,
             summary: p.description,
             details: [] as string[],
+            example: undefined as string | undefined,
+            examTip: undefined as string | undefined,
             tone: (idx % 3 === 0 ? 'primary' : idx % 3 === 1 ? 'secondary' : 'accent') as
               | 'primary'
               | 'secondary'
@@ -1167,102 +1169,207 @@ export function InteractiveVisualCard({ payload }: { payload: VisualPayload }) {
     if (branches.length === 0) return null;
     const centerLabel = cfg?.centerLabel || payload.title;
     const centerSummary = cfg?.centerSummary || payload.subtitle;
-    const activeBranch = branches.find((b) => b.id === selectedBranchId) || branches[0];
+    const activeIdx = Math.max(
+      0,
+      branches.findIndex((b) => b.id === selectedBranchId)
+    );
+    const activeBranch = branches[activeIdx] || branches[0];
+    const isCauseEffect = cfg?.layout === 'cause_effect';
 
-    const toneAccent = (tone?: 'primary' | 'secondary' | 'accent', selected?: boolean) => {
-      if (tone === 'secondary') {
-        return selected
-          ? 'border-[#8E4E00] bg-[#FDF2E6] dark:bg-amber-950/40 text-light-on-surface dark:text-dark-on-surface shadow-sm'
-          : 'border-light-outline-variant dark:border-dark-outline-variant bg-white dark:bg-dark-surface-container-low text-light-on-surface dark:text-dark-on-surface hover:border-[#8E4E00]/60';
-      }
-      if (tone === 'accent') {
-        return selected
-          ? 'border-[#3D5A52] bg-[#E8F0EC] dark:bg-emerald-950/40 text-light-on-surface dark:text-dark-on-surface shadow-sm'
-          : 'border-light-outline-variant dark:border-dark-outline-variant bg-white dark:bg-dark-surface-container-low text-light-on-surface dark:text-dark-on-surface hover:border-[#3D5A52]/60';
-      }
-      return selected
-        ? 'border-light-primary bg-[#E6EFEA] dark:bg-dark-surface-variant/60 text-light-on-surface dark:text-dark-on-surface shadow-sm'
-        : 'border-light-outline-variant dark:border-dark-outline-variant bg-white dark:bg-dark-surface-container-low text-light-on-surface dark:text-dark-on-surface hover:border-light-primary/60';
+    const goToBranch = (nextIdx: number) => {
+      const wrapped = (nextIdx + branches.length) % branches.length;
+      setSelectedBranchId(branches[wrapped].id);
     };
 
     return (
-      <div className="flex flex-col gap-4 p-4 sm:p-5 bg-[#FBF9F5] dark:bg-dark-surface-container">
-        {/* Central Core Concept Hub */}
-        <div className="flex flex-col items-center">
-          <div className="w-full max-w-md rounded-md border-2 border-light-primary dark:border-dark-primary bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary px-4 py-3 text-center">
-            <div className="font-headline text-title-md sm:text-headline-sm font-semibold">
-              {centerLabel}
-            </div>
-            {centerSummary && (
-              <p className="font-body text-body-sm opacity-90 mt-0.5 text-pretty">{centerSummary}</p>
-            )}
+      <div className="flex flex-col gap-4 p-4 sm:p-5 bg-zinc-50 dark:bg-zinc-950">
+        {/* Central Core Concept Header */}
+        <div className="rounded-xl bg-zinc-950 dark:bg-white text-white dark:text-zinc-950 px-4 py-3.5 sm:px-5 sm:py-4 flex flex-col gap-1">
+          <div className="flex items-center justify-between gap-2">
+            <span className="font-mono text-[10.5px] uppercase tracking-wider text-zinc-400 dark:text-zinc-600">
+              {isCauseEffect ? 'Cause & Effect Chain' : 'Core Concept Breakdown'}
+            </span>
+            <span className="font-mono text-[11px] tabular-nums text-amber-400 dark:text-amber-600 font-semibold">
+              {activeIdx + 1} / {branches.length}
+            </span>
           </div>
-          <div className="w-0.5 h-5 bg-light-primary/40 dark:bg-dark-primary/40" aria-hidden="true" />
-          <div className="w-4/5 max-w-xl h-0.5 bg-light-primary/25 dark:bg-dark-primary/25 rounded-full" aria-hidden="true" />
+          <div className="font-headline text-title-md sm:text-headline-sm font-bold leading-snug">
+            {centerLabel}
+          </div>
+          {centerSummary && (
+            <p className="font-body text-body-sm text-zinc-300 dark:text-zinc-700 text-pretty">
+              {centerSummary}
+            </p>
+          )}
         </div>
 
-        {/* Connected Branch Nodes */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
-          {branches.map((branch, idx) => {
-            const isSelected = activeBranch?.id === branch.id;
-            return (
-              <button
-                key={branch.id}
-                type="button"
-                aria-pressed={isSelected}
-                onClick={() => setSelectedBranchId(branch.id)}
-                className={`text-left rounded-DEFAULT border p-3 transition-all flex flex-col gap-1 ${toneAccent(
-                  branch.tone,
-                  isSelected
-                )}`}
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="font-mono text-mono-sm text-light-primary dark:text-dark-primary">
-                    {String(idx + 1).padStart(2, '0')}
-                  </span>
-                  {branch.details && branch.details.length > 0 && (
-                    <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                      {branch.details.length} pts
+        {/* Interactive Selector: Cause->Effect Flow Chain OR Clean Numbered Pillar Pills */}
+        {isCauseEffect ? (
+          <div className="flex flex-col sm:flex-row sm:items-stretch gap-2">
+            {branches.map((branch, idx) => {
+              const isSelected = activeBranch?.id === branch.id;
+              return (
+                <div key={branch.id} className="flex flex-col sm:flex-row sm:items-center gap-1.5 flex-1 min-w-0">
+                  <button
+                    type="button"
+                    aria-pressed={isSelected}
+                    onClick={() => setSelectedBranchId(branch.id)}
+                    className={`w-full h-full text-left rounded-xl border p-3 transition-all flex flex-col gap-1 min-h-[64px] ${
+                      isSelected
+                        ? 'border-zinc-950 bg-zinc-950 text-white dark:border-white dark:bg-white dark:text-zinc-950 shadow-sm'
+                        : 'border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 hover:border-zinc-400 dark:hover:border-zinc-600'
+                    }`}
+                  >
+                    <span
+                      className={`font-mono text-[10px] uppercase tracking-wider font-semibold ${
+                        isSelected
+                          ? 'text-amber-400 dark:text-amber-600'
+                          : 'text-zinc-500 dark:text-zinc-400'
+                      }`}
+                    >
+                      Step {idx + 1}
+                    </span>
+                    <span className="font-headline text-title-sm font-semibold leading-snug">
+                      {branch.label}
+                    </span>
+                  </button>
+                  {idx < branches.length - 1 && (
+                    <span
+                      className="material-symbols-outlined text-[18px] text-zinc-400 dark:text-zinc-600 self-center shrink-0 rotate-90 sm:rotate-0"
+                      aria-hidden="true"
+                    >
+                      arrow_forward
                     </span>
                   )}
                 </div>
-                <div className="font-headline text-title-sm font-semibold leading-snug">
-                  {branch.label}
-                </div>
-                <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant line-clamp-2">
-                  {branch.summary}
-                </p>
-              </button>
-            );
-          })}
-        </div>
+              );
+            })}
+          </div>
+        ) : (
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+            {branches.map((branch, idx) => {
+              const isSelected = activeBranch?.id === branch.id;
+              return (
+                <button
+                  key={branch.id}
+                  type="button"
+                  aria-pressed={isSelected}
+                  onClick={() => setSelectedBranchId(branch.id)}
+                  className={`text-left rounded-xl border px-3 py-2.5 transition-all flex flex-col gap-1 min-h-[62px] ${
+                    isSelected
+                      ? 'border-zinc-950 bg-zinc-950 text-white dark:border-white dark:bg-white dark:text-zinc-950 shadow-sm'
+                      : 'border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 hover:border-zinc-400 dark:hover:border-zinc-600'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span
+                      className={`font-mono text-[11px] font-bold ${
+                        isSelected
+                          ? 'text-amber-400 dark:text-amber-600'
+                          : 'text-zinc-500 dark:text-zinc-400'
+                      }`}
+                    >
+                      {String(idx + 1).padStart(2, '0')}
+                    </span>
+                    <span
+                      className={`font-mono text-[10px] ${
+                        isSelected
+                          ? 'text-zinc-300 dark:text-zinc-600'
+                          : 'text-zinc-400 dark:text-zinc-500'
+                      }`}
+                    >
+                      {isSelected ? 'Viewing' : 'Tap'}
+                    </span>
+                  </div>
+                  <div className="font-headline text-sm font-semibold leading-snug line-clamp-2">
+                    {branch.label}
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        )}
 
-        {/* Active Branch Inspector */}
+        {/* Active Branch Deep-Dive Panel (Meaning + Key Takeaways + Real-World Example + Exam Angle) */}
         {activeBranch && (
-          <div className="rounded-DEFAULT border border-light-outline-variant dark:border-dark-outline-variant bg-white dark:bg-dark-surface-container-low p-3.5 sm:p-4 flex flex-col gap-2">
-            <div className="flex items-center gap-2">
-              <span className="material-symbols-outlined text-[18px] text-light-primary dark:text-dark-primary" aria-hidden="true">
-                hub
-              </span>
-              <span className="font-headline text-title-sm font-semibold text-light-on-surface dark:text-dark-on-surface">
-                {activeBranch.label}
-              </span>
+          <div className="rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-4 flex flex-col gap-3">
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2 min-w-0">
+                <span className="inline-flex items-center justify-center w-6 h-6 rounded-md bg-zinc-950 dark:bg-white text-white dark:text-zinc-950 font-mono text-[11px] font-bold shrink-0">
+                  {String(activeIdx + 1).padStart(2, '0')}
+                </span>
+                <span className="font-headline text-title-sm sm:text-title-md font-bold text-zinc-950 dark:text-white truncate">
+                  {activeBranch.label}
+                </span>
+              </div>
+
+              {branches.length > 1 && (
+                <div className="flex items-center gap-1 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => goToBranch(activeIdx - 1)}
+                    aria-label="Previous item"
+                    className="w-8 h-8 rounded-full border border-zinc-200 dark:border-zinc-800 inline-flex items-center justify-center text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors"
+                  >
+                    <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
+                      chevron_left
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => goToBranch(activeIdx + 1)}
+                    aria-label="Next item"
+                    className="w-8 h-8 rounded-full border border-zinc-200 dark:border-zinc-800 inline-flex items-center justify-center text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors"
+                  >
+                    <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
+                      chevron_right
+                    </span>
+                  </button>
+                </div>
+              )}
             </div>
-            <p className="font-body text-body-md text-light-on-surface dark:text-dark-on-surface text-pretty">
+
+            <p className="font-body text-body-md text-zinc-800 dark:text-zinc-200 leading-relaxed text-pretty">
               {activeBranch.summary}
             </p>
+
             {activeBranch.details && activeBranch.details.length > 0 && (
-              <ul className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 pt-1">
+              <ul className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                 {activeBranch.details.map((d, i) => (
                   <li
                     key={`${activeBranch.id}-d-${i}`}
-                    className="rounded-sm bg-light-surface-container-low dark:bg-dark-surface-container px-3 py-2 font-body text-body-sm text-light-on-surface dark:text-dark-on-surface flex items-start gap-2"
+                    className="rounded-lg bg-zinc-50 dark:bg-zinc-950 border border-zinc-200/80 dark:border-zinc-800 px-3 py-2 font-body text-body-sm text-zinc-800 dark:text-zinc-200 flex items-start gap-2"
                   >
-                    <span className="w-1.5 h-1.5 rounded-full bg-light-primary dark:bg-dark-primary mt-1.5 shrink-0" aria-hidden="true" />
+                    <span className="w-1.5 h-1.5 rounded-full bg-zinc-900 dark:bg-zinc-100 mt-1.5 shrink-0" aria-hidden="true" />
                     <span>{d}</span>
                   </li>
                 ))}
               </ul>
+            )}
+
+            {(activeBranch.example || activeBranch.examTip) && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-0.5">
+                {activeBranch.example && (
+                  <div className="rounded-lg border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-950 p-3 flex flex-col gap-1">
+                    <span className="font-mono text-[10px] uppercase tracking-wider font-semibold text-zinc-500 dark:text-zinc-400">
+                      Real-World Example
+                    </span>
+                    <p className="font-body text-xs sm:text-body-sm text-zinc-800 dark:text-zinc-200 leading-relaxed">
+                      {activeBranch.example}
+                    </p>
+                  </div>
+                )}
+                {activeBranch.examTip && (
+                  <div className="rounded-lg border border-amber-500/30 bg-amber-50/50 dark:bg-amber-950/20 p-3 flex flex-col gap-1">
+                    <span className="font-mono text-[10px] uppercase tracking-wider font-semibold text-amber-700 dark:text-amber-400">
+                      What Lecturers Test
+                    </span>
+                    <p className="font-body text-xs sm:text-body-sm text-zinc-800 dark:text-zinc-200 leading-relaxed">
+                      {activeBranch.examTip}
+                    </p>
+                  </div>
+                )}
+              </div>
             )}
           </div>
         )}
@@ -1279,7 +1386,7 @@ export function InteractiveVisualCard({ payload }: { payload: VisualPayload }) {
       const debits = cfg.debitEntries || [];
       const credits = cfg.creditEntries || [];
       return (
-        <div className="flex flex-col gap-3 p-4 sm:p-5 bg-[#FBF9F5] dark:bg-dark-surface-container">
+        <div className="flex flex-col gap-3 p-4 sm:p-5 bg-zinc-50 dark:bg-zinc-950">
           <div className="flex items-center justify-between border-b-2 border-light-on-surface dark:border-dark-on-surface pb-2">
             <span className="font-mono text-mono-sm font-bold text-light-primary dark:text-dark-primary">
               Dr
@@ -1287,7 +1394,7 @@ export function InteractiveVisualCard({ payload }: { payload: VisualPayload }) {
             <span className="font-headline text-title-md font-bold text-light-on-surface dark:text-dark-on-surface text-center">
               {cfg.accountTitle || payload.title}
             </span>
-            <span className="font-mono text-mono-sm font-bold text-[#8E4E00] dark:text-amber-400">
+            <span className="font-mono text-mono-sm font-bold text-light-on-surface dark:text-dark-on-surface">
               Cr
             </span>
           </div>

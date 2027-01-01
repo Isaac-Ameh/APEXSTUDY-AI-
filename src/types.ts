@@ -486,7 +486,7 @@ export interface CaseBriefSection {
 }
 
 export interface CaseBriefPayload {
-  mode?: 'case_brief' | 'irac' | 'checklist';
+  mode?: 'case_brief' | 'irac' | 'checklist' | 'scenario' | 'cause_effect';
   title: string;
   citation?: string;
   courtOrContext?: string;
@@ -673,11 +673,14 @@ export interface VisualPayload {
   conceptMapConfig?: {
     centerLabel: string;
     centerSummary?: string;
+    layout?: 'pillars' | 'cause_effect';
     branches: Array<{
       id: string;
       label: string;
       summary: string;
       details?: string[];
+      example?: string;
+      examTip?: string;
       tone?: 'primary' | 'secondary' | 'accent';
     }>;
   };

@@ -125,21 +125,6 @@ export function LandingCreateSpaceCard({
 
   return (
     <div className="w-full rounded-[24px] overflow-hidden border border-[#E4E4E7] dark:border-[#242428] bg-white dark:bg-[#0B0B0D] text-left shadow-[0_26px_70px_-28px_rgba(9,9,11,0.18)] dark:shadow-[0_32px_80px_-24px_rgba(0,0,0,0.95)]">
-      {/* Monochrome Studio Top Bar */}
-      <div className="flex items-center justify-between gap-3 px-4 sm:px-6 py-3 border-b border-[#E4E4E7] dark:border-[#1F1F23] bg-[#FAFAFA] dark:bg-[#0E0E10]">
-        <div className="flex items-center gap-1.5" aria-hidden="true">
-          <span className="w-2.5 h-2.5 rounded-full bg-[#D4D4D8] dark:bg-[#27272A]" />
-          <span className="w-2.5 h-2.5 rounded-full bg-[#D4D4D8] dark:bg-[#27272A]" />
-          <span className="w-2.5 h-2.5 rounded-full bg-[#D4D4D8] dark:bg-[#27272A]" />
-        </div>
-        <span className="font-mono text-[11px] text-[#71717A] dark:text-[#A1A1AA] truncate">
-          apexstudyai.com.ng / create-study-space
-        </span>
-        <span className="hidden sm:inline font-mono text-[11px] font-semibold text-[#D97706] dark:text-[#FBBF24] shrink-0">
-          Start free
-        </span>
-      </div>
-
       {/* Explanatory Intro + Real Study Space Creation Form */}
       <form onSubmit={handleSubmit} className="p-4 sm:p-6 md:p-7 flex flex-col gap-5">
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 pb-4 border-b border-[#E4E4E7] dark:border-[#1F1F23]">

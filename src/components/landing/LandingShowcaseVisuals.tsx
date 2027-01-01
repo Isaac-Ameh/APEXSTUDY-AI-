@@ -237,9 +237,6 @@ interface MonochromeWindowFrameProps {
 }
 
 function MonochromeWindowFrame({
-  windowLabel,
-  badgeText,
-  badgeTone = 'neutral',
   darkFrame = false,
   children,
 }: MonochromeWindowFrameProps) {
@@ -251,67 +248,6 @@ function MonochromeWindowFrame({
           : 'w-full overflow-hidden rounded-[18px] sm:rounded-[22px] border border-[#E4E4E7] dark:border-[#242428] bg-white dark:bg-[#0B0B0D] text-[#09090B] dark:text-white shadow-[0_28px_70px_-28px_rgba(9,9,11,0.14)] dark:shadow-[0_30px_80px_-28px_rgba(0,0,0,0.85)]'
       }
     >
-      {/* Window Title Bar */}
-      <div
-        className={
-          darkFrame
-            ? 'flex items-center justify-between gap-3 px-3.5 sm:px-4 py-2.5 border-b border-white/10 bg-[#050506]'
-            : 'flex items-center justify-between gap-3 px-3.5 sm:px-4 py-2.5 border-b border-[#E4E4E7] dark:border-[#242428] bg-[#FAFAFA] dark:bg-[#050506]'
-        }
-      >
-        <div className="flex items-center gap-1.5 shrink-0" aria-hidden="true">
-          <span
-            className={
-              darkFrame
-                ? 'w-2 h-2 sm:w-2.5 sm:h-2.5 rounded-full bg-white/30'
-                : 'w-2 h-2 sm:w-2.5 sm:h-2.5 rounded-full bg-black/20 dark:bg-white/25'
-            }
-          />
-          <span
-            className={
-              darkFrame
-                ? 'w-2 h-2 sm:w-2.5 sm:h-2.5 rounded-full bg-white/20'
-                : 'w-2 h-2 sm:w-2.5 sm:h-2.5 rounded-full bg-black/14 dark:bg-white/16'
-            }
-          />
-          <span
-            className={
-              darkFrame
-                ? 'w-2 h-2 sm:w-2.5 sm:h-2.5 rounded-full bg-white/12'
-                : 'w-2 h-2 sm:w-2.5 sm:h-2.5 rounded-full bg-black/8 dark:bg-white/10'
-            }
-          />
-        </div>
-
-        <span
-          className={
-            darkFrame
-              ? 'font-mono text-[10.5px] sm:text-[11px] text-[#A1A1AA] truncate'
-              : 'font-mono text-[10.5px] sm:text-[11px] text-[#52525B] dark:text-[#A1A1AA] truncate'
-          }
-        >
-          {windowLabel}
-        </span>
-
-        {badgeText ? (
-          <span
-            className={
-              badgeTone === 'gold'
-                ? darkFrame
-                  ? 'font-mono text-[11px] tabular-nums text-[#FBBF24] whitespace-nowrap shrink-0'
-                  : 'font-mono text-[11px] tabular-nums text-[#D97706] dark:text-[#FBBF24] whitespace-nowrap shrink-0'
-                : darkFrame
-                  ? 'hidden sm:inline font-label text-[11px] text-white/60 whitespace-nowrap shrink-0'
-                  : 'hidden sm:inline font-label text-[11px] text-[#71717A] dark:text-[#A1A1AA] whitespace-nowrap shrink-0'
-            }
-          >
-            {badgeText}
-          </span>
-        ) : (
-          <span className="w-8 shrink-0" aria-hidden="true" />
-        )}
-      </div>
-
       {children}
     </div>
   );

@@ -495,14 +495,17 @@ VISUAL DISCIPLINE RULE: Visuals must EARN their place—include ONE well-matched
     `4. \`\`\`apex-timeline — Play/Pause stage scrubber (best for processes, cycles, accounting/lab procedures, historical timelines):
    \`{"title":"...","subtitle":"...","isCycle":false,"steps":[{"stage":"Stage 1","title":"...","summary":"...","keyDetail":"...","outcome":"..."}],"caption":"..."}\``,
     `5. \`\`\`apex-callout (\`variant: definition|takeaways|warning|formula|note\`) — Crisp boxed summary, definition, or exam-trap callout.`,
-    `6. \`\`\`apex-visual with \`kind:"concept_map"\` — Interactive central-hub Mind Map / Concept Map (ideal for connected concepts, scopes, classifications, GST, Arts, Social Sciences, Business, Law, Agric, Pharmacy):
-   \`{"kind":"concept_map","title":"...","subtitle":"Tap any branch to inspect key points","conceptMapConfig":{"centerLabel":"...","centerSummary":"...","branches":[{"id":"b1","label":"...","summary":"...","details":["...","..."],"tone":"primary"}]}}\` (3–6 branches, tone: \`primary|secondary|accent\`).`,
+    `6. \`\`\`apex-visual with \`kind:"concept_map"\` — Interactive Master-Detail Breakdown or Cause-Effect Chain (best when explaining 3–6 connected pillars, classifications, or a cause-and-effect chain; ALWAYS include a relatable real-world \`example\` and an \`examTip\` on each branch so non-STEM students immediately picture it in practice):
+   \`{"kind":"concept_map","title":"...","subtitle":"Tap each card for real-world examples","conceptMapConfig":{"centerLabel":"...","centerSummary":"...","layout":"pillars|cause_effect","branches":[{"id":"b1","label":"...","summary":"Plain-English explanation","details":["Key point 1","Key point 2"],"example":"Concrete everyday/business/Nigerian real-world example","examTip":"How lecturers commonly test this"}]}}\` (3–6 branches; use \`layout:"cause_effect"\` when showing Trigger → Chain Reaction → Impact).`,
     `7. \`\`\`apex-visual with \`kind:"flowchart"\` — Clean step-by-step process or decision flow (\`parts:[{id,label,description}]\`, \`edges:[{from,to,label?}]\`; omit x/y for clean auto-layout).`,
   ];
 
   const conceptualVennSpec = `8. \`\`\`apex-visual with \`kind:"venn_diagram"\` (CONCEPTUAL OVERLAP MODE ONLY — use ONLY when comparing two concepts that genuinely share overlapping qualities, e.g. Financial vs Management Accounting, Social Science vs Accounting, Spoken vs Written Communication):
    \`{"kind":"venn_diagram","title":"...","subtitle":"Tap any region to compare","vennConfig":{"mode":"conceptual","setA":{"label":"Concept A"},"setB":{"label":"Concept B"},"regions":{"onlyA":["Point 1","Point 2"],"intersection":["Shared 1","Shared 2"],"onlyB":["Point 1","Point 2"]}},"caption":"..."}\`
    (NEVER include math symbols like A ∪ B, A ∩ B, or universal set U in conceptual mode!)`;
+
+  const scenarioCaseSpec = `\`\`\`apex-case — Interactive Real-World Scenario or Cause-and-Effect Walkthrough (with built-in "Self-test recall" so students actively test themselves on applying theory to real life — ideal for Business, Accounting, Economics, Management, Sociology, Political Science, Mass Comm, History, and Humanities):
+   \`{"mode":"scenario|cause_effect","title":"...","courtOrContext":"e.g. Nigerian Retail Business / Macro Policy","sections":[{"label":"Real-World Scenario","content":"..."},{"label":"Concept / Principle Applied","content":"..."},{"label":"Why It Matters","content":"..."},{"label":"Exam Takeaway","content":"..."}],"takeaway":"..."}\``;
 
   const disciplineSpecific: string[] = [];
 
@@ -512,7 +515,8 @@ VISUAL DISCIPLINE RULE: Visuals must EARN their place—include ONE well-matched
    - T-Account Ledger: \`{"kind":"accounting_sheet","title":"Cash Account (Ledger)","subtitle":"Double-entry posting","accountingConfig":{"mode":"t_account","accountTitle":"Cash A/C","currency":"₦","debitEntries":[{"date":"Jan 1","particulars":"Capital","amount":"500,000"}],"creditEntries":[{"date":"Jan 4","particulars":"Rent Expense","amount":"80,000"},{"date":"Jan 31","particulars":"Balance c/d","amount":"420,000"}],"debitTotal":"500,000","creditTotal":"500,000","summaryNote":"Debit balance b/d = ₦420,000"}}\`
    - Accounting Equation: \`{"kind":"accounting_sheet","title":"Accounting Equation Impact","accountingConfig":{"mode":"equation","currency":"₦","equation":{"assetsLabel":"Assets","assetsValue":"₦650,000","assetsItems":["Cash ₦420,000","Equipment ₦230,000"],"liabilitiesLabel":"Liabilities","liabilitiesValue":"₦150,000","liabilitiesItems":["Trade Payables ₦150,000"],"equityLabel":"Owner's Equity","equityValue":"₦500,000","equityItems":["Capital ₦500,000"]},"summaryNote":"Assets (₦650,000) = Liabilities (₦150,000) + Equity (₦500,000)"}}\`
    - Financial Statement / Trial Balance: \`{"kind":"accounting_sheet","title":"Extract of Income Statement","accountingConfig":{"mode":"statement","currency":"₦","columns":["Item","Amount (₦)"],"rows":[{"label":"Sales Revenue","values":["800,000"]},{"label":"Less: Cost of Goods Sold","values":["(480,000)"]},{"label":"Gross Profit","values":["320,000"],"isSubtotal":true},{"label":"Less: Operating Expenses","values":["(120,000)"]},{"label":"Net Profit","values":["200,000"],"isTotal":true}],"summaryNote":"Gross Profit Margin = 40%"}}\``,
-      conceptualVennSpec.replace(/^8\./, '9.')
+      `9. ${scenarioCaseSpec}`,
+      conceptualVennSpec.replace(/^8\./, '10.')
     );
   } else if (discipline === 'law') {
     disciplineSpecific.push(
@@ -521,16 +525,19 @@ VISUAL DISCIPLINE RULE: Visuals must EARN their place—include ONE well-matched
       conceptualVennSpec.replace(/^8\./, '9.')
     );
   } else if (discipline === 'gst_humanities_arts' || discipline === 'social_management' || discipline === 'general_academic') {
-    disciplineSpecific.push(conceptualVennSpec);
+    disciplineSpecific.push(
+      `8. ${scenarioCaseSpec}`,
+      conceptualVennSpec.replace(/^8\./, '9.')
+    );
     if (discipline === 'social_management') {
       disciplineSpecific.push(
-        `9. \`\`\`apex-visual with \`kind:"math_plot"\` (ONLY for quantitative Economics graphs like Supply/Demand or Cost Curves with \`mathConfig\`), OR \`kind:"accounting_sheet"\` for simple financial/economic tables.`
+        `10. \`\`\`apex-visual with \`kind:"math_plot"\` (ONLY for quantitative Economics graphs like Supply/Demand or Cost Curves with \`mathConfig\`), OR \`kind:"accounting_sheet"\` for simple financial/economic tables.`
       );
     }
   } else if (discipline === 'life_health_agric') {
     disciplineSpecific.push(
       `8. \`\`\`apex-visual with \`kind:"biology_diagram"\` — ONLY for genuine anatomical, cellular, botanical, or physiological structures (Plant Cell, Nephron, Leaf Cross-Section, Heart, Flower, Root) with 4–6 concise parts (1–3 word \`label\`; put full detail in \`description\`; omit x/y for clean auto-layout). NEVER cram abstract trait lists (like MR NIGER D) into a cell diagram — use \`concept_map\` or \`apex-flashcards\`!`,
-      `9. \`\`\`apex-case (\`mode:"checklist"\`) — Clinical/Pharmacy/Agric diagnostic or prescribing checklists when walking through patient/field scenarios.`,
+      `9. \`\`\`apex-case (\`mode:"checklist"\` or \`mode:"scenario"\`) — Clinical/Pharmacy/Agric diagnostic scenarios or prescribing checklists when walking through patient/field cases.`,
       `10. \`\`\`apex-3d (\`preset:"cell_3d|molecule"\`) — Only when 3D spatial structure genuinely clarifies the anatomy or molecule.`,
       conceptualVennSpec.replace(/^8\./, '11.')
     );

@@ -705,8 +705,12 @@ export function CaseBriefBlock({ payload }: { payload: CaseBriefPayload }) {
     payload.mode === 'irac'
       ? 'IRAC Problem Walkthrough'
       : payload.mode === 'checklist'
-        ? 'Elements & Legal Test'
-        : 'Case Brief & Legal Analysis';
+        ? 'Key Criteria Checklist'
+        : payload.mode === 'scenario'
+          ? 'Real-World Scenario Walkthrough'
+          : payload.mode === 'cause_effect'
+            ? 'Cause & Effect Analysis'
+            : 'Case Brief & Analysis';
 
   return (
     <section

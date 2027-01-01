@@ -1171,7 +1171,30 @@ app.post('/api/outlines/generate', async (req, res) => {
       };
 
     const usable = (materials || []).filter((m) => m.status === 'extracted' && m.extractedText);
-    const hasOfficialOutline = usable.some((m) => m.role === 'outline');
+    const totalExtractedChars = usable.reduce((sum, m) => sum + (m.extractedText || '').trim().length, 0);
+    const totalNonEmptyLines = usable.reduce(
+      (sum, m) =>
+        sum +
+        (m.extractedText || '')
+          .split(/\n+/)
+          .map((l) => l.trim())
+          .filter(Boolean).length,
+      0
+    );
+    const allPastedShortDescription =
+      usable.length > 0 &&
+      usable.every((m) => {
+        const lower = (m.filename || '').toLowerCase();
+        return (
+          lower.includes('pasted') ||
+          lower.includes('description') ||
+          lower.endsWith('.txt')
+        );
+      }) &&
+      totalExtractedChars < 320 &&
+      totalNonEmptyLines < 3;
+
+    const hasOfficialOutline = !allPastedShortDescription && usable.some((m) => m.role === 'outline');
     const hasPastQuestions = usable.some((m) => m.role === 'past_questions');
 
     const perFileLimit = usable.length <= 2 ? 12000 : usable.length <= 4 ? 7500 : 5000;
@@ -1180,13 +1203,20 @@ app.post('/api/outlines/generate', async (req, res) => {
       .join('\n\n')
       .slice(0, 32000);
 
-    const hasMaterials = usable.length > 0;
-    const prompt = hasMaterials
+    const hasSubstantialMaterials = usable.length > 0 && !allPastedShortDescription;
+    const studentDescriptionNote = allPastedShortDescription
+      ? `\nStudent's course description / study goal: "${usable
+          .map((m) => (m.extractedText || '').trim())
+          .join(' ')
+          .trim()}"\nTreat this description as the student's broad goal — DO NOT return just 1 topic! Build a full, logical, step-by-step university course outline (8 to 14 distinct topics) that covers this entire subject or every area they mentioned.`
+      : '';
+
+    const prompt = hasSubstantialMaterials
       ? `You are structuring a clear, logical study outline for "${workspaceName}"${courseCode ? ` (${courseCode})` : ''}${institutionContext ? `, context: ${institutionContext}` : ''} based DIRECTLY on the uploaded document(s) below.
 ${
   hasOfficialOutline
     ? 'An official syllabus/outline was supplied. Preserve EVERY topic, unit, and chapter in its exact order without merging or skipping topics.'
-    : 'Build the topic sequence STRICTLY from the actual sections, headings, structure, and contents of the uploaded document(s). Do NOT invent generic textbook chapters or pad a focused document (such as a company proposal, policy, manual, or report) into an artificial 12-topic university syllabus!'
+    : 'Build the topic sequence STRICTLY from the actual sections, headings, structure, and contents of the uploaded document(s). Do NOT invent unrelated textbook chapters, and NEVER collapse an entire course into just 1 topic!'
 }
 ${
   hasPastQuestions
@@ -1207,10 +1237,10 @@ Return all ordered topics with:
 - \`summary\`: crisp 1–2 sentence scope statement naming the exact document details/sub-concepts belonging ONLY to this topic
 - \`parts\`: an ordered array of **2 to 3 concise, sequential Part titles** derived strictly from this topic's own scope in the document with ZERO overlap with later topics
 - \`sourceRef\`: exact filename and section/page reference from the uploaded material.`
-      : `You are structuring a complete, logical study outline for "${workspaceName}" (${courseCode || 'no code'}, context: ${institutionContext || 'University 100-level'}).
+      : `You are structuring a complete, logical university study outline for "${workspaceName}" (${courseCode || 'no code'}, context: ${institutionContext || 'University level'}).${studentDescriptionNote}
 
 Important sizing & scope rules:
-- Propose a realistic, well-ordered topic sequence for this exact subject and level (typically 8 to 14 topics for a full course, or fewer if the title is a focused subject).
+- Propose a realistic, well-ordered topic sequence covering the full subject (typically **8 to 14 distinct topics** for a course, or 4 to 7 topics if the student asked for a very specific narrow sub-topic — NEVER return just 1 single topic for a broad course request!).
 - Keep each topic focused enough for one clear step-by-step study lesson, ordered logically from foundations to advanced applications, with **clear non-overlapping boundaries** between adjacent topics.
 
 Return all ordered topics with:

@@ -324,15 +324,26 @@ export function CreateWorkspaceView({
     const extracted = materials.filter((m) => m.status === 'extracted' && m.extractedText);
     const pasted = pastedCourseContent.trim();
     if (pasted.length >= 10) {
+      const nonEmptyLines = pasted.split(/\n+/).map((l) => l.trim()).filter(Boolean);
+      const commaSeparatedItems = pasted.split(/[,;]+/).map((s) => s.trim()).filter((s) => s.length >= 3);
+      const looksLikeStructuredSyllabus =
+        nonEmptyLines.length >= 3 ||
+        pasted.length >= 280 ||
+        commaSeparatedItems.length >= 4;
+
       return [
         {
           id: 'mat-pasted-syllabus',
-          filename: 'Pasted course outline / topics.txt',
+          filename: looksLikeStructuredSyllabus
+            ? 'Pasted course outline / topics.txt'
+            : 'Student course description.txt',
           mimeType: 'text/plain',
           sizeBytes: pasted.length,
-          role: 'outline',
+          role: looksLikeStructuredSyllabus ? 'outline' : 'notes',
           status: 'extracted',
-          label: `Pasted course content · ${pasted.split(/\n+/).filter(Boolean).length} lines`,
+          label: looksLikeStructuredSyllabus
+            ? `Pasted course outline · ${nonEmptyLines.length} lines`
+            : 'Course description & study focus',
           extractedText: pasted.slice(0, 24000),
         },
         ...extracted,

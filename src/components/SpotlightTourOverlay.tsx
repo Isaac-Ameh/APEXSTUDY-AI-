@@ -40,183 +40,55 @@ interface TargetRect {
 
 interface StorySlide {
   id: 'outline' | 'lecturer' | 'theory' | 'targeted';
-  eyebrow: string;
+  stepNumber: string;
+  icon: string;
   title: string;
   body: string;
-  highlight: string;
-}
-
-function StoryVisual({ kind, schoolShort }: { kind: StorySlide['id']; schoolShort: string }) {
-  if (kind === 'outline') {
-    return (
-      <div className="w-full rounded-xl bg-zinc-950 border border-white/10 p-3.5 text-left flex flex-col gap-2.5">
-        <div className="flex items-center justify-between gap-2 text-[11px] font-mono text-zinc-400">
-          <span>COURSE OUTLINE · AUTO-BUILT</span>
-          <span className="text-amber-400 font-semibold">3/5 mastered</span>
-        </div>
-        <div className="flex flex-col gap-1.5">
-          {[
-            { num: '01', name: 'Foundations & Core Definitions', done: true },
-            { num: '02', name: 'Worked Derivations & Visual Slides', done: true },
-            { num: '03', name: 'Lecturer Focus & Exam Traps', active: true },
-          ].map((row) => (
-            <div
-              key={row.num}
-              className={`rounded-lg px-2.5 py-2 flex items-center justify-between gap-2 border ${
-                row.active
-                  ? 'bg-white text-zinc-950 border-white'
-                  : 'bg-white/[0.04] text-zinc-200 border-white/10'
-              }`}
-            >
-              <div className="flex items-center gap-2 min-w-0">
-                <span className={`font-mono text-[10px] font-bold ${row.active ? 'text-zinc-600' : 'text-zinc-500'}`}>
-                  {row.num}
-                </span>
-                <span className="text-xs font-medium truncate">{row.name}</span>
-              </div>
-              {row.done ? (
-                <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-white/10 text-zinc-200 shrink-0">
-                  Mastered ✓
-                </span>
-              ) : (
-                <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-zinc-950 text-white shrink-0">
-                  Teaching now
-                </span>
-              )}
-            </div>
-          ))}
-        </div>
-      </div>
-    );
-  }
-
-  if (kind === 'lecturer') {
-    return (
-      <div className="w-full rounded-xl bg-zinc-950 border border-white/10 p-3.5 text-left flex flex-col gap-2.5">
-        <div className="flex items-center justify-between gap-2 text-[11px] font-mono text-zinc-400">
-          <span className="truncate">PATTERN ENGINE · {schoolShort.toUpperCase()}</span>
-          <span className="text-amber-400 font-semibold shrink-0">High Match</span>
-        </div>
-        <div className="rounded-lg bg-white/[0.04] border border-white/10 p-2.5 flex flex-col gap-1.5">
-          <div className="flex items-center gap-1.5 text-[11px] text-zinc-400">
-            <span className="material-symbols-outlined text-[14px] text-amber-400" aria-hidden="true">
-              tune
-            </span>
-            <span>Lecturer &amp; Past-Question Signal</span>
-          </div>
-          <p className="text-xs text-zinc-200 leading-snug">
-            &ldquo;Tests 3NF proofs in Q2 every year and awards marks for showing functional dependencies step by step.&rdquo;
-          </p>
-        </div>
-        <div className="grid grid-cols-2 gap-1.5 text-[11px]">
-          <div className="rounded-lg bg-white text-zinc-950 px-2.5 py-1.5 font-medium">
-            Teaches what lecturer grades
-          </div>
-          <div className="rounded-lg bg-white/[0.06] border border-white/10 text-zinc-200 px-2.5 py-1.5">
-            Similar past-style drills
-          </div>
-        </div>
-      </div>
-    );
-  }
-
-  if (kind === 'theory') {
-    return (
-      <div className="w-full rounded-xl bg-zinc-950 border border-white/10 p-3.5 text-left flex flex-col gap-2">
-        <div className="flex items-center justify-between gap-2">
-          <span className="text-[11px] font-mono text-zinc-400">WRITTEN THEORY CHECK</span>
-          <span className="text-xs font-mono font-bold px-2 py-0.5 rounded bg-white text-zinc-950">
-            7 / 10 Marks
-          </span>
-        </div>
-        <div className="rounded-lg bg-white/[0.04] border border-white/10 px-2.5 py-2 text-[11px] text-zinc-300 leading-snug">
-          <span className="text-white font-semibold">Thought-process advice:</span> Good intuition on partial dependencies—state the candidate key first to earn the final 3 marks.
-        </div>
-        <div className="rounded-lg bg-white text-zinc-950 px-2.5 py-2 text-[11px] leading-snug">
-          <span className="font-mono text-[10px] uppercase tracking-wider text-zinc-500 block mb-0.5">
-            Full-Marks Model Answer
-          </span>
-          <span className="font-medium">
-            1. Identify composite key (A,B). 2. Split non-prime attribute C that depends only on A...
-          </span>
-        </div>
-      </div>
-    );
-  }
-
-  return (
-    <div className="w-full rounded-xl bg-zinc-950 border border-white/10 p-3.5 text-left flex flex-col gap-2.5">
-      <div className="flex items-center justify-between gap-2 text-[11px] font-mono text-zinc-400">
-        <span>AI TARGETED PRACTICE</span>
-        <span className="text-amber-400 font-semibold">Exam Ready →</span>
-      </div>
-      <div className="grid grid-cols-3 gap-1.5 text-center">
-        {[
-          { step: '1. Missed Qs', detail: '2 weak concepts' },
-          { step: '2. Re-teach', detail: 'Plain-English fix' },
-          { step: '3. Re-test', detail: '100% cleared ✓' },
-        ].map((item, idx) => (
-          <div
-            key={item.step}
-            className={`rounded-lg px-2 py-2 border ${
-              idx === 2
-                ? 'bg-white text-zinc-950 border-white'
-                : 'bg-white/[0.04] text-zinc-200 border-white/10'
-            }`}
-          >
-            <div className="font-mono text-[10px] font-bold">{item.step}</div>
-            <div className={`text-[10px] mt-0.5 ${idx === 2 ? 'text-zinc-600' : 'text-zinc-400'}`}>
-              {item.detail}
-            </div>
-          </div>
-        ))}
-      </div>
-    </div>
-  );
+  takeaway: string;
 }
 
 function TourIllustration({ kind }: { kind: SpotlightTourStep['illustration'] }) {
   switch (kind) {
     case 'pdf_to_notes':
       return (
-        <svg viewBox="0 0 260 96" className="w-full h-24" aria-hidden="true">
-          <rect x="28" y="16" width="52" height="64" rx="8" fill="#F4F4F5" stroke="#09090B" strokeWidth="2" />
-          <line x1="38" y1="34" x2="70" y2="34" stroke="#09090B" strokeWidth="2.2" strokeLinecap="round" />
-          <line x1="38" y1="46" x2="66" y2="46" stroke="#09090B" strokeWidth="2.2" strokeLinecap="round" />
-          <line x1="38" y1="58" x2="58" y2="58" stroke="#09090B" strokeWidth="2.2" strokeLinecap="round" />
-          <path d="M92 50 C114 32, 134 66, 160 48" fill="none" stroke="#09090B" strokeWidth="2.2" strokeLinecap="round" />
-          <path d="M154 42 L162 48 L154 54" fill="none" stroke="#09090B" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
-          <rect x="172" y="16" width="60" height="64" rx="8" fill="#FFFFFF" stroke="#09090B" strokeWidth="2" />
-          <circle cx="185" cy="34" r="3" fill="#09090B" />
-          <line x1="194" y1="34" x2="220" y2="34" stroke="#09090B" strokeWidth="2.2" strokeLinecap="round" />
-          <circle cx="185" cy="48" r="3" fill="#09090B" />
-          <line x1="194" y1="48" x2="216" y2="48" stroke="#09090B" strokeWidth="2.2" strokeLinecap="round" />
-          <circle cx="185" cy="62" r="3" fill="#F59E0B" />
-          <line x1="194" y1="62" x2="218" y2="62" stroke="#09090B" strokeWidth="2.2" strokeLinecap="round" />
+        <svg viewBox="0 0 260 80" className="w-full h-16 sm:h-20" aria-hidden="true">
+          <rect x="28" y="10" width="50" height="60" rx="8" fill="#F4F4F5" stroke="#09090B" strokeWidth="2" />
+          <line x1="38" y1="28" x2="68" y2="28" stroke="#09090B" strokeWidth="2.2" strokeLinecap="round" />
+          <line x1="38" y1="40" x2="64" y2="40" stroke="#09090B" strokeWidth="2.2" strokeLinecap="round" />
+          <line x1="38" y1="52" x2="56" y2="52" stroke="#09090B" strokeWidth="2.2" strokeLinecap="round" />
+          <path d="M90 42 C114 26, 134 56, 160 40" fill="none" stroke="#09090B" strokeWidth="2.2" strokeLinecap="round" />
+          <path d="M154 34 L162 40 L154 46" fill="none" stroke="#09090B" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
+          <rect x="172" y="10" width="60" height="60" rx="8" fill="#FFFFFF" stroke="#09090B" strokeWidth="2" />
+          <circle cx="185" cy="28" r="3" fill="#09090B" />
+          <line x1="194" y1="28" x2="220" y2="28" stroke="#09090B" strokeWidth="2.2" strokeLinecap="round" />
+          <circle cx="185" cy="40" r="3" fill="#09090B" />
+          <line x1="194" y1="40" x2="216" y2="40" stroke="#09090B" strokeWidth="2.2" strokeLinecap="round" />
+          <circle cx="185" cy="52" r="3" fill="#F59E0B" />
+          <line x1="194" y1="52" x2="218" y2="52" stroke="#09090B" strokeWidth="2.2" strokeLinecap="round" />
         </svg>
       );
 
     case 'flashcards':
       return (
-        <svg viewBox="0 0 260 96" className="w-full h-24" aria-hidden="true">
-          <g transform="rotate(-12 104 54)">
-            <rect x="74" y="20" width="54" height="60" rx="8" fill="#E4E4E7" stroke="#09090B" strokeWidth="2" />
-            <line x1="86" y1="44" x2="116" y2="44" stroke="#09090B" strokeWidth="2" strokeLinecap="round" />
+        <svg viewBox="0 0 260 80" className="w-full h-16 sm:h-20" aria-hidden="true">
+          <g transform="rotate(-10 104 44)">
+            <rect x="74" y="14" width="52" height="54" rx="8" fill="#E4E4E7" stroke="#09090B" strokeWidth="2" />
+            <line x1="86" y1="36" x2="114" y2="36" stroke="#09090B" strokeWidth="2" strokeLinecap="round" />
           </g>
-          <g transform="rotate(12 156 54)">
-            <rect x="132" y="20" width="54" height="60" rx="8" fill="#F4F4F5" stroke="#09090B" strokeWidth="2" />
-            <line x1="144" y1="44" x2="174" y2="44" stroke="#09090B" strokeWidth="2" strokeLinecap="round" />
+          <g transform="rotate(10 156 44)">
+            <rect x="134" y="14" width="52" height="54" rx="8" fill="#F4F4F5" stroke="#09090B" strokeWidth="2" />
+            <line x1="146" y1="36" x2="174" y2="36" stroke="#09090B" strokeWidth="2" strokeLinecap="round" />
           </g>
-          <rect x="103" y="14" width="54" height="64" rx="8" fill="#FFFFFF" stroke="#09090B" strokeWidth="2.2" />
-          <line x1="115" y1="36" x2="145" y2="36" stroke="#09090B" strokeWidth="2.2" strokeLinecap="round" />
-          <line x1="120" y1="49" x2="140" y2="49" stroke="#F59E0B" strokeWidth="2.4" strokeLinecap="round" />
-          <line x1="115" y1="62" x2="145" y2="62" stroke="#09090B" strokeWidth="2" strokeLinecap="round" />
+          <rect x="104" y="10" width="52" height="58" rx="8" fill="#FFFFFF" stroke="#09090B" strokeWidth="2.2" />
+          <line x1="115" y1="28" x2="145" y2="28" stroke="#09090B" strokeWidth="2.2" strokeLinecap="round" />
+          <line x1="120" y1="40" x2="140" y2="40" stroke="#F59E0B" strokeWidth="2.4" strokeLinecap="round" />
+          <line x1="115" y1="52" x2="145" y2="52" stroke="#09090B" strokeWidth="2" strokeLinecap="round" />
         </svg>
       );
 
     case 'xp_guide':
       return (
-        <div className="w-full py-1 px-1 grid grid-cols-2 gap-1.5 text-left text-[11px] text-zinc-900">
+        <div className="w-full py-0.5 px-0.5 grid grid-cols-2 gap-1.5 text-left text-[11px] text-zinc-900">
           <div className="rounded-lg bg-zinc-100 border border-zinc-300 px-2.5 py-1.5 flex items-center justify-between">
             <span className="font-medium">Finish topic</span>
             <span className="font-mono font-bold text-zinc-950">+25 XP</span>
@@ -238,75 +110,75 @@ function TourIllustration({ kind }: { kind: SpotlightTourStep['illustration'] })
 
     case 'leaderboard_pro':
       return (
-        <svg viewBox="0 0 260 96" className="w-full h-24" aria-hidden="true">
-          <rect x="44" y="48" width="48" height="36" rx="6" fill="#E4E4E7" stroke="#09090B" strokeWidth="2" />
-          <text x="68" y="71" textAnchor="middle" fontSize="14" fontWeight="700" fill="#09090B">2</text>
-          <rect x="106" y="28" width="48" height="56" rx="6" fill="#FDE68A" stroke="#09090B" strokeWidth="2.2" />
-          <text x="130" y="61" textAnchor="middle" fontSize="16" fontWeight="800" fill="#09090B">1</text>
-          <path d="M118 22 L123 12 L130 18 L137 12 L142 22 Z" fill="#F59E0B" stroke="#09090B" strokeWidth="1.6" strokeLinejoin="round" />
-          <rect x="168" y="56" width="48" height="28" rx="6" fill="#F4F4F5" stroke="#09090B" strokeWidth="2" />
-          <text x="192" y="75" textAnchor="middle" fontSize="14" fontWeight="700" fill="#09090B">3</text>
+        <svg viewBox="0 0 260 80" className="w-full h-16 sm:h-20" aria-hidden="true">
+          <rect x="44" y="40" width="48" height="32" rx="6" fill="#E4E4E7" stroke="#09090B" strokeWidth="2" />
+          <text x="68" y="61" textAnchor="middle" fontSize="14" fontWeight="700" fill="#09090B">2</text>
+          <rect x="106" y="22" width="48" height="50" rx="6" fill="#FDE68A" stroke="#09090B" strokeWidth="2.2" />
+          <text x="130" y="53" textAnchor="middle" fontSize="16" fontWeight="800" fill="#09090B">1</text>
+          <path d="M118 16 L123 7 L130 13 L137 7 L142 16 Z" fill="#F59E0B" stroke="#09090B" strokeWidth="1.6" strokeLinejoin="round" />
+          <rect x="168" y="48" width="48" height="24" rx="6" fill="#F4F4F5" stroke="#09090B" strokeWidth="2" />
+          <text x="192" y="65" textAnchor="middle" fontSize="14" fontWeight="700" fill="#09090B">3</text>
         </svg>
       );
 
     case 'daily_streak':
       return (
-        <svg viewBox="0 0 260 96" className="w-full h-24" aria-hidden="true">
-          <circle cx="130" cy="48" r="34" fill="#FEF3C7" stroke="#09090B" strokeWidth="2" />
+        <svg viewBox="0 0 260 80" className="w-full h-16 sm:h-20" aria-hidden="true">
+          <circle cx="130" cy="40" r="28" fill="#FEF3C7" stroke="#09090B" strokeWidth="2" />
           <path
-            d="M130 22 C142 36, 150 45, 146 58 C143 68, 136 72, 130 72 C121 72, 114 65, 114 55 C114 46, 120 40, 123 34 C124 39, 127 42, 129 42 C127 34, 128 27, 130 22 Z"
+            d="M130 18 C140 30, 146 38, 143 49 C140 57, 135 60, 130 60 C122 60, 117 54, 117 46 C117 38, 122 33, 124 28 C125 32, 127 35, 129 35 C127 28, 128 22, 130 18 Z"
             fill="#F59E0B"
             stroke="#09090B"
             strokeWidth="2"
             strokeLinejoin="round"
           />
-          <circle cx="72" cy="48" r="9" fill="#F4F4F5" stroke="#09090B" strokeWidth="1.8" />
-          <path d="M68 48 L71 51 L76 45" fill="none" stroke="#09090B" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-          <circle cx="188" cy="48" r="9" fill="#FEF3C7" stroke="#09090B" strokeWidth="1.8" />
-          <path d="M184 48 L187 51 L192 45" fill="none" stroke="#D97706" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+          <circle cx="74" cy="40" r="8" fill="#F4F4F5" stroke="#09090B" strokeWidth="1.8" />
+          <path d="M70 40 L73 43 L78 37" fill="none" stroke="#09090B" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+          <circle cx="186" cy="40" r="8" fill="#FEF3C7" stroke="#09090B" strokeWidth="1.8" />
+          <path d="M182 40 L185 43 L190 37" fill="none" stroke="#D97706" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
         </svg>
       );
 
     case 'notifications':
       return (
-        <svg viewBox="0 0 260 96" className="w-full h-24" aria-hidden="true">
-          <rect x="46" y="20" width="168" height="56" rx="12" fill="#FFFFFF" stroke="#09090B" strokeWidth="2" />
-          <circle cx="74" cy="48" r="14" fill="#F4F4F5" stroke="#09090B" strokeWidth="1.8" />
-          <text x="74" y="53" textAnchor="middle" fontSize="14">🔔</text>
-          <line x1="98" y1="40" x2="192" y2="40" stroke="#09090B" strokeWidth="2.4" strokeLinecap="round" />
-          <line x1="98" y1="54" x2="168" y2="54" stroke="#71717A" strokeWidth="2.2" strokeLinecap="round" />
-          <circle cx="206" cy="24" r="9" fill="#09090B" stroke="#FFFFFF" strokeWidth="2" />
-          <text x="206" y="28" textAnchor="middle" fontSize="10" fontWeight="700" fill="#FFFFFF">2</text>
+        <svg viewBox="0 0 260 80" className="w-full h-16 sm:h-20" aria-hidden="true">
+          <rect x="46" y="14" width="168" height="52" rx="12" fill="#FFFFFF" stroke="#09090B" strokeWidth="2" />
+          <circle cx="74" cy="40" r="13" fill="#F4F4F5" stroke="#09090B" strokeWidth="1.8" />
+          <text x="74" y="45" textAnchor="middle" fontSize="13">🔔</text>
+          <line x1="98" y1="33" x2="192" y2="33" stroke="#09090B" strokeWidth="2.4" strokeLinecap="round" />
+          <line x1="98" y1="46" x2="168" y2="46" stroke="#71717A" strokeWidth="2.2" strokeLinecap="round" />
+          <circle cx="206" cy="18" r="8.5" fill="#09090B" stroke="#FFFFFF" strokeWidth="2" />
+          <text x="206" y="22" textAnchor="middle" fontSize="10" fontWeight="700" fill="#FFFFFF">2</text>
         </svg>
       );
 
     case 'study_spaces':
       return (
-        <svg viewBox="0 0 260 96" className="w-full h-24" aria-hidden="true">
-          <rect x="34" y="22" width="58" height="52" rx="8" fill="#F4F4F5" stroke="#18181B" strokeWidth="2" />
-          <rect x="101" y="16" width="58" height="64" rx="8" fill="#FFFFFF" stroke="#09090B" strokeWidth="2.2" />
-          <rect x="168" y="22" width="58" height="52" rx="8" fill="#F4F4F5" stroke="#18181B" strokeWidth="2" />
-          <line x1="112" y1="36" x2="148" y2="36" stroke="#09090B" strokeWidth="2.4" strokeLinecap="round" />
-          <line x1="112" y1="48" x2="144" y2="48" stroke="#52525B" strokeWidth="2" strokeLinecap="round" />
-          <line x1="112" y1="60" x2="136" y2="60" stroke="#52525B" strokeWidth="2" strokeLinecap="round" />
+        <svg viewBox="0 0 260 80" className="w-full h-16 sm:h-20" aria-hidden="true">
+          <rect x="34" y="18" width="58" height="44" rx="8" fill="#F4F4F5" stroke="#18181B" strokeWidth="2" />
+          <rect x="101" y="12" width="58" height="56" rx="8" fill="#FFFFFF" stroke="#09090B" strokeWidth="2.2" />
+          <rect x="168" y="18" width="58" height="44" rx="8" fill="#F4F4F5" stroke="#18181B" strokeWidth="2" />
+          <line x1="112" y1="30" x2="148" y2="30" stroke="#09090B" strokeWidth="2.4" strokeLinecap="round" />
+          <line x1="112" y1="41" x2="144" y2="41" stroke="#52525B" strokeWidth="2" strokeLinecap="round" />
+          <line x1="112" y1="52" x2="136" y2="52" stroke="#52525B" strokeWidth="2" strokeLinecap="round" />
         </svg>
       );
 
     case 'explore':
       return (
-        <svg viewBox="0 0 260 96" className="w-full h-24" aria-hidden="true">
-          <circle cx="122" cy="46" r="24" fill="#F4F4F5" stroke="#09090B" strokeWidth="2.2" />
-          <line x1="139" y1="63" x2="158" y2="80" stroke="#09090B" strokeWidth="3.2" strokeLinecap="round" />
-          <path d="M114 46 L120 52 L132 39" fill="none" stroke="#09090B" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" />
+        <svg viewBox="0 0 260 80" className="w-full h-16 sm:h-20" aria-hidden="true">
+          <circle cx="122" cy="38" r="21" fill="#F4F4F5" stroke="#09090B" strokeWidth="2.2" />
+          <line x1="137" y1="53" x2="154" y2="68" stroke="#09090B" strokeWidth="3.2" strokeLinecap="round" />
+          <path d="M114 38 L120 44 L132 31" fill="none" stroke="#09090B" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" />
         </svg>
       );
 
     default:
       return (
-        <svg viewBox="0 0 260 96" className="w-full h-24" aria-hidden="true">
-          <rect x="102" y="20" width="56" height="56" rx="14" fill="#09090B" />
-          <path d="M130 31 L147 64 H138.2 L130 47.2 L121.8 64 H113 L130 31 Z" fill="#FFFFFF" />
-          <path d="M125.4 58.5 H134.6 L132.3 53.6 H127.7 L125.4 58.5 Z" fill="#FFFFFF" />
+        <svg viewBox="0 0 260 80" className="w-full h-16 sm:h-20" aria-hidden="true">
+          <rect x="104" y="14" width="52" height="52" rx="13" fill="#09090B" />
+          <path d="M130 24 L146 55 H137.8 L130 39.2 L122.2 55 H114 L130 24 Z" fill="#FFFFFF" />
+          <path d="M125.6 50 H134.4 L132.2 45.4 H127.8 L125.6 50 Z" fill="#FFFFFF" />
         </svg>
       );
   }
@@ -336,31 +208,35 @@ export function SpotlightTourOverlay({
     () => [
       {
         id: 'outline',
-        eyebrow: '01 · STEP-BY-STEP MASTERY',
-        title: 'Turns your course material into a step-by-step syllabus',
-        body: 'Upload handouts, slides, or just type a course title. ApexStudy builds an ordered outline and teaches every topic with clear slides, voice, and follow-up chat until it truly clicks.',
-        highlight: 'No walls of text—you move topic by topic until you master the course.',
+        stepNumber: '1 of 4',
+        icon: 'menu_book',
+        title: 'Your course, broken into clear steps',
+        body: 'Upload your notes, past questions, or just type your course name. ApexStudy builds a clear topic-by-topic study plan and teaches you one step at a time until you truly understand it.',
+        takeaway: 'You can ask follow-up questions anytime or switch to simpler explanations.',
       },
       {
         id: 'lecturer',
-        eyebrow: '02 · BUILT FOR YOUR LECTURER & SCHOOL',
-        title: 'Spots patterns from your past questions and lecturer focus',
-        body: `Add past papers or tell ApexStudy what your lecturer at ${schoolShort} emphasizes. It learns their testing patterns, teaches what actually comes out, and drills similar questions.`,
-        highlight: 'Personalized to how your exact course is taught and graded.',
+        stepNumber: '2 of 4',
+        icon: 'school',
+        title: 'Built around your lecturer and past questions',
+        body: `Add past exam papers or tell us what your lecturer at ${schoolShort} likes to focus on. ApexStudy spots the recurring patterns and practices the exact style of questions you will see in your exam.`,
+        takeaway: 'Your lessons stay focused on what actually comes out in your course.',
       },
       {
         id: 'theory',
-        eyebrow: '03 · THOUGHT-PROCESS THEORY GRADING',
-        title: 'Grades your reasoning, advises you, and gives a model answer',
-        body: 'When you write an answer during lessons or exams, ApexStudy analyzes your thought process—awarding fair partial marks, explaining what was missing, and showing a full-marks model answer.',
-        highlight: 'You learn how examiners award marks, not just whether you got it right.',
+        stepNumber: '3 of 4',
+        icon: 'rate_review',
+        title: 'Honest grading on your written answers',
+        body: 'When you answer a theory question, ApexStudy reads your thinking—not just keywords. It grades you fairly, explains what you missed, gives clear advice, and shows you a full-marks model answer.',
+        takeaway: 'You learn how lecturers award marks so you stop losing easy points.',
       },
       {
         id: 'targeted',
-        eyebrow: '04 · EXAM-READY GUARANTEE',
-        title: 'AI Targeted Practice drills every concept you missed',
-        body: 'After any practice exam, ApexStudy pulls the exact topics you failed into a focused revision plan—re-teaching the core rule and re-testing you with fresh questions until you are exam ready.',
-        highlight: 'Next: a quick 30-second tour of where everything lives on your dashboard.',
+        stepNumber: '4 of 4',
+        icon: 'target',
+        title: 'Targeted practice on everything you missed',
+        body: 'Every question you miss in a practice exam turns into a focused revision session. ApexStudy re-teaches those weak concepts and tests you again until you are genuinely ready for the exam hall.',
+        takeaway: 'Next, take a quick 30-second look at where everything lives on your home screen.',
       },
     ],
     [schoolShort]
@@ -372,7 +248,7 @@ export function SpotlightTourOverlay({
         id: 'add-course',
         targetSelector: '[data-tour="new-space"]',
         title: 'Create a Study Space anytime',
-        body: 'Upload any lecture PDF, slide, or past question here. ApexStudy turns it into step-by-step lessons and practice exams.',
+        body: 'Upload your lecture notes, slides, or past questions here to start a new course.',
         illustration: 'pdf_to_notes',
         tryActionLabel: pendingDraftTitle ? 'Open my saved space' : 'Try it',
         tryActionView: 'create-workspace',
@@ -381,35 +257,35 @@ export function SpotlightTourOverlay({
         id: 'study-spaces',
         targetSelector: '[data-tour="study-spaces"]',
         title: 'All your courses in one place',
-        body: 'Every course you open or upload stays right here with your AI tutor chats, topic progress, and past-question practice.',
+        body: 'Every course you start stays here with your tutor lessons, progress, and practice exams.',
         illustration: 'study_spaces',
       },
       {
         id: 'daily-streak',
         targetSelector: '[data-tour="daily-goal"]',
         title: 'Your daily goal & streak 🔥',
-        body: 'Just 10–20 minutes a day fills your ring and grows your streak. You also get 1 free Streak Freeze every week!',
+        body: 'Studying 10–20 minutes a day grows your streak, plus you get 1 free Streak Freeze every week.',
         illustration: 'daily_streak',
       },
       {
         id: 'xp-how-it-works',
         targetSelector: '[data-tour="xp-card"]',
         title: 'How you earn XP ⚡',
-        body: 'Every study win gives you XP that boosts your level and pushes you up your school rankings all week long.',
+        body: 'Finishing topics, flashcards, quizzes, and practice exams earns XP and moves you up your school board.',
         illustration: 'xp_guide',
       },
       {
         id: 'flashcards',
         targetSelector: '[data-tour="flashcards-area"]',
-        title: 'Never forget what you read',
-        body: 'ApexStudy builds smart flashcards from your notes and questions you miss in practice exams so key facts stick.',
+        title: 'Flashcards from your weak spots',
+        body: 'Review key facts and questions you missed in exams so they stick before test day.',
         illustration: 'flashcards',
       },
       {
         id: 'rankings-pro',
         targetSelector: '[data-tour="nav-rankings"]',
         title: 'Top 3 in your school win FREE Pro 🏆',
-        body: `Everyone registered at ${schoolShort} appears on the weekly board. Finish in the Top 3 by Monday and automatically get 3 FREE days of ApexStudy Pro!`,
+        body: `Finish in the Top 3 at ${schoolShort} by Monday and automatically unlock 3 free days of ApexStudy Pro.`,
         illustration: 'leaderboard_pro',
         tryActionLabel: 'See Rankings',
         tryActionView: 'leaderboard',
@@ -417,8 +293,8 @@ export function SpotlightTourOverlay({
       {
         id: 'notifications',
         targetSelector: '[data-tour="notifications-bell"]',
-        title: 'Friendly rank & streak alerts 🔔',
-        body: 'Tap the bell anytime to see when someone passes you on the board, when your streak needs saving, or when you unlock free Pro.',
+        title: 'Rank & streak reminders 🔔',
+        body: 'Tap the bell anytime to see streak alerts, rank updates, or when you win free Pro.',
         illustration: 'notifications',
       },
       {
@@ -426,15 +302,25 @@ export function SpotlightTourOverlay({
         targetSelector: '[data-tour="courses-section"]',
         title: isFirstYear ? 'Ready-made 100-level courses 📚' : 'Courses for your level 📚',
         body: isFirstYear
-          ? 'Jump straight into ready-made 100L courses loaded with notes and past questions — or upload your own handouts anytime.'
-          : 'Upload your handouts or past questions anytime, or request ready-made courses for your department right here.',
+          ? 'Jump straight into ready-made 100L courses—or upload your own notes anytime.'
+          : 'Upload your own handouts anytime, or request ready-made courses for your department here.',
         illustration: 'explore',
       },
     ],
     [isFirstYear, pendingDraftTitle, schoolShort]
   );
 
-  // Filter steps so only steps with no selector OR a currently rendered, visible target element are included
+  // Lock background page scroll while the intro cards are open so mobile taps & swipes feel crisp and responsive
+  useEffect(() => {
+    if (!open || phase !== 'story' || typeof document === 'undefined') return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [open, phase]);
+
+  // Filter spotlight steps so only steps with a currently visible element on this viewport are included
   const activeSteps = useMemo(() => {
     if (!open || typeof document === 'undefined') return allSteps;
     return allSteps.filter((step) => {
@@ -475,7 +361,17 @@ export function SpotlightTourOverlay({
     });
   }, [open, phase, currentStep]);
 
-  // Scroll target smoothly into view whenever spotlight step changes, then measure
+  // Track viewport resize in both phases
+  useEffect(() => {
+    if (!open) return;
+    const onResize = () => {
+      setViewport({ w: window.innerWidth, h: window.innerHeight });
+    };
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, [open]);
+
+  // Scroll target into view whenever spotlight step changes, then measure
   useEffect(() => {
     if (!open || phase !== 'spotlight') {
       setRect(null);
@@ -489,7 +385,7 @@ export function SpotlightTourOverlay({
       });
       if (el) {
         const r = el.getBoundingClientRect();
-        const outOfView = r.top < 76 || r.bottom > window.innerHeight - 240;
+        const outOfView = r.top < 72 || r.bottom > window.innerHeight - 250;
         if (outOfView) {
           el.scrollIntoView({ behavior: prefersReducedMotion ? 'auto' : 'smooth', block: 'center' });
         }
@@ -497,8 +393,8 @@ export function SpotlightTourOverlay({
     }
 
     measureCurrentTarget();
-    const t1 = window.setTimeout(measureCurrentTarget, 220);
-    const t2 = window.setTimeout(measureCurrentTarget, 480);
+    const t1 = window.setTimeout(measureCurrentTarget, 180);
+    const t2 = window.setTimeout(measureCurrentTarget, 420);
 
     const onResizeOrScroll = () => {
       setViewport({ w: window.innerWidth, h: window.innerHeight });
@@ -515,7 +411,7 @@ export function SpotlightTourOverlay({
     };
   }, [open, phase, safeIdx, currentStep, measureCurrentTarget, prefersReducedMotion]);
 
-  // Keyboard navigation across both story cards and spotlight steps
+  // Keyboard navigation
   useEffect(() => {
     if (!open) return;
     const onKeyDown = (e: KeyboardEvent) => {
@@ -560,7 +456,7 @@ export function SpotlightTourOverlay({
 
   if (!open) return null;
 
-  // PHASE 1: Pre-Tour Visual Story Cards ("How ApexStudy makes you exam ready")
+  // PHASE 1: Clean, Responsive, Plain-English Intro Cards (No heavy mockups, always fits on screen)
   if (phase === 'story') {
     const slide = storySlides[storyIdx];
     const isFirstStory = storyIdx === 0;
@@ -568,103 +464,106 @@ export function SpotlightTourOverlay({
 
     return (
       <div
-        className="fixed inset-0 z-[80] bg-black/82 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5"
+        className="fixed inset-0 z-[80] bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 sm:p-6 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))]"
         role="dialog"
         aria-modal="true"
-        aria-label="How ApexStudy AI makes you exam ready"
+        aria-label="How ApexStudy AI helps you prepare for exams"
       >
         <motion.div
-          initial={prefersReducedMotion ? false : { opacity: 0, scale: 0.97, y: 10 }}
+          initial={prefersReducedMotion ? false : { opacity: 0, scale: 0.98, y: 8 }}
           animate={{ opacity: 1, scale: 1, y: 0 }}
-          transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
-          className="w-full max-w-[460px] max-h-[calc(100dvh-28px)] overflow-y-auto rounded-2xl bg-[#0D0D0F] text-white border border-white/15 shadow-2xl p-4 sm:p-6 flex flex-col gap-4"
+          transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
+          className="w-full max-w-[440px] max-h-[min(560px,calc(100dvh-2rem))] rounded-2xl bg-[#0D0D0F] text-white border border-white/15 shadow-2xl flex flex-col overflow-hidden"
         >
-          {/* Segmented Story Progress Bars */}
-          <div className="flex items-center gap-1.5" aria-label={`Story card ${storyIdx + 1} of ${storySlides.length}`}>
-            {storySlides.map((s, idx) => (
-              <button
-                key={s.id}
-                type="button"
-                onClick={() => setStoryIdx(idx)}
-                aria-label={`View card ${idx + 1}`}
-                className="flex-1 h-1.5 rounded-full overflow-hidden bg-white/15 transition-colors"
-              >
-                <span
-                  className={`block h-full rounded-full transition-all duration-300 ${
-                    idx < storyIdx
-                      ? 'w-full bg-white/80'
-                      : idx === storyIdx
-                        ? 'w-full bg-amber-400'
-                        : 'w-0'
-                  }`}
-                />
-              </button>
-            ))}
-          </div>
-
-          {/* Header Row: Brand + Skip */}
-          <div className="flex items-center justify-between gap-3">
-            <div className="flex items-center gap-2">
-              <ApexEmblem className="w-6 h-6" decorative />
-              <span className="font-label text-xs text-zinc-300 tracking-wide">
-                Before you start studying
-              </span>
+          {/* Pinned Header: Progress Bars + Brand + Skip */}
+          <div className="px-5 pt-5 pb-3 flex flex-col gap-3 shrink-0">
+            <div className="flex items-center gap-1.5" aria-label={`Step ${storyIdx + 1} of ${storySlides.length}`}>
+              {storySlides.map((s, idx) => (
+                <button
+                  key={s.id}
+                  type="button"
+                  onClick={() => setStoryIdx(idx)}
+                  aria-label={`Go to step ${idx + 1}`}
+                  className="flex-1 h-1.5 rounded-full overflow-hidden bg-white/15"
+                >
+                  <span
+                    className={`block h-full rounded-full transition-all duration-200 ${
+                      idx < storyIdx
+                        ? 'w-full bg-white/80'
+                        : idx === storyIdx
+                          ? 'w-full bg-amber-400'
+                          : 'w-0'
+                    }`}
+                  />
+                </button>
+              ))}
             </div>
-            <button
-              type="button"
-              onClick={onClose}
-              className="font-body text-xs text-zinc-400 hover:text-white transition-colors px-2 py-1"
-            >
-              {pendingDraftTitle ? 'Skip to my space' : 'Skip tour'}
-            </button>
-          </div>
 
-          {/* Saved Draft Callout when user started a Study Space on the Landing Page */}
-          {pendingDraftTitle && (
-            <div className="rounded-xl bg-white/[0.06] border border-amber-400/35 px-3 py-2.5 flex items-start gap-2.5">
-              <span className="w-2 h-2 rounded-full bg-amber-400 mt-1.5 shrink-0" aria-hidden="true" />
-              <p className="font-body text-xs text-zinc-200 leading-relaxed">
-                Your Study Space for <strong className="text-white font-semibold">{pendingDraftTitle}</strong> is saved. Take this quick 60-second tour first, then we&apos;ll open it pre-filled and ready to launch.
-              </p>
-            </div>
-          )}
-
-          {/* Animated Story Content */}
-          <AnimatePresence mode="wait">
-            <motion.div
-              key={slide.id}
-              initial={prefersReducedMotion ? false : { opacity: 0, x: 12 }}
-              animate={{ opacity: 1, x: 0 }}
-              exit={prefersReducedMotion ? undefined : { opacity: 0, x: -12 }}
-              transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
-              className="flex flex-col gap-3.5"
-            >
-              <StoryVisual kind={slide.id} schoolShort={schoolShort} />
-
-              <div className="flex flex-col gap-1.5">
-                <span className="font-mono text-[11px] uppercase tracking-wider text-amber-400">
-                  {slide.eyebrow}
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2">
+                <ApexEmblem className="w-6 h-6 shrink-0" decorative />
+                <span className="font-label text-xs text-zinc-300">
+                  How ApexStudy works · {slide.stepNumber}
                 </span>
-                <h2 className="font-headline text-lg sm:text-xl font-bold text-white leading-snug">
-                  {slide.title}
-                </h2>
-                <p className="font-body text-xs sm:text-sm text-zinc-300 leading-relaxed">
-                  {slide.body}
-                </p>
-                <p className="font-body text-xs text-zinc-400 border-l-2 border-white/25 pl-2.5 mt-0.5">
-                  {slide.highlight}
+              </div>
+              <button
+                type="button"
+                onClick={onClose}
+                className="min-h-[36px] px-2.5 -mr-2 rounded-lg font-body text-xs text-zinc-400 hover:text-white active:bg-white/10 transition-colors"
+              >
+                {pendingDraftTitle ? 'Skip to my space' : 'Skip'}
+              </button>
+            </div>
+          </div>
+
+          {/* Scrollable Body (fits without scrolling on standard phones, gracefully scrolls on ultra-short viewports) */}
+          <div className="px-5 py-2 flex-1 overflow-y-auto flex flex-col gap-4">
+            {pendingDraftTitle && isFirstStory && (
+              <div className="rounded-xl bg-white/[0.06] border border-amber-400/35 px-3.5 py-2.5 flex items-start gap-2.5">
+                <span className="w-2 h-2 rounded-full bg-amber-400 mt-1.5 shrink-0" aria-hidden="true" />
+                <p className="font-body text-xs text-zinc-200 leading-relaxed">
+                  Before you launch <strong className="text-white font-semibold">{pendingDraftTitle}</strong>, take a quick 30-second tour so you get the most out of it.
                 </p>
               </div>
-            </motion.div>
-          </AnimatePresence>
+            )}
 
-          {/* Footer Navigation */}
-          <div className="flex items-center gap-2.5 pt-1">
+            <AnimatePresence mode="wait">
+              <motion.div
+                key={slide.id}
+                initial={prefersReducedMotion ? false : { opacity: 0, x: 10 }}
+                animate={{ opacity: 1, x: 0 }}
+                exit={prefersReducedMotion ? undefined : { opacity: 0, x: -10 }}
+                transition={{ duration: 0.14 }}
+                className="flex flex-col gap-3 py-1"
+              >
+                <div className="w-11 h-11 rounded-xl bg-white text-zinc-950 inline-flex items-center justify-center shrink-0">
+                  <span className="material-symbols-outlined text-[22px]" aria-hidden="true">
+                    {slide.icon}
+                  </span>
+                </div>
+
+                <h2 className="font-headline text-xl sm:text-2xl font-bold text-white leading-snug tracking-tight">
+                  {slide.title}
+                </h2>
+
+                <p className="font-body text-sm sm:text-[15px] text-zinc-200 leading-relaxed">
+                  {slide.body}
+                </p>
+
+                <p className="font-body text-xs sm:text-sm text-zinc-400 border-l-2 border-amber-400/70 pl-3 py-0.5 leading-relaxed">
+                  {slide.takeaway}
+                </p>
+              </motion.div>
+            </AnimatePresence>
+          </div>
+
+          {/* Pinned Footer Navigation (Always clickable, never pushed off-screen) */}
+          <div className="px-5 pt-3 pb-5 border-t border-white/10 flex items-center gap-2.5 shrink-0 bg-[#0D0D0F]">
             {!isFirstStory && (
               <button
                 type="button"
                 onClick={() => setStoryIdx((i) => Math.max(0, i - 1))}
-                className="min-h-[44px] px-4 rounded-xl bg-white/10 text-white border border-white/15 font-label text-sm hover:bg-white/15 transition-colors"
+                className="min-h-[46px] px-4 rounded-xl bg-white/10 text-white border border-white/15 font-label text-sm hover:bg-white/15 active:scale-[0.98] transition-all"
               >
                 Back
               </button>
@@ -679,9 +578,9 @@ export function SpotlightTourOverlay({
                   setStoryIdx((i) => i + 1);
                 }
               }}
-              className="flex-1 min-h-[44px] px-4 rounded-xl bg-white text-zinc-950 font-label text-sm font-semibold hover:bg-zinc-100 transition-colors inline-flex items-center justify-center gap-1.5"
+              className="flex-1 min-h-[46px] px-4 rounded-xl bg-white text-zinc-950 font-label text-sm font-semibold hover:bg-zinc-100 active:scale-[0.98] transition-all inline-flex items-center justify-center gap-1.5"
             >
-              <span>{isLastStory ? 'Take 30-sec dashboard tour' : 'Next'}</span>
+              <span>{isLastStory ? 'Show me around' : 'Next'}</span>
               <span aria-hidden="true">→</span>
             </button>
           </div>
@@ -694,22 +593,22 @@ export function SpotlightTourOverlay({
   if (!currentStep) return null;
 
   const isMobile = viewport.w < 640;
-  const cardWidth = Math.min(368, Math.max(260, viewport.w - 24));
+  const cardWidth = Math.min(360, Math.max(268, viewport.w - 24));
   const centeredLeft = Math.max(12, Math.round((viewport.w - cardWidth) / 2));
-  const estimatedCardHeight = 330;
+  const estimatedCardHeight = 295;
   const isCenteredModal = !rect;
 
   let cardStyle: React.CSSProperties = { width: cardWidth };
   if (!isCenteredModal && isMobile) {
-    const targetInBottomHalf = rect.top > viewport.h * 0.52;
+    const targetInBottomHalf = rect.top > viewport.h * 0.5;
     cardStyle = targetInBottomHalf
       ? {
-          top: 16,
+          top: 14,
           left: centeredLeft,
           width: cardWidth,
         }
       : {
-          bottom: 18,
+          bottom: 16,
           left: centeredLeft,
           width: cardWidth,
         };
@@ -817,14 +716,14 @@ export function SpotlightTourOverlay({
         <AnimatePresence mode="wait">
           <motion.div
             key={currentStep.id}
-            initial={prefersReducedMotion ? false : { opacity: 0, scale: 0.96, y: 8 }}
+            initial={prefersReducedMotion ? false : { opacity: 0, scale: 0.97, y: 6 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={prefersReducedMotion ? undefined : { opacity: 0, scale: 0.96 }}
-            transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
+            exit={prefersReducedMotion ? undefined : { opacity: 0, scale: 0.97 }}
+            transition={{ duration: 0.15, ease: [0.16, 1, 0.3, 1] }}
             style={cardStyle}
             className={`${
               isCenteredModal ? 'relative pointer-events-auto' : 'fixed z-[85]'
-            } max-w-[calc(100vw-24px)] max-h-[calc(100dvh-32px)] overflow-y-auto rounded-2xl bg-[#0D0D0F] text-white border border-white/15 shadow-2xl p-4 sm:p-5 flex flex-col gap-3.5`}
+            } max-w-[calc(100vw-24px)] max-h-[calc(100dvh-28px)] overflow-y-auto rounded-2xl bg-[#0D0D0F] text-white border border-white/15 shadow-2xl p-4 flex flex-col gap-3`}
           >
             {/* Top Row: Step Progress Dots + Skip Tour */}
             <div className="flex items-center justify-between gap-2">
@@ -848,20 +747,20 @@ export function SpotlightTourOverlay({
               <button
                 type="button"
                 onClick={onClose}
-                className="font-body text-xs text-zinc-400 hover:text-white transition-colors px-1.5 py-0.5"
+                className="min-h-[32px] font-body text-xs text-zinc-400 hover:text-white transition-colors px-2 py-1"
               >
                 {pendingDraftTitle ? 'Open my space' : 'Skip tour'}
               </button>
             </div>
 
-            {/* Crisp White Visual Illustration Header Card */}
-            <div className="w-full rounded-xl bg-white p-3 flex items-center justify-center overflow-hidden">
+            {/* Compact Crisp White Visual Illustration */}
+            <div className="w-full rounded-xl bg-white p-2.5 flex items-center justify-center overflow-hidden">
               <TourIllustration kind={currentStep.illustration} />
             </div>
 
             {/* Plain-English Title & Explanation */}
             <div className="flex flex-col gap-1">
-              <h2 className="font-headline text-base sm:text-lg font-bold text-white leading-snug">
+              <h2 className="font-headline text-base font-bold text-white leading-snug">
                 {currentStep.title}
               </h2>
               <p className="font-body text-xs sm:text-sm text-zinc-300 leading-relaxed">
@@ -870,13 +769,13 @@ export function SpotlightTourOverlay({
             </div>
 
             {/* Action Buttons Row */}
-            <div className="flex items-center gap-2.5 pt-0.5">
+            <div className="flex items-center gap-2 pt-0.5">
               {currentStep.tryActionView && onNavigateAndClose ? (
                 <>
                   <button
                     type="button"
                     onClick={() => onNavigateAndClose(currentStep.tryActionView!)}
-                    className="flex-1 min-h-[42px] rounded-xl bg-white text-zinc-950 font-label text-sm font-semibold hover:bg-zinc-100 transition-colors"
+                    className="flex-1 min-h-[44px] rounded-xl bg-white text-zinc-950 font-label text-sm font-semibold hover:bg-zinc-100 active:scale-[0.98] transition-all"
                   >
                     {currentStep.tryActionLabel || 'Try it'}
                   </button>
@@ -886,7 +785,7 @@ export function SpotlightTourOverlay({
                       if (isLast) onClose();
                       else setCurrentIdx((i) => i + 1);
                     }}
-                    className="flex-1 min-h-[42px] rounded-xl bg-white/10 text-white border border-white/15 font-label text-sm hover:bg-white/15 transition-colors"
+                    className="flex-1 min-h-[44px] rounded-xl bg-white/10 text-white border border-white/15 font-label text-sm hover:bg-white/15 active:scale-[0.98] transition-all"
                   >
                     {isLast ? (pendingDraftTitle ? 'Review my space' : 'Finish') : 'Next'}
                   </button>
@@ -903,7 +802,7 @@ export function SpotlightTourOverlay({
                         setCurrentIdx((i) => Math.max(0, i - 1));
                       }
                     }}
-                    className="min-h-[42px] px-4 rounded-xl bg-white/10 text-white border border-white/15 font-label text-sm hover:bg-white/15 transition-colors"
+                    className="min-h-[44px] px-4 rounded-xl bg-white/10 text-white border border-white/15 font-label text-sm hover:bg-white/15 active:scale-[0.98] transition-all"
                   >
                     Back
                   </button>
@@ -913,12 +812,12 @@ export function SpotlightTourOverlay({
                       if (isLast) onClose();
                       else setCurrentIdx((i) => i + 1);
                     }}
-                    className="flex-1 min-h-[42px] rounded-xl bg-white text-zinc-950 font-label text-sm font-semibold hover:bg-zinc-100 transition-colors"
+                    className="flex-1 min-h-[44px] rounded-xl bg-white text-zinc-950 font-label text-sm font-semibold hover:bg-zinc-100 active:scale-[0.98] transition-all"
                   >
                     {isLast
                       ? pendingDraftTitle
                         ? 'Open my Study Space →'
-                        : "Let's start studying! 🚀"
+                        : "Let's start studying!"
                       : 'Next'}
                   </button>
                 </>
