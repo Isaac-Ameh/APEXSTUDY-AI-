@@ -1357,22 +1357,35 @@ export async function handleGetNotifications(req: Request, res: Response) {
 
     const institution = cleanText(req.query.institution, 120) || 'your school';
     const studentName = cleanText(req.query.name, 80) || 'Friend';
+    const rawFirstName = studentName.trim().split(/\s+/)[0] || 'Friend';
+    const firstName = rawFirstName.charAt(0).toUpperCase() + rawFirstName.slice(1);
     const streakDays = clampInt(req.query.streak, 0, 1000, 0);
     const todayMinutes = clampInt(req.query.todayMinutes, 0, 1440, 0);
     const weeklyXp = clampInt(req.query.weeklyXp, 0, 50000, 0);
+    const activeCourseCode = cleanText(req.query.activeCourseCode, 40);
+    const activeTopicTitle = cleanText(req.query.activeTopicTitle, 90);
+    const dailyGoalMinutes = clampInt(req.query.dailyGoalMinutes, 5, 180, 20);
+    const clientHour = clampInt(req.query.clientHour, 0, 23, new Date().getUTCHours());
     const todayKey = new Date().toISOString().slice(0, 10);
+
+    const timeGreeting =
+      clientHour >= 5 && clientHour < 12
+        ? { phrase: 'Good morning', emoji: '☀️', slot: 'am' }
+        : clientHour >= 12 && clientHour < 17
+          ? { phrase: 'Good afternoon', emoji: '🔥', slot: 'pm' }
+          : { phrase: 'Good evening', emoji: '🌙', slot: 'eve' };
 
     await loadNotificationsForStudent(auth.studentId);
 
-    // 1. One-time v2 update welcome notification + email
+    // 1. One-time Happy New Year · Now Live launch notification + email
     const addedUpdateNotif = await addStudentNotificationInternal(auth.studentId, auth.profileId, {
-      dedupeKey: 'v2_update_announcement',
+      dedupeKey: 'new_year_launch_2027_v1',
       kind: 'app_update',
-      emoji: '✨',
-      title: 'Big ApexStudy AI upgrade is live! 🚀',
-      body: `Everyone at ${institution} is now on your school rankings — and finishing Top 3 by Monday unlocks 3 FREE days of Pro automatically! 🏆`,
-      actionView: 'leaderboard',
-      actionLabel: 'Check Rankings',
+      emoji: '🎉',
+      title: `Happy New Year, ${firstName}! ApexStudy AI is live 🚀`,
+      body: `Study with your interactive ApexStudy AI tutor, install the app on your phone home screen, and finish Top 3 at ${institution} by Monday for 3 FREE days of Pro! 🏆`,
+      actionView: 'home',
+      actionLabel: 'Explore Now',
     });
 
     if (addedUpdateNotif) {
@@ -1443,23 +1456,33 @@ export async function handleGetNotifications(req: Request, res: Response) {
       }
     }
 
-    // 3. Friendly daily streak nudge if student hasn't studied today yet
-    if (todayMinutes === 0) {
+    // 3. Short, human, time-of-day + paused-course study nudges if student hasn't hit today's goal yet
+    if (todayMinutes < dailyGoalMinutes) {
       await addStudentNotificationInternal(auth.studentId, auth.profileId, {
-        dedupeKey: `streak_daily_${todayKey}`,
+        dedupeKey: `lockin_nudge_${todayKey}_${timeGreeting.slot}`,
         kind: 'streak',
-        emoji: streakDays > 0 ? '🔥' : '👋',
-        title:
-          streakDays > 0
-            ? `Keep your ${streakDays}-day streak alive! 🔥`
-            : `Quick 10-minute study win today? 📚`,
+        emoji: timeGreeting.emoji,
+        title: `${timeGreeting.phrase}, ${firstName} — let’s lock in for ${dailyGoalMinutes} mins ${timeGreeting.emoji}`,
         body:
           streakDays > 0
-            ? `Don't let your ${streakDays}-day flame go cold! Even 5 minutes of flashcards locks in today's study streak 💪`
-            : `Small daily sessions beat overnight reading before exams. Open any Study Space and earn your first XP for today ✨`,
+            ? `Keep your ${streakDays}-day flame alive! Even one quick lesson or 5 flashcards today puts you ahead 💪`
+            : `Small daily sessions beat overnight reading before exams. Knock out ${dailyGoalMinutes} focused minutes right now 🦉`,
         actionView: 'home',
-        actionLabel: 'Study Now',
+        actionLabel: 'Lock In Now',
       });
+
+      if (activeCourseCode) {
+        const topicSuffix = activeTopicTitle ? ` (${activeTopicTitle})` : '';
+        await addStudentNotificationInternal(auth.studentId, auth.profileId, {
+          dedupeKey: `course_resume_${todayKey}_${activeCourseCode.toLowerCase()}`,
+          kind: 'streak',
+          emoji: '🥺',
+          title: `I know you're busy, but pleaseeeee learn ${activeCourseCode} where you stopped 🥺📚`,
+          body: `Your ApexStudy AI tutor saved your spot in ${activeCourseCode}${topicSuffix} — even 10 quick mins keeps you way ahead of class! 🦉`,
+          actionView: 'home',
+          actionLabel: `Resume ${activeCourseCode}`,
+        });
+      }
     }
 
     const notifications = await loadNotificationsForStudent(auth.studentId);

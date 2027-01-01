@@ -82,6 +82,7 @@ import { FlashcardsDeckModal } from './components/FlashcardsDeckModal';
 import { ShareSpaceModal } from './components/ShareSpaceModal';
 import { SharedSpaceImportModal } from './components/SharedSpaceImportModal';
 import { SpotlightTourOverlay } from './components/SpotlightTourOverlay';
+import { isPWAInstallSnoozed, PWAInstallPrompt } from './components/PWAInstallPrompt';
 import { loadPendingLandingDraftMetadata, PendingLandingSpaceDraft } from './lib/pendingSpaceDraft';
 import {
   getDisplayName,
@@ -231,6 +232,7 @@ function AuthenticatedApp({ openDraftOnReady = false }: { openDraftOnReady?: boo
   const [notifications, setNotifications] = useState<StudentNotification[]>([]);
   const [unreadNotificationsCount, setUnreadNotificationsCount] = useState(0);
   const [showSpotlightTour, setShowSpotlightTour] = useState(false);
+  const [showPostTourInstallModal, setShowPostTourInstallModal] = useState(false);
   const syncTimersRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
   const pendingWorkspacesRef = useRef<Map<string, Workspace>>(new Map());
   const lastLeaderboardSyncSigRef = useRef<string>('');
@@ -241,10 +243,22 @@ function AuthenticatedApp({ openDraftOnReady = false }: { openDraftOnReady?: boo
     setHabitProfile(loadStudyHabits(user.id));
   }, [user?.id]);
 
-  // Fetch Duolingo-style in-app notifications (rank nudges, streak reminders, Top-3 Pro rewards, v2 update notice)
+  // Fetch Duolingo-style in-app & browser notifications (time-of-day lock-in, paused course, rank nudges, Top-3 Pro rewards, New Year launch)
   useEffect(() => {
     if (!user?.id || view === 'loading' || view === 'onboarding') return;
-    const fetchKey = `${user.id}:${user.institution || ''}`;
+    const sortedSpaces = [...workspaces].sort(
+      (a, b) => new Date(b.updatedAt || 0).getTime() - new Date(a.updatedAt || 0).getTime()
+    );
+    const pausedSpace =
+      sortedSpaces.find((w) => w.topics.some((t) => t.status !== 'completed')) || sortedSpaces[0];
+    const activeCourseCode = (pausedSpace?.courseCode || pausedSpace?.title || '').trim().slice(0, 40);
+    const pausedTopic =
+      pausedSpace?.topics?.[pausedSpace.currentTopicIndex] ||
+      pausedSpace?.topics?.find((t) => t.status !== 'completed') ||
+      pausedSpace?.topics?.[0];
+    const activeTopicTitle = (pausedTopic?.title || '').trim().slice(0, 90);
+
+    const fetchKey = `${user.id}:${user.institution || ''}:${activeCourseCode}:${habitProfile.dailyGoalMinutes}`;
     if (notificationsFetchedForRef.current === fetchKey) return;
     notificationsFetchedForRef.current = fetchKey;
 
@@ -255,6 +269,10 @@ function AuthenticatedApp({ openDraftOnReady = false }: { openDraftOnReady?: boo
       streak: habitProfile.currentStreak,
       todayMinutes: habitProfile.todayMinutes,
       weeklyXp: habitProfile.weeklyXp,
+      activeCourseCode,
+      activeTopicTitle,
+      dailyGoalMinutes: habitProfile.dailyGoalMinutes,
+      clientHour: new Date().getHours(),
     })
       .then((res) => {
         if (cancelled) return;
@@ -268,7 +286,12 @@ function AuthenticatedApp({ openDraftOnReady = false }: { openDraftOnReady?: boo
           window.Notification.permission === 'granted'
         ) {
           const highlight = (res.notifications || []).find(
-            (n) => !n.read && (n.kind === 'top3_pro_won' || n.kind === 'rank_nudge' || n.kind === 'app_update')
+            (n) =>
+              !n.read &&
+              (n.kind === 'top3_pro_won' ||
+                n.kind === 'rank_nudge' ||
+                n.kind === 'streak' ||
+                n.kind === 'app_update')
           );
           if (highlight) {
             const alertSessionKey = `apex_browser_alert_${highlight.id}`;
@@ -293,15 +316,25 @@ function AuthenticatedApp({ openDraftOnReady = false }: { openDraftOnReady?: boo
     return () => {
       cancelled = true;
     };
-  }, [user?.id, user?.institution, user?.fullName, habitProfile.currentStreak, habitProfile.todayMinutes, habitProfile.weeklyXp, view]);
+  }, [
+    user?.id,
+    user?.institution,
+    user?.fullName,
+    workspaces,
+    habitProfile.currentStreak,
+    habitProfile.todayMinutes,
+    habitProfile.dailyGoalMinutes,
+    habitProfile.weeklyXp,
+    view,
+  ]);
 
-  // Automatically launch Pre-Tour Story Cards + Spotlight Guided Tour once on first arrival at Home after onboarding
+  // Automatically launch Pre-Tour Story Cards + Spotlight Guided Tour once on first arrival at Home
   useEffect(() => {
     if (!user?.id || !user.onboardingCompleted || view !== 'home') return;
     const latestDraft = loadPendingLandingDraftMetadata();
     setPendingDraftMeta(latestDraft);
 
-    const tourKey = `apex_tour_completed_v1:${user.id}`;
+    const tourKey = `apex_tour_completed_ny_v2:${user.id}`;
     let tourAlreadyDone = false;
     try {
       tourAlreadyDone = window.localStorage.getItem(tourKey) === '1';
@@ -328,7 +361,7 @@ function AuthenticatedApp({ openDraftOnReady = false }: { openDraftOnReady?: boo
     setShowSpotlightTour(false);
     if (user?.id) {
       try {
-        window.localStorage.setItem(`apex_tour_completed_v1:${user.id}`, '1');
+        window.localStorage.setItem(`apex_tour_completed_ny_v2:${user.id}`, '1');
       } catch {
         // Ignore storage error
       }
@@ -338,6 +371,12 @@ function AuthenticatedApp({ openDraftOnReady = false }: { openDraftOnReady?: boo
     if (latestDraft && !autoOpenedDraftRef.current) {
       autoOpenedDraftRef.current = true;
       setView('create-workspace');
+      return;
+    }
+    if (!isPWAInstallSnoozed()) {
+      window.setTimeout(() => {
+        setShowPostTourInstallModal(true);
+      }, 380);
     }
   }, [user?.id]);
 
@@ -2006,7 +2045,7 @@ function AuthenticatedApp({ openDraftOnReady = false }: { openDraftOnReady?: boo
           setShowSpotlightTour(false);
           if (user?.id) {
             try {
-              window.localStorage.setItem(`apex_tour_completed_v1:${user.id}`, '1');
+              window.localStorage.setItem(`apex_tour_completed_ny_v2:${user.id}`, '1');
             } catch {
               // Ignore storage error
             }
@@ -2016,6 +2055,12 @@ function AuthenticatedApp({ openDraftOnReady = false }: { openDraftOnReady?: boo
           }
           navigateWithGuard(targetView);
         }}
+      />
+
+      <PWAInstallPrompt
+        variant="modal"
+        open={showPostTourInstallModal && view === 'home'}
+        onClose={() => setShowPostTourInstallModal(false)}
       />
 
       {showSharedShellHeader && (
@@ -2042,7 +2087,7 @@ function ClerkRootContent() {
   const [hasSeenV2Landing, setHasSeenV2Landing] = useState(() => {
     if (isClerkCallbackUrl()) return true;
     try {
-      return window.localStorage.getItem('apex_seen_v2_landing_v1') === '1';
+      return window.localStorage.getItem('apex_seen_ny_launch_2027_v1') === '1';
     } catch {
       return true;
     }
@@ -2056,7 +2101,7 @@ function ClerkRootContent() {
 
   const handleContinueFromV2Landing = useCallback(() => {
     try {
-      window.localStorage.setItem('apex_seen_v2_landing_v1', '1');
+      window.localStorage.setItem('apex_seen_ny_launch_2027_v1', '1');
     } catch {
       // Ignore storage error
     }

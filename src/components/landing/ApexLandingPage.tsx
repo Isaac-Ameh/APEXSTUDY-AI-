@@ -606,35 +606,6 @@ export function ApexLandingPage({
         </motion.div>
 
         <div className="relative z-10 max-w-6xl mx-auto px-4 sm:px-8 flex flex-col items-center text-center">
-          {/* Returning Signed-In Student Welcome Strip */}
-          {returningUser && (
-            <motion.div
-              initial={prefersReducedMotion ? false : { opacity: 0, y: 8 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.4, ease: [0.16, 1, 0.3, 1] }}
-              className="mb-6 w-full max-w-2xl rounded-2xl border border-[#09090B]/15 dark:border-white/15 bg-[#FAFAFA]/95 dark:bg-[#111114]/95 backdrop-blur-md px-4 py-3.5 sm:px-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-left shadow-sm"
-            >
-              <div className="min-w-0">
-                <p className="font-headline text-sm font-bold text-[#09090B] dark:text-white">
-                  Welcome back, {returningUser.firstName}! ✨
-                </p>
-                <p className="font-body text-xs text-[#52525B] dark:text-[#A1A1AA] mt-0.5">
-                  We just upgraded ApexStudy with a fresh look, a guided tour, and weekly Top-3 Free Pro rewards. Your account is already signed in.
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={returningUser.onContinueToDashboard}
-                className="min-h-[40px] px-4 rounded-full bg-[#09090B] dark:bg-white text-white dark:text-[#09090B] font-label text-xs font-semibold inline-flex items-center justify-center gap-1.5 hover:opacity-90 transition-opacity whitespace-nowrap shrink-0"
-              >
-                <span>Continue to Dashboard</span>
-                <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
-                  arrow_forward
-                </span>
-              </button>
-            </motion.div>
-          )}
-
           {/* Partner Invite Banner */}
           {invitedBy && !returningUser && (
             <motion.div
@@ -652,15 +623,18 @@ export function ApexLandingPage({
             </motion.div>
           )}
 
-          {/* Clean Unboxed Eyebrow */}
-          <motion.p
+          {/* Seasonal Happy New Year · Live Eyebrow */}
+          <motion.div
             initial={prefersReducedMotion ? false : { opacity: 0, y: 12 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.5, ease: [0.16, 1, 0.3, 1] }}
-            className="font-label text-xs sm:text-[13px] font-semibold tracking-[0.04em] text-[#D97706] dark:text-[#FBBF24] mb-3"
+            className="mb-3 flex flex-col items-center gap-1"
           >
-            Personalized AI Tutor · University Exam Prep
-          </motion.p>
+            <p className="inline-flex items-center gap-2 font-label text-xs sm:text-[13px] font-semibold tracking-[0.04em] text-[#D97706] dark:text-[#FBBF24]">
+              <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" aria-hidden="true" />
+              <span>Happy New Year 🎉 · Now Live: ApexStudy AI Tutor, Outlines, Flashcards &amp; Practice Exams</span>
+            </p>
+          </motion.div>
 
           {/* Editorial Startup Display Headline */}
           <motion.h1

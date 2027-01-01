@@ -46,7 +46,7 @@ function ClerkSetupNotice() {
             <code className="font-mono text-xs bg-light-surface-container dark:bg-dark-surface-container px-1.5 py-0.5 rounded">
               CLERK_SECRET_KEY
             </code>{' '}
-            in AI Studio Secrets (Settings &gt; Secrets), then refresh.
+            in your deployment environment variables, then refresh.
           </p>
         </div>
         <button

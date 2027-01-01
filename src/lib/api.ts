@@ -1337,6 +1337,10 @@ export async function fetchNotificationsApi(params: {
   streak?: number;
   todayMinutes?: number;
   weeklyXp?: number;
+  activeCourseCode?: string;
+  activeTopicTitle?: string;
+  dailyGoalMinutes?: number;
+  clientHour?: number;
 }): Promise<import('../types').NotificationsResponse> {
   const qs = new URLSearchParams();
   if (params.institution?.trim()) qs.set('institution', params.institution.trim());
@@ -1344,6 +1348,10 @@ export async function fetchNotificationsApi(params: {
   if (typeof params.streak === 'number') qs.set('streak', String(params.streak));
   if (typeof params.todayMinutes === 'number') qs.set('todayMinutes', String(params.todayMinutes));
   if (typeof params.weeklyXp === 'number') qs.set('weeklyXp', String(params.weeklyXp));
+  if (params.activeCourseCode?.trim()) qs.set('activeCourseCode', params.activeCourseCode.trim());
+  if (params.activeTopicTitle?.trim()) qs.set('activeTopicTitle', params.activeTopicTitle.trim());
+  if (typeof params.dailyGoalMinutes === 'number') qs.set('dailyGoalMinutes', String(params.dailyGoalMinutes));
+  if (typeof params.clientHour === 'number') qs.set('clientHour', String(params.clientHour));
 
   let res = await fetch(`/api/notifications?${qs.toString()}`, {
     method: 'GET',

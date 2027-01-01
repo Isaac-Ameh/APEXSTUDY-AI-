@@ -42,8 +42,8 @@ interface MarkdownRendererProps {
 }
 
 const STREAMING_HOLD_LABELS: Array<{ prefix: string; message: string }> = [
-  { prefix: 'apex-3d', message: 'Building interactive 3D educational model...' },
-  { prefix: 'apex-visual', message: 'Generating interactive diagram / simulation...' },
+  { prefix: 'apex-3d', message: 'Building interactive 3D diagram...' },
+  { prefix: 'apex-visual', message: 'Generating interactive diagram...' },
   { prefix: 'apex-diagram', message: 'Drawing concept diagram...' },
   { prefix: 'apex-quiz', message: 'Preparing interactive quick-check quiz...' },
   { prefix: 'apex-flashcards', message: 'Building tap-to-flip flashcard deck...' },
@@ -203,6 +203,10 @@ const KNOWN_3D_PRESETS = new Set([
   'vector_3d',
   'geometry_solid',
   'cell_3d',
+  'organ_heart',
+  'dna_helix',
+  'anatomy_body',
+  'circuit_3d',
   'solar_orbit',
   'custom',
 ]);

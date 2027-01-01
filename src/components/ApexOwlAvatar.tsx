@@ -83,12 +83,12 @@ const SIZE_MAP: Record<NonNullable<ApexOwlAvatarProps['size']>, string> = {
 };
 
 const MOOD_ARIA_LABEL: Record<ApexOwlMood, string> = {
-  curious: 'Apex Owl tutor ready to help',
-  thinking: 'Apex Owl tutor thinking',
-  teaching: 'Apex Owl tutor explaining',
-  celebrating: 'Apex Owl tutor celebrating your answer',
-  encouraging: 'Apex Owl tutor encouraging you',
-  focused: 'Apex Owl tutor in exam focus mode',
+  curious: 'ApexStudy AI tutor ready to help',
+  thinking: 'ApexStudy AI tutor thinking',
+  teaching: 'ApexStudy AI tutor explaining',
+  celebrating: 'ApexStudy AI tutor celebrating your answer',
+  encouraging: 'ApexStudy AI tutor encouraging you',
+  focused: 'ApexStudy AI tutor in exam focus mode',
 };
 
 /**

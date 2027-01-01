@@ -222,6 +222,7 @@ export function LeaderboardView({
             config={identity.avatarConfig}
             habitProfile={habitProfile}
             size="md"
+            distinctBadge
             interactive
             className="shrink-0"
           />
@@ -358,6 +359,7 @@ export function LeaderboardView({
                       initials={entry.initials}
                       config={entry.avatarConfig}
                       size="sm"
+                      distinctBadge
                       interactive
                       className="shrink-0"
                     />

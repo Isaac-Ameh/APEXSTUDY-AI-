@@ -12,7 +12,8 @@ import { PREPARED_COURSES } from '../data/preparedCourses';
 import { CourseImage } from '../components/CourseImage';
 import { SwipeableStudySpaceCard } from '../components/SwipeableStudySpaceCard';
 import { APEXSTUDY_SUPPORT_WHATSAPP_URL } from '../components/ApexBrandLogo';
-import { ExpressiveAvatar, VerifiedCheckBadge } from '../components/ExpressiveAvatar';
+import { VerifiedCheckBadge } from '../components/ExpressiveAvatar';
+import { ApexOwlAvatar } from '../components/ApexOwlAvatar';
 import { PWAInstallPrompt } from '../components/PWAInstallPrompt';
 import { getVerifiedBadgeStatus, resolveStudentIdentity } from '../lib/studentIdentity';
 import {
@@ -102,7 +103,8 @@ export function HomeView({
   const [newExamDate, setNewExamDate] = useState('');
   const [newExamWorkspaceId, setNewExamWorkspaceId] = useState('');
 
-  const firstName = (user.fullName || 'Student').trim().split(/\s+/)[0];
+  const rawFirstName = (user.fullName || 'Student').trim().split(/\s+/)[0] || 'Student';
+  const firstName = rawFirstName.charAt(0).toUpperCase() + rawFirstName.slice(1);
   const displayName = (user.fullName || firstName).trim();
   const identity = resolveStudentIdentity(user);
   const badgeStatus = getVerifiedBadgeStatus(user, habitProfile);
@@ -258,17 +260,19 @@ export function HomeView({
               <button
                 type="button"
                 onClick={() => onNavigate('settings')}
-                aria-label={`Customize profile for ${displayName}`}
-                title="Customize your expressive avatar"
+                aria-label={`Open profile and settings for ${displayName}`}
+                title="Profile & study settings"
                 className="shrink-0 rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary"
               >
-                <ExpressiveAvatar
-                  fullName={displayName}
-                  initials={user.initials}
-                  config={identity.avatarConfig}
-                  habitProfile={habitProfile}
-                  size="md"
-                  interactive
+                <ApexOwlAvatar
+                  mood={
+                    dailyGoalComplete
+                      ? 'celebrating'
+                      : habitProfile.todayMinutes > 0
+                        ? 'teaching'
+                        : 'curious'
+                  }
+                  size="lg"
                 />
               </button>
               <div className="flex flex-col gap-0.5 min-w-0">
@@ -294,7 +298,7 @@ export function HomeView({
                 </div>
                 <h1 className="font-headline text-headline-md md:text-[32px] md:leading-[1.18] tracking-tight text-light-on-surface dark:text-dark-on-surface text-balance">
                   {greeting}, {firstName}
-                  {dailyGoalComplete ? ' — daily goal complete.' : ` — let’s lock in ${habitProfile.dailyGoalMinutes} mins.`}
+                  {dailyGoalComplete ? ' — daily goal complete.' : ` — let’s lock in for ${habitProfile.dailyGoalMinutes} mins.`}
                 </h1>
               </div>
             </div>

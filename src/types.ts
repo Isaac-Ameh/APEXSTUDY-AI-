@@ -749,18 +749,32 @@ export interface Model3DPartSpec {
   scale?: [number, number, number];
   color?: string;
   opacity?: number;
+  explodeVector?: [number, number, number];
 }
 
+export interface SimulatorQuizItem {
+  question: string;
+  options: string[];
+  correctIndex: number;
+  explanation: string;
+}
+
+export type Model3DPreset =
+  | 'atom_bohr'
+  | 'molecule'
+  | 'crystal_lattice'
+  | 'vector_3d'
+  | 'geometry_solid'
+  | 'cell_3d'
+  | 'organ_heart'
+  | 'dna_helix'
+  | 'anatomy_body'
+  | 'circuit_3d'
+  | 'solar_orbit'
+  | 'custom';
+
 export interface Model3DPayload {
-  preset:
-    | 'atom_bohr'
-    | 'molecule'
-    | 'crystal_lattice'
-    | 'vector_3d'
-    | 'geometry_solid'
-    | 'cell_3d'
-    | 'solar_orbit'
-    | 'custom';
+  preset: Model3DPreset;
   title: string;
   subtitle?: string;
   caption?: string;
@@ -768,6 +782,37 @@ export interface Model3DPayload {
   solidType?: 'cube' | 'sphere' | 'cylinder' | 'cone' | 'torus' | 'pyramid';
   vectors?: Array<{ label: string; components: [number, number, number]; color?: string; description?: string }>;
   parts?: Model3DPartSpec[];
+  quiz?: SimulatorQuizItem[];
+}
+
+export type SimulationLabKind =
+  | 'accounting_equation'
+  | 'supply_demand'
+  | 'law_irac'
+  | 'dbms_pipeline'
+  | 'cause_effect_lab';
+
+export interface SimulationLabPayload {
+  kind: SimulationLabKind;
+  title: string;
+  subtitle?: string;
+  caption?: string;
+  initialScenario?: string;
+  customContext?: {
+    domainLabel?: string;
+    caseTitle?: string;
+    drivers?: Array<{
+      id: string;
+      label: string;
+      description: string;
+      impactSummary: string;
+      outcomeShift: number;
+      defaultActive?: boolean;
+    }>;
+    baselineOutcome?: string;
+    shiftedOutcome?: string;
+  };
+  quiz?: SimulatorQuizItem[];
 }
 
 export interface TutorStreamStatePayload {

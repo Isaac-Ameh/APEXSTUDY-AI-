@@ -307,56 +307,192 @@ export async function sendResendBatchEmails(
   };
 }
 
+interface ApexEmailShellOptions {
+  eyebrow: string;
+  preheader?: string;
+  heroBadge?: string;
+  titleHtml: string;
+  bodyHtml: string;
+  ctaLabel?: string;
+  ctaHref?: string;
+  secondaryCtaLabel?: string;
+  secondaryCtaHref?: string;
+  footerNoteHtml?: string;
+  appUrl?: string;
+}
+
+function renderApexEmailShell(opts: ApexEmailShellOptions): string {
+  const appUrl = escapeEmailHtml(opts.appUrl || getPublicAppUrl());
+  const safeEyebrow = escapeEmailHtml(opts.eyebrow);
+  const preheaderHtml = opts.preheader
+    ? `<div style="display:none;max-height:0;overflow:hidden;opacity:0;mso-hide:all;font-size:1px;line-height:1px;color:#F4F4F5;">${escapeEmailHtml(
+        opts.preheader
+      )}&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;</div>`
+    : '';
+
+  const badgeHtml = opts.heroBadge
+    ? `<div style="margin: 0 0 14px 0;"><span style="display: inline-block; background: #FFFBEB; color: #92400E; border: 1px solid #FDE68A; font-size: 11.5px; font-weight: 700; padding: 5px 12px; border-radius: 999px; letter-spacing: 0.01em;">${opts.heroBadge}</span></div>`
+    : '';
+
+  const ctaHtml =
+    opts.ctaLabel && opts.ctaHref
+      ? `<div style="margin: 24px 0 4px 0;">
+          <a href="${escapeEmailHtml(opts.ctaHref)}" style="display: inline-block; background: #09090B; color: #FFFFFF; text-decoration: none; font-weight: 700; font-size: 14px; line-height: 1; padding: 14px 26px; border-radius: 999px; letter-spacing: -0.01em;">
+            ${opts.ctaLabel}
+          </a>
+          ${
+            opts.secondaryCtaLabel && opts.secondaryCtaHref
+              ? `<a href="${escapeEmailHtml(opts.secondaryCtaHref)}" style="display: inline-block; margin-left: 10px; margin-top: 8px; background: #FFFFFF; color: #09090B; border: 1px solid #D4D4D8; text-decoration: none; font-weight: 600; font-size: 13.5px; line-height: 1; padding: 13px 20px; border-radius: 999px;">
+                  ${opts.secondaryCtaLabel}
+                </a>`
+              : ''
+          }
+        </div>`
+      : '';
+
+  const footerNote =
+    opts.footerNoteHtml ||
+    'Just hit Reply anytime if you have a question or feedback — we read every message personally.';
+
+  return `
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+</head>
+<body style="margin: 0; padding: 0; background-color: #F4F4F5; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; color: #09090B; -webkit-font-smoothing: antialiased;">
+  ${preheaderHtml}
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background-color: #F4F4F5; padding: 28px 12px;">
+    <tr>
+      <td align="center">
+        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="max-width: 580px; background-color: #FFFFFF; border-radius: 20px; border: 1px solid #E4E4E7; overflow: hidden;">
+          <!-- Obsidian Brand Header -->
+          <tr>
+            <td style="background-color: #09090B; padding: 18px 26px; border-bottom: 3px solid #F59E0B;">
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0">
+                <tr>
+                  <td valign="middle" align="left">
+                    <table role="presentation" cellspacing="0" cellpadding="0" border="0">
+                      <tr>
+                        <td valign="middle" style="padding-right: 10px;">
+                          <img src="${appUrl}/pwa-192x192.png" alt="ApexStudy AI" width="32" height="32" style="display: block; border-radius: 8px; border: 1px solid rgba(255,255,255,0.18);" />
+                        </td>
+                        <td valign="middle">
+                          <span style="font-size: 16px; font-weight: 800; color: #FFFFFF; letter-spacing: -0.02em;">ApexStudy</span><span style="font-size: 16px; font-weight: 700; color: #FBBF24; letter-spacing: -0.02em;"> AI</span>
+                        </td>
+                      </tr>
+                    </table>
+                  </td>
+                  <td valign="middle" align="right">
+                    <span style="display: inline-block; font-size: 10.5px; font-weight: 700; color: #FCD34D; letter-spacing: 0.09em; text-transform: uppercase;">${safeEyebrow}</span>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+
+          <!-- Main Content -->
+          <tr>
+            <td style="padding: 28px 26px 26px 26px;">
+              ${badgeHtml}
+              <h1 style="margin: 0 0 14px 0; font-size: 22px; font-weight: 800; line-height: 1.28; letter-spacing: -0.02em; color: #09090B;">
+                ${opts.titleHtml}
+              </h1>
+              ${opts.bodyHtml}
+              ${ctaHtml}
+            </td>
+          </tr>
+
+          <!-- Clean Footer -->
+          <tr>
+            <td style="background-color: #FAFAFA; border-top: 1px solid #E4E4E7; padding: 18px 26px;">
+              <p style="margin: 0 0 8px 0; font-size: 12px; line-height: 1.6; color: #71717A;">
+                ${footerNote}
+              </p>
+              <p style="margin: 0; font-size: 11.5px; color: #A1A1AA;">
+                <a href="${appUrl}" style="color: #09090B; font-weight: 700; text-decoration: none;">ApexStudy AI</a>
+                &nbsp;·&nbsp;
+                <a href="${appUrl}" style="color: #71717A; text-decoration: none;">apexstudyai.com.ng</a>
+                &nbsp;·&nbsp; Study smarter every semester 🦉
+              </p>
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>
+  `.trim();
+}
+
+function getGreetingForHour(hour: number): { greeting: string; emoji: string } {
+  if (hour >= 5 && hour < 12) return { greeting: 'Good morning', emoji: '☀️' };
+  if (hour >= 12 && hour < 17) return { greeting: 'Good afternoon', emoji: '🔥' };
+  return { greeting: 'Good evening', emoji: '🌙' };
+}
+
+function formatFirstName(name?: string, fallback = 'Student'): string {
+  const raw = (name || fallback).trim().split(/\s+/)[0] || fallback;
+  return raw.charAt(0).toUpperCase() + raw.slice(1);
+}
+
 export async function sendWelcomeWhatsAppEmail(params: {
   toEmail: string;
   studentName?: string;
   studyReminderEnabled?: boolean;
   studyReminderTime?: string | null;
 }): Promise<boolean> {
-  const firstName = (params.studentName || 'Student').trim().split(/\s+/)[0] || 'Student';
+  const firstName = formatFirstName(params.studentName, 'Student');
   const safeFirstName = escapeEmailHtml(firstName);
   const groupUrl = getWhatsAppGroupUrl();
   const appUrl = getPublicAppUrl();
   const replyTo = getFounderReplyToEmail();
   const reminderLine =
     params.studyReminderEnabled && params.studyReminderTime
-      ? `Your daily study reminder is set for <strong>${escapeEmailHtml(formatReminderTime12h(params.studyReminderTime))}</strong>—you can adjust it anytime in Settings.`
-      : `Tip: You can also turn on a daily study reminder in Settings so you stay consistent all semester.`;
+      ? `Your daily study reminder is set for <strong>${escapeEmailHtml(
+          formatReminderTime12h(params.studyReminderTime)
+        )}</strong> — you can adjust it anytime in Settings.`
+      : `Tip: Turn on a daily study reminder in Settings so you stay consistent all semester.`;
 
-  const subject = `Welcome to ApexStudy AI, ${firstName} — join our student WhatsApp community`;
+  const subject = `Welcome to ApexStudy AI, ${firstName} 🦉 — your study space is ready`;
 
-  const html = `
-    <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 560px; margin: 0 auto; padding: 24px; color: #09090B; background: #FFFFFF; border-radius: 14px; border: 1px solid #E4E4E7;">
-      <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 14px;">
-        <img src="${escapeEmailHtml(appUrl)}/pwa-192x192.png" alt="ApexStudy AI" width="28" height="28" style="border-radius: 7px; display: inline-block; vertical-align: middle;" />
-        <span style="font-size: 14px; font-weight: 700; color: #09090B; letter-spacing: -0.01em; vertical-align: middle;">ApexStudy AI</span>
-      </div>
-      <h1 style="margin: 0 0 12px 0; font-size: 22px; line-height: 1.3; color: #09090B;">Welcome in, ${safeFirstName}!</h1>
-      <p style="margin: 0 0 14px 0; font-size: 15px; line-height: 1.6; color: #3F3F46;">
-        You’re all set to turn your lecture notes, slides, and past questions into clear step-by-step lessons, interactive concept maps, and timed Objective + Theory practice exams.
-      </p>
-      <div style="background: #FAFAFA; border: 1px solid #E4E4E7; border-radius: 10px; padding: 16px; margin: 16px 0;">
-        <div style="font-size: 14px; font-weight: 700; color: #09090B; margin-bottom: 6px;">Join the ApexStudy Student WhatsApp Group</div>
-        <p style="margin: 0 0 14px 0; font-size: 14px; line-height: 1.55; color: #52525B;">
-          If you skipped joining during setup, hop in anytime for exam prep tips, new course drops, direct support, and early feature updates.
-        </p>
-        <a href="${escapeEmailHtml(groupUrl)}" style="display: inline-block; background: #09090B; color: #FFFFFF; text-decoration: none; font-weight: 600; font-size: 14px; padding: 11px 20px; border-radius: 999px;">
-          Join WhatsApp Community →
-        </a>
-      </div>
-      <p style="margin: 0 0 16px 0; font-size: 14px; line-height: 1.6; color: #3F3F46;">
-        ${reminderLine}
-      </p>
-      <p style="margin: 0 0 18px 0; font-size: 14px; line-height: 1.6; color: #3F3F46;">
-        Ready to start your first course? <a href="${escapeEmailHtml(appUrl)}" style="color: #09090B; font-weight: 700;">Open ApexStudy AI</a>.
-      </p>
-      <hr style="border: none; border-top: 1px solid #E4E4E7; margin: 16px 0;" />
-      <p style="margin: 0; font-size: 12px; color: #71717A;">
-        Just hit Reply if you have a question or feedback—I read every message personally.<br />
-        — ApexStudy AI Team
-      </p>
-    </div>
-  `.trim();
+  const bodyHtml = `
+    <p style="margin: 0 0 16px 0; font-size: 15px; line-height: 1.65; color: #3F3F46;">
+      You’re all set to turn lecture notes, slides, and past questions into clear step-by-step lessons with your ApexStudy AI tutor, interactive flashcards, and timed Objective + Theory practice exams.
+    </p>
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background: #FAFAFA; border: 1px solid #E4E4E7; border-radius: 14px; margin: 0 0 18px 0;">
+      <tr>
+        <td style="padding: 18px 20px;">
+          <div style="font-size: 11px; font-weight: 700; color: #B45309; letter-spacing: 0.08em; text-transform: uppercase; margin-bottom: 6px;">STUDENT COMMUNITY</div>
+          <div style="font-size: 15px; font-weight: 700; color: #09090B; margin-bottom: 6px;">Join the ApexStudy Student WhatsApp Group</div>
+          <p style="margin: 0 0 14px 0; font-size: 13.5px; line-height: 1.6; color: #52525B;">
+            Hop in anytime for exam prep tips, new department course drops, fast support, and early feature updates.
+          </p>
+          <a href="${escapeEmailHtml(groupUrl)}" style="display: inline-block; background: #FFFFFF; color: #09090B; border: 1px solid #09090B; text-decoration: none; font-weight: 700; font-size: 13px; padding: 9px 18px; border-radius: 999px;">
+            Join WhatsApp Community →
+          </a>
+        </td>
+      </tr>
+    </table>
+    <p style="margin: 0; font-size: 14px; line-height: 1.6; color: #52525B;">
+      ${reminderLine}
+    </p>
+  `;
+
+  const html = renderApexEmailShell({
+    eyebrow: 'Welcome Aboard',
+    preheader: `Your ApexStudy AI account is ready, ${firstName} — open your first Study Space today.`,
+    heroBadge: '🦉 Happy New Year · Welcome to ApexStudy AI',
+    titleHtml: `Welcome in, ${safeFirstName}!`,
+    bodyHtml,
+    ctaLabel: 'Open ApexStudy AI →',
+    ctaHref: appUrl,
+    footerNoteHtml:
+      'Just hit Reply if you have a question or want a course added — I read every message personally. — Isaac &amp; the ApexStudy AI Team',
+    appUrl,
+  });
 
   const text = [
     `Welcome to ApexStudy AI, ${firstName}!`,
@@ -386,91 +522,116 @@ export async function sendStudyReminderEmail(params: {
   reminderTime: string;
   streakDays?: number;
   activeCourseCode?: string;
+  activeTopicTitle?: string;
+  dailyGoalMinutes?: number;
 }): Promise<boolean> {
-  const firstName = (params.studentName || 'Student').trim().split(/\s+/)[0] || 'Student';
+  const firstName = formatFirstName(params.studentName, 'Student');
   const safeFirstName = escapeEmailHtml(firstName);
   const appUrl = getPublicAppUrl();
   const replyTo = getFounderReplyToEmail();
   const timeLabel = formatReminderTime12h(params.reminderTime);
   const courseCode = (params.activeCourseCode || '').trim();
+  const topicTitle = (params.activeTopicTitle || '').trim();
   const safeCourse = courseCode ? escapeEmailHtml(courseCode) : '';
+  const safeTopic = topicTitle ? escapeEmailHtml(topicTitle) : '';
   const streak = typeof params.streakDays === 'number' && params.streakDays > 0 ? params.streakDays : 0;
+  const goalMins =
+    typeof params.dailyGoalMinutes === 'number' && params.dailyGoalMinutes >= 5
+      ? params.dailyGoalMinutes
+      : 20;
 
-  // Rotate warm, friendly, Duolingo-style campus nudges by day-of-year so students never get stale copy
+  const reminderHourMatch = params.reminderTime.match(/^(\d{2}):/);
+  const reminderHour = reminderHourMatch ? Number(reminderHourMatch[1]) : 16;
+  const { greeting, emoji } = getGreetingForHour(reminderHour);
+
   const daySeed = Math.floor(Date.now() / 86_400_000);
   const variants = [
     {
-      subject:
-        streak > 0
-          ? `🔥 Don't lose your ${streak}-day streak, ${firstName}!`
-          : courseCode
-            ? `📚 Quick 10 mins on ${courseCode}, ${firstName}?`
-            : `⏰ Your ${timeLabel} study time is here, ${firstName}!`,
-      headline:
-        streak > 0
-          ? `🔥 Protect your ${streak}-day streak, ${safeFirstName}!`
-          : `✨ Ready for a quick 10-minute study win, ${safeFirstName}?`,
+      subject: `${greeting}, ${firstName} — let’s lock in for ${goalMins} mins ${emoji}`,
+      headline: `${greeting}, ${safeFirstName} — let’s lock in for ${goalMins} mins ${emoji}`,
       body: safeCourse
-        ? `Your <strong>${safeCourse}</strong> Study Space is waiting right where you stopped. One short lesson or 5-question quiz at <strong>${escapeEmailHtml(timeLabel)}</strong> keeps you ahead of class and earns you XP for your school rankings 🏆`
-        : `You picked <strong>${escapeEmailHtml(timeLabel)}</strong> as your study time. Even 10 minutes of flashcards or one quick topic recap keeps your streak glowing and moves you up your school leaderboard 🚀`,
-      cta: safeCourse ? `Continue ${safeCourse} →` : 'Start 10-Min Study →',
+        ? `Your <strong>${safeCourse}</strong>${safeTopic ? ` (${safeTopic})` : ''} Study Space is waiting right where you stopped. One short session at <strong>${escapeEmailHtml(
+            timeLabel
+          )}</strong> keeps your momentum alive and earns XP for your school rankings 🏆`
+        : `You picked <strong>${escapeEmailHtml(
+            timeLabel
+          )}</strong> as your study time. Even ${goalMins} focused minutes of lessons or flashcards keeps your streak glowing and moves you up your school leaderboard 🚀`,
+      cta: safeCourse ? `Continue ${safeCourse} →` : `Lock In ${goalMins} Mins →`,
     },
     {
       subject: courseCode
-        ? `⚡ Quick ${courseCode} drill before tonight ends, ${firstName}!`
-        : `🏆 Your classmates are earning XP today, ${firstName}!`,
-      headline: `Small daily wins beat last-minute exam rush 💪`,
+        ? `I know you're busy, but pleaseeeee finish ${courseCode} where you stopped 🥺📚`
+        : `I know you're busy, but pleaseeeee give your notes 15 mins today 🥺📚`,
+      headline: safeCourse
+        ? `I know you're busy, but pleaseeeee learn ${safeCourse} where you stopped 🥺📚`
+        : `I know you're busy, but pleaseeeee lock in for ${goalMins} mins today 🥺📚`,
       body: safeCourse
-        ? `Jump into <strong>${safeCourse}</strong> for 10 quick minutes — review one key topic or flip a few flashcards so it sticks before your next test or exam 🧠`
-        : `Ten focused minutes at <strong>${escapeEmailHtml(timeLabel)}</strong> locks in your daily goal, keeps your streak alive, and brings you closer to Top 3 (3 free days of Pro every Monday!) 🏆`,
-      cta: 'Lock In Today’s Goal →',
+        ? `Your ApexStudy AI tutor saved your exact spot in <strong>${safeCourse}</strong>${
+            safeTopic ? ` — <em>${safeTopic}</em>` : ''
+          }. Knock out one quick sub-topic or 5 flashcards now so exam week feels light 🦉✨`
+        : `Small daily wins beat overnight exam rush every single time. Hop in for ${goalMins} quick minutes, grab your daily XP, and stay in the race for Top 3 (3 free days of Pro every Monday!) 🏆`,
+      cta: safeCourse ? `Pick Up ${safeCourse} →` : 'Open My Study Space →',
     },
     {
       subject:
-        streak >= 3
-          ? `🔥 ${streak} days in a row! Keep going, ${firstName}`
-          : `👋 Missed you today, ${firstName} — quick study check-in?`,
+        streak >= 2
+          ? `🔥 ${streak}-day streak on the line, ${firstName}! Quick ${goalMins}-min session?`
+          : `🦉 Your notes miss you, ${firstName} — ${goalMins} mins and you're ahead!`,
       headline:
-        streak >= 3
-          ? `🔥 ${streak} days straight — you're on fire, ${safeFirstName}!`
-          : `Your notes are ready whenever you are, ${safeFirstName} 📖`,
-      body: `Studying a little every day beats reading overnight before exams. Open ApexStudy AI, finish one short topic check, and watch your XP climb!`,
-      cta: 'Open ApexStudy AI →',
+        streak >= 2
+          ? `🔥 Protect your ${streak}-day streak, ${safeFirstName}!`
+          : `${greeting}, ${safeFirstName} — quick ${goalMins}-min win? 🦉`,
+      body: safeCourse
+        ? `Jump back into <strong>${safeCourse}</strong>${
+            safeTopic ? ` (${safeTopic})` : ''
+          } for ${goalMins} focused minutes. Finish one quick check and watch your mastery XP climb! 💪`
+        : `Open ApexStudy AI for a quick ${goalMins}-minute study sprint, test yourself with a few flashcards, and stay ahead of class 💪`,
+      cta: safeCourse ? `Resume ${safeCourse} →` : 'Start Quick Session →',
     },
   ];
 
   const chosen = variants[daySeed % variants.length];
-  const streakPillHtml =
+  const heroBadge =
     streak > 0
-      ? `<div style="display: inline-block; background: #FEF3C7; color: #B45309; font-size: 12px; font-weight: 700; padding: 4px 10px; border-radius: 999px; margin-bottom: 12px;">🔥 ${streak}-Day Study Streak Active</div>`
-      : '';
+      ? `🔥 ${streak}-Day Study Streak Active · ${escapeEmailHtml(timeLabel)}`
+      : `⏰ ${escapeEmailHtml(timeLabel)} Study Check-In`;
 
-  const html = `
-    <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 540px; margin: 0 auto; padding: 24px; color: #09090B; background: #FFFFFF; border-radius: 16px; border: 1px solid #E4E4E7;">
-      <div style="font-size: 12px; font-weight: 700; color: #09090B; letter-spacing: 0.04em; margin-bottom: 10px;">APEXSTUDY AI · DAILY STUDY CHECK-IN</div>
-      ${streakPillHtml}
-      <div style="background: #FAFAFA; border: 1px solid #E4E4E7; border-radius: 12px; padding: 20px;">
-        <h1 style="margin: 0 0 10px 0; font-size: 20px; line-height: 1.3; color: #09090B;">${chosen.headline}</h1>
-        <p style="margin: 0 0 18px 0; font-size: 14px; line-height: 1.65; color: #3F3F46;">
-          ${chosen.body}
-        </p>
-        <a href="${escapeEmailHtml(appUrl)}" style="display: inline-block; background: #09090B; color: #FFFFFF; text-decoration: none; font-weight: 600; font-size: 14px; padding: 11px 22px; border-radius: 999px;">
-          ${chosen.cta}
-        </a>
-      </div>
-      <p style="margin: 16px 0 0 0; font-size: 12px; color: #71717A;">
-        You can change your reminder time or turn off emails anytime in Settings → Study &amp; Reminders.
+  const courseCalloutHtml = safeCourse
+    ? `<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background: #FAFAFA; border: 1px solid #E4E4E7; border-left: 4px solid #F59E0B; border-radius: 12px; margin: 0 0 18px 0;">
+        <tr>
+          <td style="padding: 14px 16px;">
+            <div style="font-size: 11px; font-weight: 700; color: #71717A; text-transform: uppercase; letter-spacing: 0.06em; margin-bottom: 4px;">WHERE YOU STOPPED</div>
+            <div style="font-size: 15px; font-weight: 700; color: #09090B;">${safeCourse}${safeTopic ? ` · ${safeTopic}` : ''}</div>
+          </td>
+        </tr>
+      </table>`
+    : '';
+
+  const html = renderApexEmailShell({
+    eyebrow: 'Daily Check-In',
+    preheader: chosen.subject,
+    heroBadge,
+    titleHtml: chosen.headline,
+    bodyHtml: `
+      <p style="margin: 0 0 16px 0; font-size: 15px; line-height: 1.65; color: #3F3F46;">
+        ${chosen.body}
       </p>
-    </div>
-  `.trim();
+      ${courseCalloutHtml}
+    `,
+    ctaLabel: chosen.cta,
+    ctaHref: appUrl,
+    footerNoteHtml:
+      'You can adjust your reminder time or turn off reminder emails anytime in <strong>Settings → Study &amp; Reminders</strong>.',
+    appUrl,
+  });
 
   const text = [
-    `Hi ${firstName}!`,
+    chosen.subject,
     '',
-    streak > 0 ? `🔥 Your ${streak}-day study streak is active!` : `⏰ It's ${timeLabel} — time for a quick ApexStudy AI check-in!`,
+    streak > 0 ? `🔥 Your ${streak}-day study streak is active!` : `⏰ It's ${timeLabel} — time for a quick ApexStudy AI session!`,
     courseCode
-      ? `Pick up ${courseCode} for 10 focused minutes and earn XP: ${appUrl}`
-      : `Lock in 10 focused minutes, protect your streak, and climb your school leaderboard: ${appUrl}`,
+      ? `Pick up ${courseCode}${topicTitle ? ` (${topicTitle})` : ''} for ${goalMins} focused minutes: ${appUrl}`
+      : `Lock in ${goalMins} focused minutes, protect your streak, and climb your school leaderboard: ${appUrl}`,
     '',
     'Adjust your reminder time or turn emails off anytime in Settings -> Study & Reminders.',
   ].join('\n');
@@ -493,7 +654,7 @@ export async function sendWeeklyTop3ProRewardEmail(params: {
   expiresAtLabel: string;
   alreadyPlus?: boolean;
 }): Promise<boolean> {
-  const firstName = (params.studentName || 'Friend').trim().split(/\s+/)[0] || 'Friend';
+  const firstName = formatFirstName(params.studentName, 'Friend');
   const safeFirstName = escapeEmailHtml(firstName);
   const safeSchool = escapeEmailHtml(params.institution || 'your school');
   const safeExpiry = escapeEmailHtml(params.expiresAtLabel);
@@ -506,27 +667,35 @@ export async function sendWeeklyTop3ProRewardEmail(params: {
     ? `Because you're already on ApexStudy Plus, your Plus plan stays untouched — and we've added a Top 3 Campus Champion celebration to your account! 🌟`
     : `As a reward for finishing in the Top 3 at <strong>${safeSchool}</strong>, we just unlocked <strong>3 FREE days of ApexStudy Pro</strong> on your account (active until <strong>${safeExpiry}</strong>) — more daily AI messages, up to 10 Study Spaces, and deeper exam practice! 🚀`;
 
-  const html = `
-    <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 560px; margin: 0 auto; padding: 24px; color: #09090B; background: #FFFFFF; border-radius: 16px; border: 1px solid #E4E4E7;">
-      <div style="font-size: 12px; font-weight: 700; color: #09090B; letter-spacing: 0.04em; margin-bottom: 10px;">APEXSTUDY AI · WEEKLY CAMPUS CHAMPIONS</div>
-      <div style="display: inline-block; background: #F4F4F5; color: #09090B; border: 1px solid #E4E4E7; font-size: 12px; font-weight: 700; padding: 4px 12px; border-radius: 999px; margin-bottom: 12px;">${medal} #${params.rank} at ${safeSchool} · ${params.weeklyXp.toLocaleString()} XP</div>
-      <div style="background: #FAFAFA; border: 1px solid #E4E4E7; border-radius: 12px; padding: 20px;">
-        <h1 style="margin: 0 0 10px 0; font-size: 22px; line-height: 1.3; color: #09090B;">You made Top 3, ${safeFirstName}! 🎉</h1>
-        <p style="margin: 0 0 14px 0; font-size: 14.5px; line-height: 1.65; color: #3F3F46;">
-          ${rewardParagraph}
-        </p>
-        <p style="margin: 0 0 18px 0; font-size: 14px; line-height: 1.6; color: #52525B;">
-          This week's leaderboard just reset — jump in early and defend your spot! 💪
-        </p>
-        <a href="${escapeEmailHtml(appUrl)}" style="display: inline-block; background: #09090B; color: #FFFFFF; text-decoration: none; font-weight: 600; font-size: 14px; padding: 12px 24px; border-radius: 999px;">
-          Enjoy Your Free Pro Access →
-        </a>
-      </div>
-      <p style="margin: 16px 0 0 0; font-size: 12px; color: #71717A;">
-        Keep crushing your semester! — ApexStudy AI Team
-      </p>
-    </div>
-  `.trim();
+  const bodyHtml = `
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background: #09090B; border-radius: 14px; margin: 0 0 18px 0;">
+      <tr>
+        <td style="padding: 18px 20px;">
+          <div style="font-size: 11px; font-weight: 700; color: #FBBF24; text-transform: uppercase; letter-spacing: 0.08em; margin-bottom: 6px;">OFFICIAL CAMPUS PODIUM</div>
+          <div style="font-size: 20px; font-weight: 800; color: #FFFFFF;">${medal} #${params.rank} at ${safeSchool}</div>
+          <div style="font-size: 13.5px; color: #D4D4D8; margin-top: 4px;">${params.weeklyXp.toLocaleString()} Weekly Mastery XP</div>
+        </td>
+      </tr>
+    </table>
+    <p style="margin: 0 0 14px 0; font-size: 15px; line-height: 1.65; color: #3F3F46;">
+      ${rewardParagraph}
+    </p>
+    <p style="margin: 0; font-size: 14px; line-height: 1.6; color: #52525B;">
+      This week's leaderboard just reset — jump in early and defend your spot! 💪
+    </p>
+  `;
+
+  const html = renderApexEmailShell({
+    eyebrow: 'Campus Champions',
+    preheader: `You finished #${params.rank} at ${params.institution} with ${params.weeklyXp.toLocaleString()} XP!`,
+    heroBadge: `${medal} Weekly Top 3 Winner`,
+    titleHtml: `You made Top 3, ${safeFirstName}! 🎉`,
+    bodyHtml,
+    ctaLabel: 'Enjoy Your Free Pro Access →',
+    ctaHref: appUrl,
+    footerNoteHtml: 'Keep crushing your semester! — ApexStudy AI Team',
+    appUrl,
+  });
 
   const text = [
     `${medal} Congrats ${firstName}!`,
@@ -553,7 +722,7 @@ export function buildV2UpdateAndReviewEmailPayload(params: {
   studentName?: string;
   institution?: string;
 }): ResendEmailPayload {
-  const firstName = (params.studentName || 'Friend').trim().split(/\s+/)[0] || 'Friend';
+  const firstName = formatFirstName(params.studentName, 'Friend');
   const safeFirstName = escapeEmailHtml(firstName);
   const safeSchool = escapeEmailHtml(
     params.institution && params.institution !== 'University' ? params.institution : 'your school'
@@ -561,56 +730,67 @@ export function buildV2UpdateAndReviewEmailPayload(params: {
   const appUrl = getPublicAppUrl();
   const replyTo = getFounderReplyToEmail();
 
-  const subject = `New ApexStudy AI update is live, ${firstName} — plus we’d love your honest review`;
-  const html = `
-    <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 560px; margin: 0 auto; padding: 24px; color: #09090B; background: #FFFFFF; border-radius: 16px; border: 1px solid #E4E4E7;">
-      <div style="font-size: 12px; font-weight: 700; color: #09090B; letter-spacing: 0.05em; margin-bottom: 10px;">APEXSTUDY AI · PRODUCT UPDATE</div>
-      <h1 style="margin: 0 0 12px 0; font-size: 22px; line-height: 1.3; color: #09090B;">Hey ${safeFirstName}, ApexStudy AI just got a major upgrade 🚀</h1>
-      <p style="margin: 0 0 14px 0; font-size: 14.5px; line-height: 1.65; color: #3F3F46;">
-        We listened closely to student feedback and updated ApexStudy AI to feel cleaner, faster, and more rewarding every time you study:
-      </p>
-      <div style="background: #FAFAFA; border: 1px solid #E4E4E7; border-radius: 12px; padding: 16px 18px; margin-bottom: 18px;">
-        <ul style="margin: 0; padding-left: 18px; font-size: 14px; line-height: 1.75; color: #18181B;">
-          <li><strong>🏆 Top 3 Win Free Pro Every Week:</strong> Finish in the Top 3 at <strong>${safeSchool}</strong> by Monday and get <strong>3 days of ApexStudy Pro automatically</strong>.</li>
-          <li><strong>👥 Full School Rankings:</strong> Every registered student at your school now shows up on the weekly campus leaderboard.</li>
-          <li><strong>🧭 Interactive App Tour:</strong> A quick walkthrough shows every feature and how XP works.</li>
-          <li><strong>📚 Courses Matched to Your Level:</strong> Upload your own handouts &amp; past questions anytime, or request ready-made courses for your department.</li>
-          <li><strong>🌗 Crisp Pure White &amp; Pure Black Look:</strong> Matches your device theme automatically and works smoothly on phone, tablet, and laptop.</li>
-        </ul>
-      </div>
-      <div style="background: #09090B; color: #FFFFFF; border-radius: 12px; padding: 16px 18px; margin-bottom: 18px;">
-        <div style="font-size: 14px; font-weight: 700; margin-bottom: 6px;">Quick favor — tell us what you think 💬</div>
-        <p style="margin: 0; font-size: 13.5px; line-height: 1.6; color: #E4E4E7;">
-          After trying the new update, could you share a quick honest review? Just <strong>hit Reply to this email</strong> (or open <strong>Settings → Give Feedback</strong> in the app) and tell us what you love, any bug you spot, or what course we should add next. I read every single reply personally.
-        </p>
-      </div>
-      <p style="margin: 0 0 18px 0; font-size: 14px; line-height: 1.6; color: #52525B;">
-        Your next visit starts on our fresh home page — simply tap <strong>Continue to Dashboard</strong> (you stay signed in automatically).
-      </p>
-      <a href="${escapeEmailHtml(appUrl)}" style="display: inline-block; background: #09090B; color: #FFFFFF; text-decoration: none; font-weight: 600; font-size: 14px; padding: 12px 24px; border-radius: 999px;">
-        Try the New ApexStudy AI →
-      </a>
-      <p style="margin: 18px 0 0 0; font-size: 12px; color: #71717A;">
-        Thank you for studying with us — hit Reply anytime with your review!<br/>
-        — Isaac &amp; the ApexStudy AI Team
-      </p>
-    </div>
-  `.trim();
+  const subject = `Happy New Year, ${firstName}! 🎉 The all-new ApexStudy AI is now live`;
+
+  const bodyHtml = `
+    <p style="margin: 0 0 16px 0; font-size: 15px; line-height: 1.65; color: #3F3F46;">
+      Wishing you a brilliant, high-CGPA New Year ahead! ✨ We spent the break polishing every corner of ApexStudy AI so studying this semester feels faster, calmer, and genuinely fun — and it's officially <strong>live today</strong>:
+    </p>
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background: #FAFAFA; border: 1px solid #E4E4E7; border-radius: 14px; margin: 0 0 18px 0;">
+      <tr>
+        <td style="padding: 18px 20px;">
+          <div style="font-size: 11px; font-weight: 700; color: #B45309; letter-spacing: 0.08em; text-transform: uppercase; margin-bottom: 10px;">WHAT'S NOW LIVE</div>
+          <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="font-size: 14px; line-height: 1.6; color: #18181B;">
+            <tr><td style="padding: 0 0 10px 0;">🦉 <strong>Your Interactive AI Tutor:</strong> Reacts live as you study, teaches step by step, and stays grounded in your exact course notes.</td></tr>
+            <tr><td style="padding: 0 0 10px 0;">⚡ <strong>Start Straight From the Home Page:</strong> Type any course or drop your PDF/slides on our new landing page to jump right into a guided tour &amp; Study Space.</td></tr>
+            <tr><td style="padding: 0 0 10px 0;">🏆 <strong>Top 3 Win Free Pro Every Week:</strong> Finish Top 3 at <strong>${safeSchool}</strong> by Monday and unlock <strong>3 days of ApexStudy Pro automatically</strong>.</td></tr>
+            <tr><td style="padding: 0 0 10px 0;">📱 <strong>Install on Your Phone Home Screen:</strong> Use ApexStudy like a native app with smart study reminders that pick up right where you stopped.</td></tr>
+            <tr><td style="padding: 0;">📝 <strong>Smarter Outlines, Flashcards &amp; Practice Exams:</strong> Master Objective + Theory questions with instant marking and examiner-grade feedback.</td></tr>
+          </table>
+        </td>
+      </tr>
+    </table>
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background: #09090B; border-radius: 14px; margin: 0 0 18px 0;">
+      <tr>
+        <td style="padding: 18px 20px;">
+          <div style="font-size: 13.5px; font-weight: 700; color: #FBBF24; margin-bottom: 6px;">Quick favor — tell us what you think 💬</div>
+          <p style="margin: 0; font-size: 13.5px; line-height: 1.6; color: #E4E4E7;">
+            After taking the quick tour, hit <strong>Reply to this email</strong> (or tap <strong>Settings → Give Feedback</strong>) and share what you love, any bug you spot, or what course we should add next. I read every single reply personally.
+          </p>
+        </td>
+      </tr>
+    </table>
+    <p style="margin: 0; font-size: 14px; line-height: 1.6; color: #52525B;">
+      Your next visit starts on our fresh New Year launch page — simply tap <strong>Continue to Dashboard</strong> (you stay signed in automatically) and take the 30-second tour.
+    </p>
+  `;
+
+  const html = renderApexEmailShell({
+    eyebrow: 'Happy New Year · Live',
+    preheader: `Happy New Year, ${firstName}! Explore everything now live on ApexStudy AI.`,
+    heroBadge: '🎉 Happy New Year · Now Live',
+    titleHtml: `Happy New Year, ${safeFirstName}! ApexStudy AI is officially live 🚀`,
+    bodyHtml,
+    ctaLabel: 'Explore the New ApexStudy AI →',
+    ctaHref: appUrl,
+    footerNoteHtml:
+      'Wishing you an A-filled year ahead — hit Reply anytime with your review! — Isaac &amp; the ApexStudy AI Team',
+    appUrl,
+  });
 
   const text = [
-    `Hey ${firstName}, ApexStudy AI just got a major upgrade! 🚀`,
+    `Happy New Year, ${firstName}! 🎉 The all-new ApexStudy AI is now live!`,
     '',
-    `Here's what's new:`,
+    `Here's what's new for this semester:`,
+    `- Interactive ApexStudy AI Tutor: Reacts live as you study and teaches step by step from your course notes.`,
+    `- Start Straight From the Home Page: Type a course or upload notes right on the landing page, then take our quick guided tour.`,
     `- Top 3 Win Free Pro Every Week: Finish Top 3 at ${params.institution && params.institution !== 'University' ? params.institution : 'your school'} by Monday to unlock 3 days of ApexStudy Pro automatically.`,
-    `- Full School Rankings: Every registered student at your school now appears on the leaderboard.`,
-    `- Interactive App Tour: Quick walkthrough explaining every feature and how XP works.`,
-    `- Courses Matched to Your Level: Upload your own handouts/past questions or request courses for your department.`,
-    `- Clean Pure White & Pure Black Look across phone, tablet, and laptop.`,
+    `- Install on Your Phone Home Screen: One-tap phone install guide + smart course reminders that pick up where you stopped.`,
+    `- Smarter Outlines, Flashcards & Timed Objective + Theory Practice Exams.`,
     '',
-    `We'd love your honest review!`,
-    `After checking out the update, please hit Reply to this email (or open Settings -> Give Feedback inside the app) and let us know what you like, anything we should fix, or courses you want added next.`,
+    `We'd love your honest review! Hit Reply to this email (or open Settings -> Give Feedback) and let us know what you think.`,
     '',
-    `Try the new ApexStudy AI: ${appUrl}`,
+    `Explore ApexStudy AI now: ${appUrl}`,
     '',
     `— Isaac & the ApexStudy AI Team`,
   ].join('\n');
@@ -639,7 +819,7 @@ export function buildWeeklyDigestEmailPayload(params: {
   weeklyXp: number;
   activeCourseCodes: string[];
 }): ResendEmailPayload {
-  const firstName = (params.studentName || 'Student').trim().split(/\s+/)[0] || 'Student';
+  const firstName = formatFirstName(params.studentName, 'Student');
   const safeFirstName = escapeEmailHtml(firstName);
   const appUrl = getPublicAppUrl();
   const replyTo = getFounderReplyToEmail();
@@ -648,31 +828,40 @@ export function buildWeeklyDigestEmailPayload(params: {
       ? params.activeCourseCodes.slice(0, 4).map(escapeEmailHtml).join(', ')
       : 'your active courses';
 
-  const subject = `Your weekly ApexStudy recap, ${firstName} (${params.weeklyXp} XP earned)`;
-  const html = `
-    <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 540px; margin: 0 auto; padding: 24px; color: #09090B; background: #FFFFFF; border-radius: 14px; border: 1px solid #E4E4E7;">
-      <div style="font-size: 12px; font-weight: 700; color: #09090B; letter-spacing: 0.04em; margin-bottom: 10px;">APEXSTUDY AI · WEEKLY RECAP</div>
-      <div style="background: #FAFAFA; border: 1px solid #E4E4E7; border-radius: 12px; padding: 20px;">
-        <h1 style="margin: 0 0 10px 0; font-size: 20px; color: #09090B;">Nice work this week, ${safeFirstName}!</h1>
-        <p style="margin: 0 0 14px 0; font-size: 14px; line-height: 1.6; color: #3F3F46;">
-          Here is your weekly study momentum across <strong>${courseList}</strong>:
-        </p>
-        <div style="display: flex; gap: 12px; margin: 0 0 18px 0;">
-          <div style="flex: 1; background: #FFFFFF; border: 1px solid #E4E4E7; border-radius: 10px; padding: 12px; text-align: center;">
-            <div style="font-size: 22px; font-weight: 700; color: #09090B;">${params.streakDays}d</div>
-            <div style="font-size: 12px; color: #71717A;">Current Streak</div>
-          </div>
-          <div style="flex: 1; background: #FFFFFF; border: 1px solid #E4E4E7; border-radius: 10px; padding: 12px; text-align: center;">
-            <div style="font-size: 22px; font-weight: 700; color: #09090B;">${params.weeklyXp} XP</div>
-            <div style="font-size: 12px; color: #71717A;">Weekly Mastery XP</div>
-          </div>
-        </div>
-        <a href="${escapeEmailHtml(appUrl)}" style="display: inline-block; background: #09090B; color: #FFFFFF; text-decoration: none; font-weight: 600; font-size: 14px; padding: 11px 22px; border-radius: 999px;">
-          Start This Week’s First Session →
-        </a>
-      </div>
-    </div>
-  `.trim();
+  const subject = `Your weekly ApexStudy recap, ${firstName} (${params.weeklyXp} XP earned) 📊`;
+
+  const bodyHtml = `
+    <p style="margin: 0 0 18px 0; font-size: 15px; line-height: 1.65; color: #3F3F46;">
+      Here is your study momentum across <strong>${courseList}</strong> this past week:
+    </p>
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="margin: 0 0 18px 0;">
+      <tr>
+        <td width="48%" style="background: #FAFAFA; border: 1px solid #E4E4E7; border-radius: 14px; padding: 16px; text-align: center;">
+          <div style="font-size: 26px; font-weight: 800; color: #09090B; line-height: 1.1;">🔥 ${params.streakDays}d</div>
+          <div style="font-size: 12px; font-weight: 600; color: #71717A; margin-top: 6px;">Current Streak</div>
+        </td>
+        <td width="4%">&nbsp;</td>
+        <td width="48%" style="background: #09090B; border: 1px solid #09090B; border-radius: 14px; padding: 16px; text-align: center;">
+          <div style="font-size: 26px; font-weight: 800; color: #FBBF24; line-height: 1.1;">${params.weeklyXp.toLocaleString()}</div>
+          <div style="font-size: 12px; font-weight: 600; color: #D4D4D8; margin-top: 6px;">Weekly Mastery XP</div>
+        </td>
+      </tr>
+    </table>
+    <p style="margin: 0; font-size: 14px; line-height: 1.6; color: #52525B;">
+      A fresh week just started — lock in one quick 15-minute session today to get an early lead on your campus leaderboard! 🦉
+    </p>
+  `;
+
+  const html = renderApexEmailShell({
+    eyebrow: 'Weekly Recap',
+    preheader: `${params.weeklyXp} XP earned and a ${params.streakDays}-day streak on ApexStudy AI!`,
+    heroBadge: '📊 Weekly Momentum Summary',
+    titleHtml: `Nice work this week, ${safeFirstName}!`,
+    bodyHtml,
+    ctaLabel: 'Start This Week’s First Session →',
+    ctaHref: appUrl,
+    appUrl,
+  });
 
   const text = [
     `Nice work this week, ${firstName}!`,
@@ -698,7 +887,7 @@ export async function sendPlanExpiryReminderEmail(params: {
   expiresOnLabel: string;
   daysLeft: number;
 }): Promise<boolean> {
-  const firstName = (params.studentName || 'Student').trim().split(/\s+/)[0] || 'Student';
+  const firstName = formatFirstName(params.studentName, 'Student');
   const safeFirstName = escapeEmailHtml(firstName);
   const safePlanName = escapeEmailHtml(params.planName);
   const safeExpiry = escapeEmailHtml(params.expiresOnLabel);
@@ -706,25 +895,35 @@ export async function sendPlanExpiryReminderEmail(params: {
   const replyTo = getFounderReplyToEmail();
   const dayText = params.daysLeft <= 1 ? 'tomorrow' : `in ${params.daysLeft} days`;
 
-  const subject = `Your ApexStudy ${params.planName} access ends ${dayText}`;
-  const html = `
-    <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 540px; margin: 0 auto; padding: 24px; color: #191C1A; background: #FAF8F2; border-radius: 14px; border: 1px solid #E1E0D6;">
-      <div style="font-size: 13px; font-weight: 600; color: #1B4332; margin-bottom: 8px;">ApexStudy AI · Plan Reminder</div>
-      <h1 style="margin: 0 0 10px 0; font-size: 20px; color: #191C1A;">Heads up, ${safeFirstName} — your ${safePlanName} plan ends ${escapeEmailHtml(dayText)}</h1>
-      <p style="margin: 0 0 14px 0; font-size: 14px; line-height: 1.6; color: #3F4942;">
-        Your current <strong>ApexStudy ${safePlanName}</strong> period ends on <strong>${safeExpiry}</strong>.
-      </p>
-      <p style="margin: 0 0 16px 0; font-size: 14px; line-height: 1.6; color: #3F4942;">
-        We never auto-debit your card or bank without permission. If you want to keep your Pro/Plus study allowances active without interruption, you can renew in 10 seconds inside Settings using OPay, Bank Transfer, or Card.
-      </p>
-      <a href="${escapeEmailHtml(appUrl)}" style="display: inline-block; background: #1B4332; color: #FFFFFF; text-decoration: none; font-weight: 600; font-size: 14px; padding: 11px 20px; border-radius: 999px;">
-        Renew in Settings →
-      </a>
-      <p style="margin: 18px 0 0 0; font-size: 12px; color: #6B726D;">
-        If you choose not to renew, your Study Spaces and uploaded notes stay completely safe — your account simply returns to the Free plan.
-      </p>
-    </div>
-  `.trim();
+  const subject = `Heads up, ${firstName} — your ApexStudy ${params.planName} access ends ${dayText}`;
+
+  const bodyHtml = `
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background: #FFFBEB; border: 1px solid #FDE68A; border-radius: 14px; margin: 0 0 18px 0;">
+      <tr>
+        <td style="padding: 14px 18px;">
+          <div style="font-size: 11px; font-weight: 700; color: #92400E; text-transform: uppercase; letter-spacing: 0.06em; margin-bottom: 4px;">CURRENT PLAN PERIOD</div>
+          <div style="font-size: 15px; font-weight: 700; color: #09090B;">ApexStudy ${safePlanName} · Ends ${safeExpiry} (${escapeEmailHtml(dayText)})</div>
+        </td>
+      </tr>
+    </table>
+    <p style="margin: 0 0 14px 0; font-size: 15px; line-height: 1.65; color: #3F3F46;">
+      We never auto-debit your card or bank without permission. If you want to keep your Pro/Plus study allowances active without interruption, you can renew in 10 seconds inside Settings using OPay, Bank Transfer, or Card.
+    </p>
+    <p style="margin: 0; font-size: 13.5px; line-height: 1.6; color: #71717A;">
+      If you choose not to renew, all your Study Spaces and uploaded notes stay completely safe — your account simply returns to the Free plan.
+    </p>
+  `;
+
+  const html = renderApexEmailShell({
+    eyebrow: 'Plan Reminder',
+    preheader: `Your ApexStudy ${params.planName} period ends ${dayText} (${params.expiresOnLabel}).`,
+    heroBadge: '⏳ No Auto-Debit Guarantee',
+    titleHtml: `Your ${safePlanName} plan ends ${escapeEmailHtml(dayText)}, ${safeFirstName}`,
+    bodyHtml,
+    ctaLabel: 'Renew in Settings →',
+    ctaHref: appUrl,
+    appUrl,
+  });
 
   const text = [
     `Hi ${firstName},`,
@@ -761,34 +960,45 @@ export async function sendPartnerInviteEmail(params: {
   const appUrl = getPublicAppUrl();
   const replyTo = getFounderReplyToEmail();
 
-  const subject = `You're invited! Activate your ApexStudy AI ${safeRole} dashboard`;
-  const html = `
-    <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 560px; margin: 0 auto; padding: 24px; color: #191C1A; background: #FAF8F2; border-radius: 14px; border: 1px solid #E1E0D6;">
-      <div style="font-size: 13px; font-weight: 600; color: #1B4332; margin-bottom: 8px;">ApexStudy AI · ${safeRole} Program</div>
-      <h1 style="margin: 0 0 10px 0; font-size: 21px; color: #191C1A;">Welcome aboard, ${safeName}!</h1>
-      <p style="margin: 0 0 14px 0; font-size: 14px; line-height: 1.6; color: #3F4942;">
-        You've been approved as an official <strong>ApexStudy AI ${safeRole}</strong>. Here is how your partnership works:
-      </p>
-      <ul style="margin: 0 0 16px 0; padding-left: 20px; font-size: 14px; line-height: 1.7; color: #191C1A;">
-        <li><strong>Your personal code:</strong> <code style="background: #EEF4F0; padding: 2px 6px; border-radius: 4px; font-weight: 700;">${safeCode}</code></li>
-        <li><strong>Student perk:</strong> Every student who signs up with your link or code gets <strong>10% off their first Pro or Plus upgrade</strong>.</li>
-        <li><strong>Your reward:</strong> Earn a one-time <strong>${safeRate}% commission</strong> on each referred student's first verified paid upgrade, settled monthly via Nigerian bank transfer (₦1,000 minimum balance).</li>
-      </ul>
-      <div style="background: #EEF4F0; border: 1px solid #D4E3DA; border-radius: 10px; padding: 14px 16px; margin-bottom: 18px; font-size: 13.5px; line-height: 1.6; color: #191C1A;">
-        <strong>How to activate your link (takes 30 seconds):</strong><br/>
-        1. Sign in to ApexStudy AI using this exact email (<strong>${escapeEmailHtml(params.toEmail)}</strong>).<br/>
-        2. Open <strong>Settings → Partner</strong>.<br/>
-        3. Review &amp; accept the short Partner Agreement and add your payout bank account.<br/>
-        4. Your shareable referral link and ready-to-paste WhatsApp promo templates unlock immediately!
-      </div>
-      <a href="${escapeEmailHtml(appUrl)}" style="display: inline-block; background: #1B4332; color: #FFFFFF; text-decoration: none; font-weight: 600; font-size: 14px; padding: 11px 22px; border-radius: 999px;">
-        Open ApexStudy AI →
-      </a>
-      <p style="margin: 18px 0 0 0; font-size: 12px; color: #6B726D;">
-        Questions? Simply reply to this email and it will reach the founder directly.
-      </p>
-    </div>
-  `.trim();
+  const subject = `You're invited! Activate your ApexStudy AI ${safeRole} dashboard 🎉`;
+
+  const bodyHtml = `
+    <p style="margin: 0 0 16px 0; font-size: 15px; line-height: 1.65; color: #3F3F46;">
+      You've been approved as an official <strong>ApexStudy AI ${safeRole}</strong>. Here is everything unlocked on your account:
+    </p>
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background: #09090B; border-radius: 14px; margin: 0 0 18px 0;">
+      <tr>
+        <td style="padding: 18px 20px;">
+          <div style="font-size: 11px; font-weight: 700; color: #FBBF24; text-transform: uppercase; letter-spacing: 0.08em; margin-bottom: 6px;">YOUR PARTNER CODE</div>
+          <div style="font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 22px; font-weight: 800; color: #FFFFFF; letter-spacing: 0.06em;">${safeCode}</div>
+          <div style="font-size: 13px; color: #D4D4D8; margin-top: 8px;">10% student discount · <strong>${safeRate}% commission</strong> per verified first upgrade</div>
+        </td>
+      </tr>
+    </table>
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background: #FAFAFA; border: 1px solid #E4E4E7; border-radius: 14px; margin: 0 0 4px 0;">
+      <tr>
+        <td style="padding: 16px 18px; font-size: 13.5px; line-height: 1.7; color: #18181B;">
+          <div style="font-weight: 700; margin-bottom: 6px;">How to activate your link (30 seconds):</div>
+          1. Sign in to ApexStudy AI with this exact email (<strong>${escapeEmailHtml(params.toEmail)}</strong>).<br/>
+          2. Open <strong>Settings → Partner</strong>.<br/>
+          3. Accept the short Partner Agreement &amp; add your Nigerian payout bank account.<br/>
+          4. Your shareable referral link &amp; WhatsApp promo templates unlock immediately!
+        </td>
+      </tr>
+    </table>
+  `;
+
+  const html = renderApexEmailShell({
+    eyebrow: safeRole,
+    preheader: `You've been approved as an official ApexStudy AI ${safeRole} — your code is ${params.partnerCode}.`,
+    heroBadge: `🤝 Official ${safeRole} Invite`,
+    titleHtml: `Welcome aboard, ${safeName}!`,
+    bodyHtml,
+    ctaLabel: 'Activate Partner Dashboard →',
+    ctaHref: appUrl,
+    footerNoteHtml: 'Questions? Reply directly to this email and it reaches the founder immediately.',
+    appUrl,
+  });
 
   const text = [
     `Welcome aboard, ${params.partnerName}!`,
@@ -827,25 +1037,30 @@ export async function sendPartnerRemovedEmail(params: {
   const safeName = escapeEmailHtml(params.partnerName || 'Partner');
   const safeCode = escapeEmailHtml(params.partnerCode);
   const safeRole = params.partnerType === 'tutorial' ? 'Tutorial Partner' : 'Campus Ambassador';
+  const appUrl = getPublicAppUrl();
   const replyTo = getFounderReplyToEmail();
 
   const subject = `Update on your ApexStudy AI ${safeRole} account`;
-  const html = `
-    <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 540px; margin: 0 auto; padding: 24px; color: #191C1A; background: #FAF8F2; border-radius: 14px; border: 1px solid #E1E0D6;">
-      <div style="font-size: 13px; font-weight: 600; color: #1B4332; margin-bottom: 8px;">ApexStudy AI · ${safeRole} Program</div>
-      <h1 style="margin: 0 0 10px 0; font-size: 20px; color: #191C1A;">Hi ${safeName},</h1>
-      <p style="margin: 0 0 14px 0; font-size: 14px; line-height: 1.6; color: #3F4942;">
-        This is a quick note to let you know that your <strong>ApexStudy AI ${safeRole}</strong> access and referral code (<strong>${safeCode}</strong>) have been deactivated and removed from the partner program.
-      </p>
-      <p style="margin: 0 0 14px 0; font-size: 14px; line-height: 1.6; color: #3F4942;">
-        Your regular ApexStudy AI student account and Study Spaces remain completely unaffected. If you have any questions about this update or previously verified commissions, simply reply to this email and we'll be happy to help.
-      </p>
-      <p style="margin: 16px 0 0 0; font-size: 13px; color: #3F4942;">
-        Thank you for supporting students on campus.<br/>
-        <strong>— ApexStudy AI Team</strong>
-      </p>
-    </div>
-  `.trim();
+  const bodyHtml = `
+    <p style="margin: 0 0 14px 0; font-size: 15px; line-height: 1.65; color: #3F3F46;">
+      This is a quick note to let you know that your <strong>ApexStudy AI ${safeRole}</strong> access and referral code (<strong>${safeCode}</strong>) have been deactivated and removed from the partner program.
+    </p>
+    <p style="margin: 0 0 14px 0; font-size: 15px; line-height: 1.65; color: #3F3F46;">
+      Your regular ApexStudy AI student account and Study Spaces remain completely unaffected. If you have any questions about this update or previously verified commissions, simply reply to this email and we'll be happy to help.
+    </p>
+    <p style="margin: 0; font-size: 14px; color: #52525B;">
+      Thank you for supporting students on campus.<br/>
+      <strong style="color: #09090B;">— ApexStudy AI Team</strong>
+    </p>
+  `;
+
+  const html = renderApexEmailShell({
+    eyebrow: 'Partner Update',
+    preheader: `Your ApexStudy AI ${safeRole} access has been updated.`,
+    titleHtml: `Hi ${safeName},`,
+    bodyHtml,
+    appUrl,
+  });
 
   const text = [
     `Hi ${params.partnerName},`,
@@ -874,7 +1089,7 @@ export function buildFounderOutreachEmailPayload(params: {
   messageBody: string;
   includeWhatsAppButton?: boolean;
 }): ResendEmailPayload {
-  const firstName = (params.studentName || 'Student').trim().split(/\s+/)[0] || 'Student';
+  const firstName = formatFirstName(params.studentName, 'Student');
   const personalizedBody = params.messageBody.replace(/\{\{\s*name\s*\}\}/gi, firstName);
   const personalizedSubject = params.subject.replace(/\{\{\s*name\s*\}\}/gi, firstName);
 
@@ -884,7 +1099,7 @@ export function buildFounderOutreachEmailPayload(params: {
     .filter(Boolean)
     .map(
       (block) =>
-        `<p style="margin: 0 0 13px 0; font-size: 14px; line-height: 1.65; color: #2F3A34;">${escapeEmailHtml(
+        `<p style="margin: 0 0 14px 0; font-size: 15px; line-height: 1.65; color: #3F3F46;">${escapeEmailHtml(
           block
         ).replace(/\n/g, '<br/>')}</p>`
     )
@@ -894,35 +1109,18 @@ export function buildFounderOutreachEmailPayload(params: {
   const appUrl = getPublicAppUrl();
   const replyTo = getFounderReplyToEmail();
 
-  const ctaHtml = params.includeWhatsAppButton
-    ? `
-      <div style="margin: 18px 0 8px 0;">
-        <a href="${escapeEmailHtml(whatsappUrl)}" style="display: inline-block; background: #1B4332; color: #FFFFFF; text-decoration: none; font-weight: 600; font-size: 14px; padding: 11px 22px; border-radius: 999px;">
-          Join ApexStudy AI WhatsApp Group →
-        </a>
-      </div>
-      <p style="margin: 8px 0 0 0; font-size: 12.5px; color: #5C6B63;">
-        Or update your WhatsApp number anytime inside <a href="${escapeEmailHtml(appUrl)}" style="color: #1B4332; text-decoration: underline;">ApexStudy AI → Settings → Profile</a>.
-      </p>
-    `
-    : `
-      <div style="margin: 18px 0 6px 0;">
-        <a href="${escapeEmailHtml(appUrl)}" style="display: inline-block; background: #1B4332; color: #FFFFFF; text-decoration: none; font-weight: 600; font-size: 14px; padding: 11px 22px; border-radius: 999px;">
-          Open ApexStudy AI →
-        </a>
-      </div>
-    `;
-
-  const html = `
-    <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 560px; margin: 0 auto; padding: 24px; color: #191C1A; background: #FAF8F2; border-radius: 14px; border: 1px solid #E1E0D6;">
-      <div style="font-size: 13px; font-weight: 600; color: #1B4332; margin-bottom: 12px;">ApexStudy AI</div>
-      ${paragraphsHtml}
-      ${ctaHtml}
-      <p style="margin: 18px 0 0 0; font-size: 12px; color: #6B726D;">
-        Need help with your courses? Just reply directly to this email.
-      </p>
-    </div>
-  `.trim();
+  const html = renderApexEmailShell({
+    eyebrow: 'Personal Note',
+    preheader: personalizedBody.slice(0, 110),
+    titleHtml: escapeEmailHtml(personalizedSubject),
+    bodyHtml: paragraphsHtml,
+    ctaLabel: params.includeWhatsAppButton ? 'Join ApexStudy WhatsApp Group →' : 'Open ApexStudy AI →',
+    ctaHref: params.includeWhatsAppButton ? whatsappUrl : appUrl,
+    secondaryCtaLabel: params.includeWhatsAppButton ? 'Open ApexStudy AI' : undefined,
+    secondaryCtaHref: params.includeWhatsAppButton ? appUrl : undefined,
+    footerNoteHtml: 'Need help with your courses? Just reply directly to this email — I read every message.',
+    appUrl,
+  });
 
   const textParts = [personalizedBody, ''];
   if (params.includeWhatsAppButton) {
@@ -991,7 +1189,7 @@ export async function sendFeedbackAutoFollowUpEmail(params: {
     );
   }
 
-  const subject = `Thank you for your ${params.rating}/5 review, ${firstName}!`;
+  const subject = `Thank you for your ${params.rating}/5 review, ${firstName}! 🦉`;
   const body = [
     `Hi ${firstName},`,
     '',
@@ -1013,6 +1211,7 @@ export async function sendFeedbackAutoFollowUpEmail(params: {
     })
   );
 }
+
 
 
 

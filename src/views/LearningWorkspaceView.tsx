@@ -90,7 +90,7 @@ function mergeUniqueStrings(existing: string[] | undefined, incoming: string[] |
 function getMessageSummaryText(m: ConversationMessage): string {
   if (m.kind === 'tutor_stream') {
     const raw = (m.markdown || m.text || '')
-      .replace(/```apex-(?:visual|3d|flashcards|timeline|compare|case|trace|proof|diagram|quiz)\b[\s\S]*?```/gi, '[Interactive study block]')
+      .replace(/```apex-(?:visual|3d|sim|flashcards|timeline|compare|case|trace|proof|diagram|quiz)\b[\s\S]*?```/gi, '[Interactive study block]')
       .replace(/\n{3,}/g, '\n\n')
       .trim();
     if (raw.length <= 1500) return raw;
@@ -142,7 +142,7 @@ function isSubstantiveLessonReply(content: string): boolean {
   const trimmed = content.trim();
   if (!trimmed || isShortRefusalText(trimmed)) return false;
   // Interactive study blocks or explicit markdown headings always indicate real teaching content
-  if (/```apex-(?:quiz|visual|3d|flashcards|timeline|compare|case|trace|proof|diagram|callout)\b/i.test(trimmed)) {
+  if (/```apex-(?:quiz|visual|3d|sim|flashcards|timeline|compare|case|trace|proof|diagram|callout)\b/i.test(trimmed)) {
     return true;
   }
   if (/^#{1,4}\s+\S/m.test(trimmed) && trimmed.length >= 260) {

@@ -18,7 +18,7 @@ export default defineConfig(() => {
           name: 'ApexStudy AI — Personalized University Tutor',
           short_name: 'ApexStudy',
           description:
-            'Personalized step-by-step AI tutor, lecture handout study spaces, and timed university practice exams.',
+            'Master any university course with ApexStudy AI: upload lecture PDFs, learn step by step with your AI tutor, drill flashcards, and ace timed practice exams.',
           theme_color: '#000000',
           background_color: '#000000',
           display: 'standalone',
@@ -81,8 +81,7 @@ export default defineConfig(() => {
           ],
         },
         devOptions: {
-          enabled: true,
-          type: 'module',
+          enabled: false,
         },
       }),
       // Copies src/assets into dist/ so root-relative URLs like

@@ -67,8 +67,9 @@ export function NotificationBellMenu({
       const result = await window.Notification.requestPermission();
       setBrowserPermission(result);
       if (result === 'granted') {
-        new window.Notification('🔔 ApexStudy AI Alerts On!', {
-          body: 'We will let you know when someone passes your rank or when your streak needs saving 🔥',
+        new window.Notification('🦉 ApexStudy AI Alerts On!', {
+          body: 'We will remind you right where you stopped studying and cheer you on when your rank climbs 🔥',
+          icon: '/pwa-192x192.png',
         });
       }
     } catch {

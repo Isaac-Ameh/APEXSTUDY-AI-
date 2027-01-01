@@ -18,6 +18,7 @@ import {
 import { captureReferralFromUrl, normalizeClientReferralCode } from '../lib/referrals';
 import { lookupReferralCodeApi } from '../lib/api';
 import { LegalDocTab, LegalModal } from '../components/LegalModal';
+import { PWAInstallPrompt } from '../components/PWAInstallPrompt';
 
 export interface OnboardingCompletionResult {
   institution: string;
@@ -1047,6 +1048,9 @@ export function OnboardingView({ user, onComplete }: OnboardingViewProps) {
                   )}
                 </div>
               </div>
+
+              {/* Optional Phone Home-Screen Install Guide (auto-hides if already installed) */}
+              <PWAInstallPrompt variant="onboarding" />
 
               {/* Terms Checkbox */}
               <div className="rounded-2xl border border-light-outline-variant dark:border-dark-outline-variant bg-white dark:bg-[#0B0B0E] p-4 flex flex-col gap-2">

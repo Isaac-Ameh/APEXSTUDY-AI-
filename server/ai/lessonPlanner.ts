@@ -531,25 +531,23 @@ VISUAL DISCIPLINE RULE: Visuals must EARN their place—include ONE well-matched
     );
     if (discipline === 'social_management') {
       disciplineSpecific.push(
-        `10. \`\`\`apex-visual with \`kind:"math_plot"\` (ONLY for quantitative Economics graphs like Supply/Demand or Cost Curves with \`mathConfig\`), OR \`kind:"accounting_sheet"\` for simple financial/economic tables.`
+        `10. \`\`\`apex-visual with \`kind:"math_plot"\` (supply/demand curves, break-even graphs) or \`kind:"accounting_sheet"\` for financial extracts.`
       );
     }
   } else if (discipline === 'life_health_agric') {
     disciplineSpecific.push(
-      `8. \`\`\`apex-visual with \`kind:"biology_diagram"\` — ONLY for genuine anatomical, cellular, botanical, or physiological structures (Plant Cell, Nephron, Leaf Cross-Section, Heart, Flower, Root) with 4–6 concise parts (1–3 word \`label\`; put full detail in \`description\`; omit x/y for clean auto-layout). NEVER cram abstract trait lists (like MR NIGER D) into a cell diagram — use \`concept_map\` or \`apex-flashcards\`!`,
-      `9. \`\`\`apex-case (\`mode:"checklist"\` or \`mode:"scenario"\`) — Clinical/Pharmacy/Agric diagnostic scenarios or prescribing checklists when walking through patient/field cases.`,
-      `10. \`\`\`apex-3d (\`preset:"cell_3d|molecule"\`) — Only when 3D spatial structure genuinely clarifies the anatomy or molecule.`,
-      conceptualVennSpec.replace(/^8\./, '11.')
+      `8. \`\`\`apex-visual with \`kind:"biology_diagram"\` — Clean 2D anatomical/physiological diagram (Cell, Heart, Nephron, Leaf Cross-Section, Flower, Root) with 4–6 concise parts (omit x/y for auto-layout). NEVER cram abstract trait lists (like MR NIGER D) into a cell diagram — use \`concept_map\` or \`apex-flashcards\`!`,
+      `9. \`\`\`apex-case (\`mode:"checklist"\` or \`mode:"scenario"\`) — Clinical/Pharmacy/Agric diagnostic scenarios or prescribing checklists.`,
+      conceptualVennSpec.replace(/^8\./, '10.')
     );
   } else if (discipline === 'chemistry') {
     disciplineSpecific.push(
-      `8. \`\`\`apex-visual with \`kind:"chemistry_reaction"\` (\`chemistryConfig.mode: "reaction_pathway"|"molecule_2d"\`) and \`apex-proof\` for stoichiometry/thermodynamics derivations.`,
-      `9. \`\`\`apex-3d (\`preset:"atom_bohr|molecule|crystal_lattice"\`) when 3D molecular or crystal geometry genuinely clarifies bonding.`
+      `8. \`\`\`apex-visual with \`kind:"chemistry_reaction"\` (\`chemistryConfig.mode: "reaction_pathway"|"molecule_2d"\`) and \`apex-proof\` for stoichiometry/thermodynamics derivations.`
     );
   } else if (discipline === 'math_stats') {
     disciplineSpecific.push(
       `8. \`\`\`apex-proof (\`statement, steps:[{title,math,explanation}], conclusion\`) — Clean step-by-step derivations and proofs.`,
-      `9. \`\`\`apex-visual with \`kind:"math_plot"\` (\`sliders\` + \`mathConfig\`) for interactive graphs/functions, and \`apex-3d\` (\`preset:"vector_3d|geometry_solid"\`) when 3D geometry clarifies the concept.`
+      `9. \`\`\`apex-visual with \`kind:"math_plot"\` (\`sliders\` + \`mathConfig\`) for interactive graphs/functions.`
     );
     if (allowMathSetVenn) {
       disciplineSpecific.push(
@@ -560,8 +558,7 @@ VISUAL DISCIPLINE RULE: Visuals must EARN their place—include ONE well-matched
     }
   } else if (discipline === 'physics_engineering') {
     disciplineSpecific.push(
-      `8. \`\`\`apex-proof (\`statement, steps:[{title,math,explanation}], conclusion\`) for derivations and worked numerical solutions.`,
-      `9. \`\`\`apex-visual with \`kind:"physics_circuit"\`, \`kind:"physics_diagram"\` (\`sliders\` + \`physicsConfig\`), or \`kind:"math_plot"\`, plus \`apex-3d\` (\`preset:"vector_3d|geometry_solid|solar_orbit"\`) when 3D spatial insight helps.`
+      `8. \`\`\`apex-proof (\`statement, steps:[{title,math,explanation}], conclusion\`) for derivations and worked numerical solutions, plus \`apex-visual\` with \`kind:"physics_circuit"\`, \`kind:"physics_diagram"\` (\`sliders\` + \`physicsConfig\`), or \`kind:"math_plot"\`.`
     );
   } else if (discipline === 'computer_science') {
     disciplineSpecific.push(
