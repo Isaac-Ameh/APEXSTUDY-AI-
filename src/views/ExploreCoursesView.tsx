@@ -1,11 +1,15 @@
 import { useMemo, useState } from 'react';
-import { DisciplineCategory, PreparedCourse, Workspace } from '../types';
+import { DisciplineCategory, PreparedCourse, UserAccount, Workspace } from '../types';
 import { PREPARED_COURSES } from '../data/preparedCourses';
 import { CourseImage } from '../components/CourseImage';
+import { CourseRequestCard } from '../components/CourseRequestCard';
+import { getShortLevelLabel, isFirstYearLevel } from '../lib/onboarding';
 
 interface ExploreCoursesViewProps {
+  user: UserAccount;
   workspaces: Workspace[];
   onOpenCourse: (course: PreparedCourse) => void;
+  onCreateWorkspace: () => void;
 }
 
 const DISCIPLINES: DisciplineCategory[] = [
@@ -16,11 +20,19 @@ const DISCIPLINES: DisciplineCategory[] = [
   'General Studies (GST)',
 ];
 
-export function ExploreCoursesView({ workspaces, onOpenCourse }: ExploreCoursesViewProps) {
+export function ExploreCoursesView({
+  user,
+  workspaces,
+  onOpenCourse,
+  onCreateWorkspace,
+}: ExploreCoursesViewProps) {
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedDiscipline, setSelectedDiscipline] = useState<DisciplineCategory>('All courses');
+  const showFirstYearCatalog = isFirstYearLevel(user.studyLevel);
+  const shortLevelLabel = getShortLevelLabel(user.studyLevel);
 
   const filteredCourses = useMemo(() => {
+    if (!showFirstYearCatalog) return [];
     const q = searchQuery.trim().toLowerCase();
     return PREPARED_COURSES.filter((course) => {
       const matchesDiscipline =
@@ -34,7 +46,28 @@ export function ExploreCoursesView({ workspaces, onOpenCourse }: ExploreCoursesV
         course.institutionContext.toLowerCase().includes(q);
       return matchesDiscipline && matchesQuery;
     });
-  }, [searchQuery, selectedDiscipline]);
+  }, [searchQuery, selectedDiscipline, showFirstYearCatalog]);
+
+  if (!showFirstYearCatalog) {
+    const hasSchool = Boolean(user.institution && user.institution !== 'University');
+    return (
+      <main className="flex-1 w-full max-w-5xl mx-auto px-4 md:px-6 pt-6 pb-24 md:py-10 flex flex-col gap-6">
+        <header className="flex flex-col gap-1.5 pb-4 border-b border-light-outline-variant dark:border-dark-outline-variant">
+          <span className="font-label text-xs text-zinc-600 dark:text-zinc-400">
+            {hasSchool ? `${user.institution} · ${shortLevelLabel}` : shortLevelLabel}
+          </span>
+          <h1 className="font-headline text-headline-md md:text-headline-lg text-light-on-surface dark:text-dark-on-surface">
+            Your {shortLevelLabel} Courses
+          </h1>
+          <p className="font-body text-body-sm md:text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant max-w-2xl">
+            Upload your {shortLevelLabel} handouts, slides, or past questions to study right away, or tell us which courses you want added for your department.
+          </p>
+        </header>
+
+        <CourseRequestCard user={user} onCreateWorkspace={onCreateWorkspace} />
+      </main>
+    );
+  }
 
   return (
     <main className="flex-1 w-full max-w-6xl mx-auto px-4 md:px-6 pt-5 pb-24 md:py-10 flex flex-col gap-5 md:gap-8">
@@ -44,7 +77,7 @@ export function ExploreCoursesView({ workspaces, onOpenCourse }: ExploreCoursesV
             100-Level University Courses
           </h1>
           <p className="font-body text-body-sm md:text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
-            Curated 100-level study spaces loaded with your lecture materials, summaries, and university past questions.
+            Ready-made 100-level courses loaded with lecture notes, simple summaries, and university past questions.
           </p>
         </div>
 

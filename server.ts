@@ -1,4 +1,5 @@
 import 'dotenv/config';
+import http from 'http';
 import express from 'express';
 import path from 'path';
 import { fileURLToPath } from 'url';
@@ -10,6 +11,8 @@ const __dirname = path.dirname(__filename);
 const PORT = Number(process.env.PORT || 3000);
 
 async function startServer() {
+  const httpServer = http.createServer(app);
+
   const staticLegalDir =
     process.env.NODE_ENV === 'production'
       ? path.resolve(__dirname, 'dist')
@@ -33,7 +36,12 @@ async function startServer() {
     const viteReady = import('vite')
       .then(({ createServer }) =>
         createServer({
-          server: { middlewareMode: true },
+          server: {
+            middlewareMode: true,
+            hmr: false,
+            allowedHosts: true,
+            ws: { server: httpServer },
+          },
           appType: 'spa',
         })
       )
@@ -61,7 +69,7 @@ async function startServer() {
     });
   }
 
-  app.listen(PORT, '0.0.0.0', () => {
+  httpServer.listen(PORT, '0.0.0.0', () => {
     const models = getConfiguredModels();
     console.log(
       `ApexStudy AI server listening on http://localhost:${PORT} (provider: ${getAiProvider().name}, primary: ${models.primary}, secondary: ${models.secondary})`

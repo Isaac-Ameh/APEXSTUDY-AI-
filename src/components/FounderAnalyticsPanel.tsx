@@ -1,8 +1,10 @@
 import { FormEvent, useCallback, useEffect, useState } from 'react';
 import {
+  broadcastV2UpdateEmailApi,
   fetchFounderContactsApi,
   fetchFounderFeedbackApi,
   fetchFounderUsageDashboardApi,
+  fetchV2BroadcastStatusApi,
   FounderContactsResponse,
   FounderFeedbackInbox,
   FounderFeedbackItem,
@@ -10,6 +12,7 @@ import {
   FounderUsageDashboard,
   sendFounderContactEmailsApi,
   sendFounderFeedbackFollowUpApi,
+  V2BroadcastStatusResponse,
 } from '../lib/api';
 import { FounderPartnersManager } from './FounderPartnersManager';
 import { FounderVideosManager } from './FounderVideosManager';
@@ -97,14 +100,22 @@ export function FounderAnalyticsPanel({ founderEmail }: FounderAnalyticsPanelPro
   const [fbNotice, setFbNotice] = useState<string | null>(null);
   const [fbError, setFbError] = useState<string | null>(null);
 
+  // All-users V2 Update & Review email broadcast state
+  const [v2BroadcastStatus, setV2BroadcastStatus] = useState<V2BroadcastStatusResponse | null>(null);
+  const [v2BroadcastConfirm, setV2BroadcastConfirm] = useState(false);
+  const [v2BroadcastSending, setV2BroadcastSending] = useState(false);
+  const [v2BroadcastNotice, setV2BroadcastNotice] = useState<string | null>(null);
+  const [v2BroadcastError, setV2BroadcastError] = useState<string | null>(null);
+
   const loadDashboard = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
-      const [usageResult, feedbackResult, contactsResult] = await Promise.all([
+      const [usageResult, feedbackResult, contactsResult, broadcastStatusResult] = await Promise.all([
         fetchFounderUsageDashboardApi(),
         fetchFounderFeedbackApi().catch(() => null),
         fetchFounderContactsApi().catch(() => null),
+        fetchV2BroadcastStatusApi().catch(() => null),
       ]);
       setData(usageResult);
       if (feedbackResult) {
@@ -113,12 +124,38 @@ export function FounderAnalyticsPanel({ founderEmail }: FounderAnalyticsPanelPro
       if (contactsResult) {
         setContactsData(contactsResult);
       }
+      if (broadcastStatusResult) {
+        setV2BroadcastStatus(broadcastStatusResult);
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to load founder analytics.');
     } finally {
       setLoading(false);
     }
   }, []);
+
+  const handleTriggerV2Broadcast = async (forceResend = false) => {
+    if (!v2BroadcastConfirm) {
+      setV2BroadcastConfirm(true);
+      setV2BroadcastError(null);
+      setV2BroadcastNotice(null);
+      return;
+    }
+    setV2BroadcastSending(true);
+    setV2BroadcastError(null);
+    setV2BroadcastNotice(null);
+    try {
+      const res = await broadcastV2UpdateEmailApi({ forceResend });
+      setV2BroadcastConfirm(false);
+      setV2BroadcastNotice(res.message);
+      const refreshed = await fetchV2BroadcastStatusApi().catch(() => null);
+      if (refreshed) setV2BroadcastStatus(refreshed);
+    } catch (err) {
+      setV2BroadcastError(err instanceof Error ? err.message : 'Unable to send broadcast emails right now.');
+    } finally {
+      setV2BroadcastSending(false);
+    }
+  };
 
   const handleCopyWhatsAppNumbers = async () => {
     if (!contactsData) return;
@@ -1280,6 +1317,86 @@ export function FounderAnalyticsPanel({ founderEmail }: FounderAnalyticsPanelPro
             </div>
             );
           })()}
+
+          {/* One-Click Update & Review Request Email Broadcast to ALL Registered Users */}
+          <div className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-black p-4 sm:p-5 flex flex-col gap-3">
+            <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+              <div className="flex flex-col gap-1 min-w-0">
+                <span className="font-mono text-[11px] uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+                  All-User Announcement &amp; Review Ask
+                </span>
+                <h3 className="font-headline text-base font-bold text-black dark:text-white">
+                  Email all users about the new update &amp; ask for their review
+                </h3>
+                <p className="font-body text-xs text-zinc-600 dark:text-zinc-400 leading-relaxed max-w-2xl">
+                  Sends an individualized pure white &amp; black email from{' '}
+                  <span className="font-mono">hello@apexstudyai.com.ng</span> announcing the new update (Top 3 Free Pro, full school rankings, guided tour, level-matched courses) and inviting each student to reply or leave a review in Settings. Replies go straight to{' '}
+                  <span className="font-mono">{founderEmail}</span>.
+                </p>
+                {v2BroadcastStatus && (
+                  <p className="font-mono text-xs text-zinc-700 dark:text-zinc-300 pt-1 tabular-nums">
+                    {v2BroadcastStatus.totalUsersWithEmail} registered emails · {v2BroadcastStatus.alreadySentCount} already emailed ·{' '}
+                    <strong>{v2BroadcastStatus.remainingCount} remaining</strong>
+                  </p>
+                )}
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                {v2BroadcastConfirm ? (
+                  <>
+                    <button
+                      type="button"
+                      disabled={v2BroadcastSending}
+                      onClick={() => void handleTriggerV2Broadcast(false)}
+                      className="min-h-[42px] px-4 py-2 rounded-full bg-black text-white dark:bg-white dark:text-black font-label text-xs font-semibold hover:opacity-90 disabled:opacity-50 whitespace-nowrap"
+                    >
+                      {v2BroadcastSending
+                        ? 'Sending...'
+                        : `Confirm Send (${v2BroadcastStatus?.remainingCount ?? 'All'})`}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={v2BroadcastSending}
+                      onClick={() => setV2BroadcastConfirm(false)}
+                      className="min-h-[42px] px-3.5 py-2 rounded-full border border-zinc-300 dark:border-zinc-700 text-zinc-700 dark:text-zinc-300 font-label text-xs hover:bg-zinc-100 dark:hover:bg-zinc-900"
+                    >
+                      Cancel
+                    </button>
+                  </>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={
+                      v2BroadcastSending ||
+                      (v2BroadcastStatus !== null && !v2BroadcastStatus.resendConfigured)
+                    }
+                    onClick={() => void handleTriggerV2Broadcast(false)}
+                    className="min-h-[42px] px-4 py-2 rounded-full bg-black text-white dark:bg-white dark:text-black font-label text-xs font-semibold inline-flex items-center gap-1.5 hover:opacity-90 disabled:opacity-45 whitespace-nowrap"
+                  >
+                    <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
+                      send
+                    </span>
+                    <span>
+                      {v2BroadcastStatus && v2BroadcastStatus.remainingCount === 0
+                        ? 'All Users Already Emailed'
+                        : 'Send Update & Review Email'}
+                    </span>
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {v2BroadcastNotice && (
+              <p role="status" className="font-body text-xs text-emerald-700 dark:text-emerald-400">
+                {v2BroadcastNotice}
+              </p>
+            )}
+            {v2BroadcastError && (
+              <p role="alert" className="font-body text-xs text-light-error dark:text-dark-error">
+                {v2BroadcastError}
+              </p>
+            )}
+          </div>
 
           {/* Student Contacts & WhatsApp Opt-ins */}
           {contactsData && (() => {

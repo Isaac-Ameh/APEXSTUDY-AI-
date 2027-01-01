@@ -11,6 +11,13 @@ interface ExamResultsViewProps {
   onUpdateAttempt: (updated: ExamAttempt) => void;
   onStartTargetedRevision: (attempt: ExamAttempt, priorities: string[]) => Promise<void>;
   onRetakeExam: () => void;
+  onShareExamScore?: (summary: {
+    percent: number;
+    earned: number;
+    total: number;
+    modeLabel: string;
+  }) => void;
+  onCreateFlashcardsFromMissed?: (attempt: ExamAttempt) => void;
   onFeedbackMilestone?: (ctx: {
     triggerSource: 'exam_results';
     courseTitle: string;
@@ -38,6 +45,8 @@ export function ExamResultsView({
   onUpdateAttempt,
   onStartTargetedRevision,
   onRetakeExam,
+  onShareExamScore,
+  onCreateFlashcardsFromMissed,
   onFeedbackMilestone,
 }: ExamResultsViewProps) {
   const [isGeneratingReview, setIsGeneratingReview] = useState(false);
@@ -332,6 +341,25 @@ export function ExamResultsView({
           </span>
 
           <div className="hidden lg:flex items-center gap-2.5 shrink-0">
+            {onShareExamScore && (
+              <button
+                type="button"
+                onClick={() =>
+                  onShareExamScore({
+                    percent: overallPercent,
+                    earned: totalEarned,
+                    total: totalPossible,
+                    modeLabel: attempt.config.mode === 'quiz' ? 'Topic Quiz' : 'Practice Exam',
+                  })
+                }
+                className="inline-flex items-center justify-center gap-1.5 rounded-full border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface px-4 py-2 font-label text-label-md hover:border-light-primary hover:text-light-primary dark:hover:border-dark-primary dark:hover:text-dark-primary whitespace-nowrap transition-colors"
+              >
+                <span className="material-symbols-outlined text-[17px]" aria-hidden="true">
+                  share
+                </span>
+                <span>Share score</span>
+              </button>
+            )}
             <button
               type="button"
               onClick={onRetakeExam}
@@ -346,7 +374,7 @@ export function ExamResultsView({
               className="inline-flex items-center justify-center gap-2 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary px-5 py-2 font-label text-label-lg transition-colors duration-state-change ease-state-change hover:bg-light-primary-container disabled:opacity-60 whitespace-nowrap"
             >
               <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
-                auto_awesome
+                bolt
               </span>
               <span>
                 {isStartingRevision
@@ -591,33 +619,47 @@ export function ExamResultsView({
                 </div>
               </div>
 
-              {/* Dedicated Fix My Weak Topics CTA inside Diagnostic Card */}
+              {/* Dedicated Fix My Weak Topics & Missed-to-Flashcards CTA inside Diagnostic Card */}
               <div className="rounded-DEFAULT border border-light-primary/30 dark:border-dark-primary/35 bg-light-primary/[0.05] dark:bg-dark-primary/10 px-4 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div className="flex flex-col gap-0.5 min-w-0">
                   <span className="font-label text-label-md text-light-on-surface dark:text-dark-on-surface">
                     Ready to close these gaps?
                   </span>
                   <span className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                    Launch a focused AI re-teaching session on the exact concepts you missed.
+                    Re-teach weak concepts or turn every missed question into spaced-repetition flashcards.
                   </span>
                 </div>
-                <button
-                  type="button"
-                  disabled={isStartingRevision}
-                  onClick={handleTargetedRevisionClick}
-                  className="min-h-[42px] inline-flex items-center justify-center gap-2 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary px-5 py-2 font-label text-label-md hover:opacity-95 disabled:opacity-60 shrink-0"
-                >
-                  <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
-                    auto_awesome
-                  </span>
-                  <span>
-                    {isStartingRevision
-                      ? 'Preparing practice...'
-                      : hasActiveRevision
-                        ? 'Resume Targeted Practice'
-                        : 'Fix My Weak Topics (Targeted Practice)'}
-                  </span>
-                </button>
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                  {onCreateFlashcardsFromMissed && overallPercent < 100 && (
+                    <button
+                      type="button"
+                      onClick={() => onCreateFlashcardsFromMissed(attempt)}
+                      className="min-h-[42px] inline-flex items-center justify-center gap-1.5 rounded-full border border-light-outline-variant dark:border-dark-outline-variant bg-white dark:bg-[#111114] text-light-on-surface dark:text-dark-on-surface px-4 py-2 font-label text-label-md hover:border-light-primary hover:text-light-primary dark:hover:border-dark-primary dark:hover:text-dark-primary shrink-0"
+                    >
+                      <span className="material-symbols-outlined text-[17px] text-amber-500" aria-hidden="true">
+                        style
+                      </span>
+                      <span>Missed Qs → Flashcards</span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    disabled={isStartingRevision}
+                    onClick={handleTargetedRevisionClick}
+                    className="min-h-[42px] inline-flex items-center justify-center gap-2 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary px-5 py-2 font-label text-label-md hover:opacity-95 disabled:opacity-60 shrink-0"
+                  >
+                    <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
+                      bolt
+                    </span>
+                    <span>
+                      {isStartingRevision
+                        ? 'Preparing practice...'
+                        : hasActiveRevision
+                          ? 'Resume Targeted Practice'
+                          : 'Fix My Weak Topics'}
+                    </span>
+                  </button>
+                </div>
               </div>
             </div>
           ) : (
@@ -632,7 +674,7 @@ export function ExamResultsView({
                 className="min-h-[42px] inline-flex items-center justify-center gap-2 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary px-5 py-2 font-label text-label-md hover:opacity-95 disabled:opacity-60 shrink-0"
               >
                 <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
-                  auto_awesome
+                  bolt
                 </span>
                 <span>Fix My Weak Topics (Targeted Practice)</span>
               </button>
@@ -769,11 +811,30 @@ export function ExamResultsView({
 
       {/* Bottom Targeted Revision Bar (Mobile & Tablet) */}
       <div className="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-light-surface-container-lowest dark:bg-dark-surface-container-low border-t border-light-outline-variant dark:border-dark-outline-variant px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] flex items-center justify-center gap-2.5">
-        <div className="w-full max-w-2xl flex items-center gap-2.5">
+        <div className="w-full max-w-2xl flex items-center gap-2">
+          {onShareExamScore && (
+            <button
+              type="button"
+              onClick={() =>
+                onShareExamScore({
+                  percent: overallPercent,
+                  earned: totalEarned,
+                  total: totalPossible,
+                  modeLabel: attempt.config.mode === 'quiz' ? 'Topic Quiz' : 'Practice Exam',
+                })
+              }
+              aria-label="Share exam score card"
+              className="min-h-[44px] w-11 inline-flex items-center justify-center rounded-full border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface shrink-0"
+            >
+              <span className="material-symbols-outlined text-[19px]" aria-hidden="true">
+                share
+              </span>
+            </button>
+          )}
           <button
             type="button"
             onClick={onRetakeExam}
-            className="min-h-[44px] inline-flex items-center justify-center rounded-full border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface px-4 py-2.5 font-label text-label-md shrink-0 whitespace-nowrap"
+            className="min-h-[44px] inline-flex items-center justify-center rounded-full border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface px-3.5 py-2.5 font-label text-label-md shrink-0 whitespace-nowrap"
           >
             {attempt.config.mode === 'quiz' ? 'New quiz' : 'New exam'}
           </button>
@@ -784,7 +845,7 @@ export function ExamResultsView({
             className="flex-1 min-h-[44px] inline-flex items-center justify-center gap-2 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary px-4 py-2.5 font-label text-label-lg disabled:opacity-60 whitespace-nowrap"
           >
             <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
-              auto_awesome
+              bolt
             </span>
             <span className="truncate">
               {isStartingRevision

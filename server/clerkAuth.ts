@@ -47,13 +47,15 @@ export async function resolveVerifiedClerkUserId(req: Request): Promise<string |
   const secretKey = process.env.CLERK_SECRET_KEY;
   if (bearerToken && secretKey) {
     try {
-      const verified = await verifyToken(bearerToken, { secretKey });
+      const verified = await verifyToken(bearerToken, { secretKey, clockSkewInMs: 15_000 });
       if (verified?.sub) {
         return verified.sub;
       }
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
-      console.warn('[Clerk] Bearer token verification failed:', msg);
+      if (!msg.toLowerCase().includes('jwt is expired')) {
+        console.warn('[Clerk] Bearer token verification failed:', msg);
+      }
     }
   }
 

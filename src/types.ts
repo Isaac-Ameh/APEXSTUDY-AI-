@@ -11,6 +11,7 @@ export type AppView =
   | 'exam-active'
   | 'exam-results'
   | 'targeted-revision'
+  | 'leaderboard'
   | 'settings';
 
 export type StudyGoal =
@@ -55,6 +56,54 @@ export interface UserSettings {
   studyReminderTime?: string;
   studyReminderTimezone?: string;
   theme: 'light' | 'dark';
+  leaderboardOptIn?: boolean;
+}
+
+export type StudyActivityKind =
+  | 'lesson_part'
+  | 'quiz_pass'
+  | 'exam_complete'
+  | 'revision_step'
+  | 'space_created'
+  | 'flashcard_review'
+  | 'course_shared';
+
+export interface StudyActivityEvent {
+  id: string;
+  kind: StudyActivityKind;
+  label: string;
+  courseCode?: string;
+  xpEarned: number;
+  minutesEarned: number;
+  createdAt: string;
+}
+
+export interface UpcomingExamItem {
+  id: string;
+  courseCode: string;
+  title: string;
+  examDate: string; // YYYY-MM-DD
+  workspaceId?: string;
+}
+
+export interface StudyHabitProfile {
+  dailyGoalMinutes: number;
+  currentStreak: number;
+  longestStreak: number;
+  lastStudiedDate: string | null; // YYYY-MM-DD
+  weekActivityDates: string[]; // YYYY-MM-DD
+  todayMinutes: number;
+  todayDate: string; // YYYY-MM-DD
+  xpTotal: number;
+  weeklyXp: number;
+  weekKey: string; // YYYY-MM-DD of Monday
+  streakFreezesRemaining: number;
+  streakFreezeWeekKey: string;
+  streakFreezeUsedDate?: string | null;
+  unlockedBadgeIds: string[];
+  recentActivity: StudyActivityEvent[];
+  upcomingExams: UpcomingExamItem[];
+  dismissedWhatsAppCard?: boolean;
 }
 
 export type PlanId = 'free' | 'pro' | 'plus';
@@ -126,9 +175,23 @@ export interface PaymentInvoiceRecord {
   created_at: string;
 }
 
+export type AvatarEyeStyle = 'happy' | 'focused' | 'glasses' | 'wink' | 'starry';
+export type AvatarOrbStyle = 'midnight' | 'cobalt' | 'slate' | 'emerald';
+export type AvatarRingColor = 'cobalt' | 'sky' | 'amber' | 'emerald';
+
+export interface StudentAvatarConfig {
+  eyeStyle: AvatarEyeStyle;
+  orbStyle: AvatarOrbStyle;
+  ringColor: AvatarRingColor;
+  moodReactive: boolean;
+  customPhotoUrl?: string;
+}
+
 export interface UserAccount {
   id: string;
   fullName: string;
+  handle?: string;
+  avatarConfig?: StudentAvatarConfig;
   email: string;
   institution: string;
   studyLevel: string;
@@ -311,6 +374,110 @@ export interface FlashcardDeckPayload {
   title: string;
   subtitle?: string;
   cards: FlashcardItem[];
+}
+
+export type FlashcardRating = 'again' | 'good' | 'easy';
+
+export interface SpacedFlashcard {
+  id: string;
+  workspaceId: string;
+  topicId?: string;
+  topicTitle: string;
+  front: string;
+  back: string;
+  hint?: string;
+  tag?: string;
+  easeFactor: number;
+  intervalDays: number;
+  repetitions: number;
+  nextReviewDate: string; // YYYY-MM-DD
+  lastReviewedAt?: string;
+  createdAt: string;
+  source: 'topic' | 'missed_exam' | 'manual' | 'shared';
+}
+
+export interface LeaderboardEntry {
+  rank: number;
+  studentId: string;
+  displayName: string;
+  initials: string;
+  institution: string;
+  department?: string;
+  weeklyXp: number;
+  xpTotal: number;
+  currentStreak: number;
+  level: number;
+  levelTitle: string;
+  verified: boolean;
+  avatarConfig?: StudentAvatarConfig;
+  isCurrentUser?: boolean;
+}
+
+export interface LeaderboardResponse {
+  weekKey: string;
+  scope: 'campus' | 'all';
+  campusName: string;
+  entries: LeaderboardEntry[];
+  currentUserEntry: LeaderboardEntry | null;
+  totalParticipants: number;
+  optedIn: boolean;
+  top3RewardInfo?: {
+    daysGranted: number;
+    nextAwardDay: string;
+    currentUserWonLastWeek?: boolean;
+    lastWeekRank?: number;
+    proRewardExpiresAt?: string;
+  };
+}
+
+export interface StudentNotification {
+  id: string;
+  dedupeKey: string;
+  kind: 'rank_nudge' | 'top3_pro_won' | 'streak' | 'app_update' | 'xp_tip';
+  emoji: string;
+  title: string;
+  body: string;
+  actionView?: AppView;
+  actionLabel?: string;
+  read: boolean;
+  createdAt: string;
+}
+
+export interface NotificationsResponse {
+  ok: boolean;
+  notifications: StudentNotification[];
+  unreadCount: number;
+  myRank: number | null;
+  totalCampusStudents: number;
+}
+
+export interface SharedStudySpacePreview {
+  shareCode: string;
+  title: string;
+  courseCode: string;
+  institutionContext: string;
+  examStyle: AssessmentPreference;
+  topics: Array<{
+    order: number;
+    title: string;
+    summary: string;
+    parts?: string[];
+    sourceRef?: string;
+  }>;
+  flashcards: Array<{
+    topicTitle: string;
+    front: string;
+    back: string;
+    hint?: string;
+    tag?: string;
+  }>;
+  creatorName: string;
+  creatorInitials: string;
+  creatorInstitution?: string;
+  creatorVerified: boolean;
+  creatorAvatarConfig?: StudentAvatarConfig;
+  cloneCount: number;
+  createdAt: string;
 }
 
 export interface CaseBriefSection {
@@ -687,7 +854,9 @@ export interface Workspace {
   topics: OutlineTopic[];
   messages: ConversationMessage[];
   examAttempts: ExamAttempt[];
+  flashcards?: SpacedFlashcard[];
   activeRevisionSession?: RevisionSession;
+  allowAnonymousCourseSharing?: boolean;
 }
 
 export interface RevisionSession {

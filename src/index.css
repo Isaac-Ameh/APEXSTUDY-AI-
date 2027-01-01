@@ -2,87 +2,87 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 @theme {
-  /* Core Stitch Brand & Semantic Colors */
-  --color-accent: #C87D32;
-  --color-success: #1B6B4A;
-  --color-warning: #9A5B13;
+  /* Core Brand & Semantic Colors — Pure White / Pure Black + Royal Blue & Amber */
+  --color-accent: #F59E0B;
+  --color-success: #059669;
+  --color-warning: #D97706;
 
-  /* Light Palette */
-  --color-light-primary: #003629;
+  /* Light Palette — Pure White Day Mode */
+  --color-light-primary: #2563EB;
   --color-light-on-primary: #FFFFFF;
-  --color-light-primary-container: #1B4D3E;
+  --color-light-primary-container: #1D4ED8;
   --color-light-on-primary-container: #FFFFFF;
-  --color-light-secondary: #8E4E00;
+  --color-light-secondary: #D97706;
   --color-light-on-secondary: #FFFFFF;
-  --color-light-secondary-container: #FFEEE2;
-  --color-light-on-secondary-container: #4C2700;
-  --color-light-tertiary: #4C221C;
+  --color-light-secondary-container: #FEF3C7;
+  --color-light-on-secondary-container: #78350F;
+  --color-light-tertiary: #059669;
   --color-light-on-tertiary: #FFFFFF;
-  --color-light-tertiary-container: #673831;
-  --color-light-on-tertiary-container: #FFFFFF;
-  --color-light-error: #BA1A1A;
+  --color-light-tertiary-container: #ECFDF5;
+  --color-light-on-tertiary-container: #065F46;
+  --color-light-error: #E11D48;
   --color-light-on-error: #FFFFFF;
-  --color-light-error-container: #FFDAD6;
-  --color-light-on-error-container: #93000A;
-  --color-light-background: #FBF9F5;
-  --color-light-on-background: #1B1C1A;
-  --color-light-surface: #FBF9F5;
-  --color-light-surface-dim: #DBDAD6;
-  --color-light-surface-bright: #FBF9F5;
+  --color-light-error-container: #FFF1F2;
+  --color-light-on-error-container: #9F1239;
+  --color-light-background: #FFFFFF;
+  --color-light-on-background: #09090B;
+  --color-light-surface: #FFFFFF;
+  --color-light-surface-dim: #E4E4E7;
+  --color-light-surface-bright: #FFFFFF;
   --color-light-surface-container-lowest: #FFFFFF;
-  --color-light-surface-container-low: #F5F3EF;
-  --color-light-surface-container: #EFEEEA;
-  --color-light-surface-container-high: #EAE8E4;
-  --color-light-surface-container-highest: #E4E2DE;
-  --color-light-on-surface: #1B1C1A;
-  --color-light-surface-variant: #DCE5DF;
-  --color-light-on-surface-variant: #404945;
-  --color-light-outline: #707974;
-  --color-light-outline-variant: #C0C9C3;
-  --color-light-inverse-surface: #30312E;
-  --color-light-inverse-on-surface: #F2F0ED;
-  --color-light-inverse-primary: #9ED1BD;
+  --color-light-surface-container-low: #F4F4F5;
+  --color-light-surface-container: #ECECEE;
+  --color-light-surface-container-high: #E4E4E7;
+  --color-light-surface-container-highest: #D4D4D8;
+  --color-light-on-surface: #09090B;
+  --color-light-surface-variant: #EFF6FF;
+  --color-light-on-surface-variant: #52525B;
+  --color-light-outline: #71717A;
+  --color-light-outline-variant: #E4E4E7;
+  --color-light-inverse-surface: #09090B;
+  --color-light-inverse-on-surface: #FFFFFF;
+  --color-light-inverse-primary: #3B82F6;
 
-  /* Dark Palette */
-  --color-dark-primary: #9ED1BD;
-  --color-dark-on-primary: #00382A;
-  --color-dark-primary-container: #1B4D3E;
-  --color-dark-on-primary-container: #C8FCE7;
-  --color-dark-secondary: #FFB778;
-  --color-dark-on-secondary: #4C2700;
-  --color-dark-secondary-container: #8E4E00;
-  --color-dark-on-secondary-container: #FFEEE2;
-  --color-dark-tertiary: #FAB6AC;
-  --color-dark-on-tertiary: #4E241E;
-  --color-dark-tertiary-container: #673831;
-  --color-dark-on-tertiary-container: #FFEDEA;
-  --color-dark-error: #FFB4AB;
-  --color-dark-on-error: #690005;
-  --color-dark-error-container: #93000A;
-  --color-dark-on-error-container: #FFDAD6;
-  --color-dark-background: #131412;
-  --color-dark-on-background: #E4E2DE;
-  --color-dark-surface: #131412;
-  --color-dark-surface-dim: #131412;
-  --color-dark-surface-bright: #393937;
-  --color-dark-surface-container-lowest: #0E0E0C;
-  --color-dark-surface-container-low: #1B1C1A;
-  --color-dark-surface-container: #1F201E;
-  --color-dark-surface-container-high: #2A2A28;
-  --color-dark-surface-container-highest: #343532;
-  --color-dark-on-surface: #E4E2DE;
-  --color-dark-surface-variant: #404945;
-  --color-dark-on-surface-variant: #C0C9C3;
-  --color-dark-outline: #8A938E;
-  --color-dark-outline-variant: #404945;
-  --color-dark-inverse-surface: #E4E2DE;
-  --color-dark-inverse-on-surface: #30312E;
-  --color-dark-inverse-primary: #376757;
+  /* Dark Palette — True OLED Pure Black Night Mode */
+  --color-dark-primary: #3B82F6;
+  --color-dark-on-primary: #FFFFFF;
+  --color-dark-primary-container: #1E3A8A;
+  --color-dark-on-primary-container: #DBEAFE;
+  --color-dark-secondary: #FBBF24;
+  --color-dark-on-secondary: #18181B;
+  --color-dark-secondary-container: #451A03;
+  --color-dark-on-secondary-container: #FEF3C7;
+  --color-dark-tertiary: #34D399;
+  --color-dark-on-tertiary: #022C22;
+  --color-dark-tertiary-container: #064E3B;
+  --color-dark-on-tertiary-container: #D1FAE5;
+  --color-dark-error: #FB7185;
+  --color-dark-on-error: #4C0519;
+  --color-dark-error-container: #4C0519;
+  --color-dark-on-error-container: #FFE4E6;
+  --color-dark-background: #000000;
+  --color-dark-on-background: #F4F4F5;
+  --color-dark-surface: #000000;
+  --color-dark-surface-dim: #000000;
+  --color-dark-surface-bright: #1C1C1F;
+  --color-dark-surface-container-lowest: #000000;
+  --color-dark-surface-container-low: #0E0E10;
+  --color-dark-surface-container: #161618;
+  --color-dark-surface-container-high: #1F1F23;
+  --color-dark-surface-container-highest: #27272A;
+  --color-dark-on-surface: #F4F4F5;
+  --color-dark-surface-variant: #18181B;
+  --color-dark-on-surface-variant: #A1A1AA;
+  --color-dark-outline: #52525B;
+  --color-dark-outline-variant: #242428;
+  --color-dark-inverse-surface: #FFFFFF;
+  --color-dark-inverse-on-surface: #09090B;
+  --color-dark-inverse-primary: #2563EB;
 
   /* Typography */
-  --font-display: "Space Grotesk", sans-serif;
+  --font-display: "Plus Jakarta Sans", "Space Grotesk", sans-serif;
   --font-landing-display: "Plus Jakarta Sans", "Space Grotesk", sans-serif;
-  --font-headline: "Space Grotesk", sans-serif;
+  --font-headline: "Plus Jakarta Sans", "Space Grotesk", sans-serif;
   --font-body: "Instrument Sans", sans-serif;
   --font-label: "Instrument Sans", sans-serif;
   --font-mono: "Space Mono", monospace;
@@ -191,11 +191,41 @@
   vertical-align: middle;
 }
 
+@keyframes apex-avatar-blink {
+  0%, 44%, 49%, 94%, 100% {
+    transform: scaleY(1);
+  }
+  46.5%, 96.5% {
+    transform: scaleY(0.1);
+  }
+}
+
+.apex-avatar-eyes {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: apex-avatar-blink 5.2s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+.apex-avatar-interactive {
+  transition: transform 170ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.apex-avatar-interactive:hover {
+  transform: translateY(-1.5px) scale(1.06);
+}
+
+.apex-avatar-interactive:active {
+  transform: scale(0.97);
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
+  }
+  .apex-avatar-eyes {
+    animation: none !important;
   }
 }
 

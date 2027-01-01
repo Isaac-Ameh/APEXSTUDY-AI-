@@ -25,6 +25,7 @@ import { StudySpaceGuideCard } from '../components/StudySpaceGuideCard';
 import { TopicVideoPanel } from '../components/TopicVideoPanel';
 import { VisualStorySlides } from '../components/VisualStorySlides';
 import { stopGlobalSpeech, useSpeechReader } from '../lib/speechReader';
+import { getWorkspaceFlashcardStats } from '../lib/flashcards';
 
 interface LearningWorkspaceViewProps {
   workspace: Workspace;
@@ -42,6 +43,9 @@ interface LearningWorkspaceViewProps {
   onUpdateWorkspace: (updated: Workspace) => void;
   onDeleteWorkspace?: (workspaceId: string) => void;
   onOpenExamSetup: (preset?: ExamSetupPreset) => void;
+  onOpenFlashcards?: () => void;
+  onShareWorkspace?: () => void;
+  onStudyMilestone?: (kind: 'lesson_part' | 'quiz_pass', label: string) => void;
   onFeedbackMilestone?: (ctx: {
     triggerSource: 'lesson_complete' | 'ai_session';
     courseTitle: string;
@@ -148,6 +152,7 @@ const ConversationMessageRow = memo(function ConversationMessageRow({
   const [showReportMenu, setShowReportMenu] = useState(false);
   const [showModelAnswer, setShowModelAnswer] = useState(false);
   const [showVisualSlides, setShowVisualSlides] = useState(false);
+  const [showCitations, setShowCitations] = useState(false);
   const speech = useSpeechReader(`tutor-msg-${msg.id}`);
 
   const currentTopic = workspace.topics[workspace.currentTopicIndex] || workspace.topics[0];
@@ -227,7 +232,7 @@ const ConversationMessageRow = memo(function ConversationMessageRow({
                     className={`material-symbols-outlined text-[17px] ${isRefreshingOutline ? 'animate-spin' : ''}`}
                     aria-hidden="true"
                   >
-                    {isRefreshingOutline ? 'progress_activity' : 'auto_awesome'}
+                    {isRefreshingOutline ? 'progress_activity' : 'refresh'}
                   </span>
                   <span>
                     {isRefreshingOutline
@@ -504,24 +509,74 @@ const ConversationMessageRow = memo(function ConversationMessageRow({
 
         {status === 'complete' && (
           <div className="flex flex-col gap-2.5 pt-2 border-t border-light-outline-variant/60 dark:border-dark-outline-variant/60">
-            {/* Source Provenance & Warning */}
+            {/* Course Grounding & Citation Trust Bar */}
             {msg.citations && msg.citations.length > 0 ? (
-              <div className="flex flex-wrap items-center gap-2 text-light-on-surface-variant dark:text-dark-on-surface-variant font-body text-body-sm">
-                <span className="material-symbols-outlined text-[15px] text-light-primary dark:text-dark-primary" aria-hidden="true">
-                  menu_book
-                </span>
-                <span>
-                  From uploaded course notes: <strong className="font-medium text-light-on-surface dark:text-dark-on-surface">{msg.citations.join(', ')}</strong>
-                  {msg.usedGeneralKnowledge ? ' · Supplemented with general academic knowledge' : ''}
-                </span>
+              <div className="flex flex-col gap-2">
+                <button
+                  type="button"
+                  onClick={() => setShowCitations((v) => !v)}
+                  aria-expanded={showCitations}
+                  className={`self-start inline-flex items-center gap-2 rounded-full border px-3 py-1 text-left transition-colors ${
+                    msg.usedGeneralKnowledge
+                      ? 'border-light-primary/30 dark:border-dark-primary/35 bg-light-primary/8 dark:bg-dark-primary/12 text-light-primary dark:text-dark-primary hover:bg-light-primary/14'
+                      : 'border-emerald-500/35 dark:border-emerald-400/35 bg-emerald-500/10 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/16'
+                  }`}
+                >
+                  <span
+                    className={`w-2 h-2 rounded-full shrink-0 ${
+                      msg.usedGeneralKnowledge
+                        ? 'bg-light-primary dark:bg-dark-primary'
+                        : 'bg-emerald-500 dark:bg-emerald-400'
+                    }`}
+                    aria-hidden="true"
+                  />
+                  <span className="font-label text-xs">
+                    {msg.usedGeneralKnowledge
+                      ? `Your ${workspace.courseCode || 'course'} notes + University curriculum`
+                      : `Grounded in your ${workspace.courseCode || 'course'} notes`}
+                  </span>
+                  <span className="font-mono text-[11px] opacity-80 tabular-nums">
+                    ({msg.citations.length} {msg.citations.length === 1 ? 'source' : 'sources'})
+                  </span>
+                  <span className="material-symbols-outlined text-[15px]" aria-hidden="true">
+                    {showCitations ? 'expand_less' : 'expand_more'}
+                  </span>
+                </button>
+
+                {showCitations && (
+                  <div className="rounded-DEFAULT border border-light-outline-variant/80 dark:border-dark-outline-variant bg-white dark:bg-[#0E0E10] px-3.5 py-2.5 flex flex-col gap-1.5">
+                    <span className="font-label text-[11px] uppercase tracking-wider text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                      Cited course material
+                    </span>
+                    <ul className="flex flex-wrap gap-1.5">
+                      {msg.citations.map((cite, idx) => (
+                        <li
+                          key={`${cite}-${idx}`}
+                          className="inline-flex items-center gap-1.5 rounded-sm bg-light-surface-container dark:bg-dark-surface-container px-2.5 py-1 font-body text-xs text-light-on-surface dark:text-dark-on-surface"
+                        >
+                          <span className="material-symbols-outlined text-[14px] text-emerald-600 dark:text-emerald-400" aria-hidden="true">
+                            menu_book
+                          </span>
+                          <span>{cite}</span>
+                        </li>
+                      ))}
+                    </ul>
+                    {msg.usedGeneralKnowledge && (
+                      <p className="font-body text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                        Supplemented with verified university curriculum context where your handout was brief.
+                      </p>
+                    )}
+                  </div>
+                )}
               </div>
             ) : (msg.usedGeneralKnowledge || workspace.materials.length === 0) && content.length > 140 ? (
-              <div className="flex flex-wrap items-center gap-2 text-light-secondary dark:text-dark-secondary font-body text-body-sm">
-                <span className="material-symbols-outlined text-[15px]" aria-hidden="true">
-                  info
-                </span>
+              <div className="inline-flex flex-wrap items-center gap-2 self-start rounded-full border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container/60 dark:bg-dark-surface-container/70 px-3 py-1 text-light-on-surface-variant dark:text-dark-on-surface-variant font-body text-xs">
+                <span className="w-2 h-2 rounded-full border border-current shrink-0" aria-hidden="true" />
                 <span>
-                  Source note: Explained using general academic knowledge{workspace.materials.length > 0 ? ' (no direct file excerpt matched this turn)' : ' — upload notes to ground replies in your syllabus'}.
+                  General university curriculum
+                  {workspace.materials.length > 0
+                    ? ' · No direct note excerpt matched this question'
+                    : ' · Upload lecture handouts for lecturer-exact alignment'}
                 </span>
               </div>
             ) : null}
@@ -1154,8 +1209,12 @@ export function LearningWorkspaceView({
   onUpdateWorkspace,
   onDeleteWorkspace,
   onOpenExamSetup,
+  onOpenFlashcards,
+  onShareWorkspace,
+  onStudyMilestone,
   onFeedbackMilestone,
 }: LearningWorkspaceViewProps) {
+  const flashcardStats = useMemo(() => getWorkspaceFlashcardStats(workspace), [workspace]);
   const completedAiRepliesRef = useRef(0);
   const [composerText, setComposerText] = useState('');
   const [isStreaming, setIsStreaming] = useState(false);
@@ -1815,6 +1874,16 @@ export function LearningWorkspaceView({
             streamStateMeta.evaluationPassed ||
             lessonTopicAdvanced
         );
+        const activeTopicTitle =
+          workspaceRef.current.topics[workspaceRef.current.currentTopicIndex]?.title ||
+          workspaceRef.current.title;
+        if (streamStateMeta.evaluationPassed) {
+          onStudyMilestone?.('quiz_pass', `Passed check on ${activeTopicTitle}`);
+        } else if (streamStateMeta.topicCompleted || lessonTopicAdvanced) {
+          onStudyMilestone?.('lesson_part', `Completed ${activeTopicTitle}`);
+        } else if (completedAiRepliesRef.current === 2) {
+          onStudyMilestone?.('lesson_part', `Studied ${activeTopicTitle}`);
+        }
         if (lessonMilestoneHit) {
           onFeedbackMilestone?.({
             triggerSource: 'lesson_complete',
@@ -2509,8 +2578,8 @@ export function LearningWorkspaceView({
 
   return (
     <div className="min-h-screen flex flex-col bg-light-surface dark:bg-dark-surface">
-      {/* Discreet Top Header */}
-      <header className="sticky top-0 z-30 bg-light-surface dark:bg-dark-surface border-b border-light-outline-variant dark:border-dark-outline-variant">
+      {/* Discreet Top Header with Course & Grounding Context */}
+      <header className="sticky top-0 z-30 bg-white/92 dark:bg-black/92 backdrop-blur-md border-b border-light-outline-variant/85 dark:border-dark-outline-variant/85">
         <div className="max-w-6xl mx-auto px-3 md:px-6 h-14 md:h-16 flex items-center justify-between gap-2 md:gap-4">
           <div className="flex items-center gap-1.5 md:gap-3 min-w-0 flex-1">
             <button
@@ -2548,21 +2617,46 @@ export function LearningWorkspaceView({
                   </button>
                 </form>
               ) : (
-                <>
-                  <h1 className="font-headline text-headline-sm text-light-on-surface dark:text-dark-on-surface truncate">
-                    {workspace.title}
-                  </h1>
-                  <button
-                    type="button"
-                    onClick={() => setIsEditingTitle(true)}
-                    aria-label="Rename study space"
-                    className="hidden lg:inline-flex items-center justify-center w-7 h-7 rounded-full text-light-outline transition-colors duration-state-change ease-state-change hover:bg-light-surface-container hover:text-light-on-surface shrink-0"
-                  >
-                    <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
-                      edit
-                    </span>
-                  </button>
-                </>
+                <div className="min-w-0 flex flex-col">
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <h1 className="font-headline text-[15px] md:text-headline-sm text-light-on-surface dark:text-dark-on-surface truncate leading-tight">
+                      {workspace.title}
+                    </h1>
+                    <button
+                      type="button"
+                      onClick={() => setIsEditingTitle(true)}
+                      aria-label="Rename study space"
+                      className="hidden lg:inline-flex items-center justify-center w-6 h-6 rounded-full text-light-outline transition-colors duration-state-change ease-state-change hover:bg-light-surface-container hover:text-light-on-surface shrink-0"
+                    >
+                      <span className="material-symbols-outlined text-[15px]" aria-hidden="true">
+                        edit
+                      </span>
+                    </button>
+                  </div>
+                  <div className="flex items-center gap-1.5 text-[11px] font-body text-light-on-surface-variant dark:text-dark-on-surface-variant truncate">
+                    {workspace.courseCode && (
+                      <span className="font-mono font-semibold text-light-primary dark:text-dark-primary shrink-0">
+                        {workspace.courseCode}
+                      </span>
+                    )}
+                    {workspace.institutionContext && (
+                      <>
+                        {workspace.courseCode && <span aria-hidden="true">·</span>}
+                        <span className="truncate">{workspace.institutionContext}</span>
+                      </>
+                    )}
+                    {workspace.materials.length > 0 && (
+                      <>
+                        <span aria-hidden="true">·</span>
+                        <span className="inline-flex items-center gap-1 text-emerald-700 dark:text-emerald-400 shrink-0 tabular-nums">
+                          <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 dark:bg-emerald-400" aria-hidden="true" />
+                          {workspace.materials.filter((m) => m.status === 'extracted').length || workspace.materials.length}{' '}
+                          {workspace.materials.length === 1 ? 'note' : 'notes'} grounded
+                        </span>
+                      </>
+                    )}
+                  </div>
+                </div>
               )}
             </div>
           </div>
@@ -2737,6 +2831,48 @@ export function LearningWorkspaceView({
                 <span className="hidden md:inline text-light-on-surface dark:text-dark-on-surface">Videos</span>
               </button>
 
+              {onOpenFlashcards && (
+                <button
+                  type="button"
+                  aria-label="Open Smart Flashcards"
+                  onClick={() => {
+                    setShowMobileMenu(false);
+                    onOpenFlashcards();
+                  }}
+                  className="relative inline-flex items-center justify-center gap-1.5 rounded-full md:border md:border-light-outline-variant md:dark:border-dark-outline-variant md:bg-light-surface-container-lowest md:dark:bg-dark-surface-container w-9 h-9 md:w-auto md:px-3 text-amber-600 dark:text-amber-400 font-label text-label-md transition-colors duration-state-change ease-state-change hover:bg-light-surface-container dark:hover:bg-dark-surface-container whitespace-nowrap"
+                >
+                  <span className="material-symbols-outlined text-[20px] md:text-[18px]" aria-hidden="true">
+                    style
+                  </span>
+                  <span className="hidden md:inline text-light-on-surface dark:text-dark-on-surface">
+                    Cards
+                  </span>
+                  {flashcardStats.dueCount > 0 && (
+                    <span className="inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded-full bg-amber-500 text-white font-mono text-[10px] font-bold tabular-nums">
+                      {flashcardStats.dueCount > 9 ? '9+' : flashcardStats.dueCount}
+                    </span>
+                  )}
+                </button>
+              )}
+
+              {onShareWorkspace && (
+                <button
+                  type="button"
+                  aria-label="Share course with classmates"
+                  title="Share course outline & flashcards with classmates"
+                  onClick={() => {
+                    setShowMobileMenu(false);
+                    onShareWorkspace();
+                  }}
+                  className="hidden sm:inline-flex items-center justify-center gap-1.5 rounded-full md:border md:border-light-outline-variant md:dark:border-dark-outline-variant md:bg-light-surface-container-lowest md:dark:bg-dark-surface-container w-9 h-9 md:w-auto md:px-3 text-light-on-surface-variant md:text-light-on-surface dark:text-dark-on-surface-variant md:dark:text-dark-on-surface font-label text-label-md transition-colors duration-state-change ease-state-change hover:bg-light-surface-container dark:hover:bg-dark-surface-container whitespace-nowrap"
+                >
+                  <span className="material-symbols-outlined text-[19px]" aria-hidden="true">
+                    share
+                  </span>
+                  <span className="hidden lg:inline">Share</span>
+                </button>
+              )}
+
               <button
                 type="button"
                 aria-label="Practice Exam"
@@ -2803,6 +2939,23 @@ export function LearningWorkspaceView({
                     </span>
                     <span>Course outline</span>
                   </button>
+
+                  {onShareWorkspace && (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setShowMobileMenu(false);
+                        onShareWorkspace();
+                      }}
+                      className="sm:hidden px-4 py-2.5 text-left flex items-center gap-2.5 font-body text-body-md text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container"
+                    >
+                      <span className="material-symbols-outlined text-[18px] text-light-primary dark:text-dark-primary" aria-hidden="true">
+                        share
+                      </span>
+                      <span>Share with classmates</span>
+                    </button>
+                  )}
 
                   <button
                     type="button"
@@ -2954,7 +3107,7 @@ export function LearningWorkspaceView({
                         className={`material-symbols-outlined text-[16px] ${isRefreshingOutline ? 'animate-spin' : ''}`}
                         aria-hidden="true"
                       >
-                        {isRefreshingOutline ? 'progress_activity' : 'auto_awesome'}
+                        {isRefreshingOutline ? 'progress_activity' : 'refresh'}
                       </span>
                       <span>
                         {isRefreshingOutline
@@ -3088,7 +3241,7 @@ export function LearningWorkspaceView({
                   <div className="flex flex-col gap-2.5">
                     {workspace.materials.length === 0 ? (
                       <p className="font-body text-body-sm text-light-on-surface-variant py-6 text-center">
-                        No personal files uploaded yet; lessons use curated prepared course content.
+                        No personal files uploaded yet; lessons use the ready-made course content.
                       </p>
                     ) : (
                       workspace.materials.map((m) => (

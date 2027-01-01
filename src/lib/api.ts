@@ -20,16 +20,18 @@ import {
   Workspace,
 } from '../types';
 
-let authTokenGetter: (() => Promise<string | null>) | null = null;
+let authTokenGetter: ((forceRefresh?: boolean) => Promise<string | null>) | null = null;
 
-export function setApiAuthTokenGetter(getter: (() => Promise<string | null>) | null) {
+export function setApiAuthTokenGetter(
+  getter: ((forceRefresh?: boolean) => Promise<string | null>) | null
+) {
   authTokenGetter = getter;
 }
 
-async function getAuthHeaders(): Promise<Record<string, string>> {
+async function getAuthHeaders(forceRefresh = false): Promise<Record<string, string>> {
   if (!authTokenGetter) return {};
   try {
-    const token = await authTokenGetter();
+    const token = await authTokenGetter(forceRefresh);
     return token ? { Authorization: `Bearer ${token}` } : {};
   } catch {
     return {};
@@ -64,12 +66,18 @@ export class ApiError extends Error {
 }
 
 async function postJson<T>(url: string, body: unknown): Promise<T> {
-  const authHeaders = await getAuthHeaders();
-  const res = await fetch(url, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...authHeaders },
-    body: JSON.stringify(body),
-  });
+  const send = async (forceRefresh: boolean) => {
+    const authHeaders = await getAuthHeaders(forceRefresh);
+    return fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...authHeaders },
+      body: JSON.stringify(body),
+    });
+  };
+  let res = await send(false);
+  if (res.status === 401 && authTokenGetter) {
+    res = await send(true);
+  }
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
     let fallbackMsg = `Request failed (${res.status})`;
@@ -1209,6 +1217,209 @@ export async function deleteFounderCuratedVideoApi(
   }
   return data as { ok: boolean; deleted: boolean; id: string };
 }
+
+/* -------------------------------------------------------------------------- */
+/* Wave 3 APIs: Smart Flashcards, Weekly Leaderboard & Shared Study Spaces    */
+/* -------------------------------------------------------------------------- */
+
+export async function generateFlashcardsApi(payload: {
+  courseTitle: string;
+  courseCode?: string;
+  institutionContext?: string;
+  topicTitle: string;
+  topicSummary?: string;
+  groundingContext?: string;
+  count?: number;
+  existingFronts?: string[];
+  workspaceId?: string;
+}): Promise<{
+  ok: boolean;
+  cards: Array<{ front: string; back: string; hint?: string; tag?: string }>;
+}> {
+  return postJson('/api/flashcards/generate', payload);
+}
+
+export async function syncLeaderboardApi(payload: {
+  displayName: string;
+  institution: string;
+  department?: string;
+  weeklyXp: number;
+  xpTotal: number;
+  currentStreak: number;
+  level: number;
+  levelTitle: string;
+  verified: boolean;
+  optedIn: boolean;
+  avatarConfig?: import('../types').StudentAvatarConfig;
+}): Promise<{ ok: boolean; weekKey: string; optedIn: boolean }> {
+  return postJson('/api/leaderboard/sync', payload);
+}
+
+export async function fetchLeaderboardApi(params: {
+  scope: 'campus' | 'all';
+  institution?: string;
+}): Promise<import('../types').LeaderboardResponse> {
+  const qs = new URLSearchParams({ scope: params.scope });
+  if (params.institution?.trim()) {
+    qs.set('institution', params.institution.trim());
+  }
+  let res = await fetch(`/api/leaderboard?${qs.toString()}`, {
+    method: 'GET',
+    headers: await getAuthHeaders(false),
+  });
+  if (res.status === 401 && authTokenGetter) {
+    res = await fetch(`/api/leaderboard?${qs.toString()}`, {
+      method: 'GET',
+      headers: await getAuthHeaders(true),
+    });
+  }
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(data?.error || `Failed to load weekly leaderboard (${res.status})`);
+  }
+  return data as import('../types').LeaderboardResponse;
+}
+
+export async function createSharedSpaceApi(payload: {
+  title: string;
+  courseCode: string;
+  institutionContext: string;
+  examStyle: import('../types').AssessmentPreference;
+  topics: Array<{
+    order: number;
+    title: string;
+    summary: string;
+    parts?: string[];
+    sourceRef?: string;
+  }>;
+  flashcards?: Array<{
+    topicTitle: string;
+    front: string;
+    back: string;
+    hint?: string;
+    tag?: string;
+  }>;
+  includeFlashcards?: boolean;
+  creatorName: string;
+  creatorInstitution?: string;
+  creatorVerified: boolean;
+  creatorAvatarConfig?: import('../types').StudentAvatarConfig;
+}): Promise<{
+  ok: boolean;
+  shareCode: string;
+  space: import('../types').SharedStudySpacePreview;
+}> {
+  return postJson('/api/shared-spaces', payload);
+}
+
+export async function fetchSharedSpaceApi(
+  shareCode: string
+): Promise<{ ok: boolean; space: import('../types').SharedStudySpacePreview }> {
+  const res = await fetch(`/api/shared-spaces/${encodeURIComponent(shareCode.trim())}`, {
+    method: 'GET',
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(data?.error || `Shared Study Space not found (${res.status})`);
+  }
+  return data as { ok: boolean; space: import('../types').SharedStudySpacePreview };
+}
+
+export async function cloneSharedSpaceApi(
+  shareCode: string
+): Promise<{ ok: boolean; space: import('../types').SharedStudySpacePreview }> {
+  return postJson(`/api/shared-spaces/${encodeURIComponent(shareCode.trim())}/clone`, {});
+}
+
+export async function fetchNotificationsApi(params: {
+  institution?: string;
+  name?: string;
+  streak?: number;
+  todayMinutes?: number;
+  weeklyXp?: number;
+}): Promise<import('../types').NotificationsResponse> {
+  const qs = new URLSearchParams();
+  if (params.institution?.trim()) qs.set('institution', params.institution.trim());
+  if (params.name?.trim()) qs.set('name', params.name.trim());
+  if (typeof params.streak === 'number') qs.set('streak', String(params.streak));
+  if (typeof params.todayMinutes === 'number') qs.set('todayMinutes', String(params.todayMinutes));
+  if (typeof params.weeklyXp === 'number') qs.set('weeklyXp', String(params.weeklyXp));
+
+  let res = await fetch(`/api/notifications?${qs.toString()}`, {
+    method: 'GET',
+    headers: await getAuthHeaders(false),
+  });
+  if (res.status === 401 && authTokenGetter) {
+    res = await fetch(`/api/notifications?${qs.toString()}`, {
+      method: 'GET',
+      headers: await getAuthHeaders(true),
+    });
+  }
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(data?.error || `Failed to load notifications (${res.status})`);
+  }
+  return data as import('../types').NotificationsResponse;
+}
+
+export async function markNotificationsReadApi(payload: {
+  all?: boolean;
+  notificationId?: string;
+}): Promise<{ ok: boolean; unreadCount: number }> {
+  return postJson('/api/notifications/read', payload);
+}
+
+export async function submitCourseRequestApi(payload: {
+  studentName?: string;
+  institution?: string;
+  studyLevel?: string;
+  department?: string;
+  courseCodes: string;
+  note?: string;
+}): Promise<{ ok: boolean; message: string }> {
+  return postJson('/api/course-requests', payload);
+}
+
+export interface V2BroadcastStatusResponse {
+  ok: boolean;
+  resendConfigured: boolean;
+  totalUsersWithEmail: number;
+  alreadySentCount: number;
+  remainingCount: number;
+}
+
+export interface V2BroadcastResultResponse {
+  ok: boolean;
+  totalUsers: number;
+  sentCount: number;
+  skippedCount: number;
+  failedCount: number;
+  errorDetail?: string;
+  message: string;
+}
+
+export async function fetchV2BroadcastStatusApi(): Promise<V2BroadcastStatusResponse> {
+  const authHeaders = await getAuthHeaders();
+  const res = await fetch('/api/admin/broadcast-v2-update/status', {
+    method: 'GET',
+    headers: authHeaders,
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(data?.error || `Failed to load broadcast status (${res.status})`);
+  }
+  return data as V2BroadcastStatusResponse;
+}
+
+export async function broadcastV2UpdateEmailApi(options?: {
+  forceResend?: boolean;
+}): Promise<V2BroadcastResultResponse> {
+  return postJson('/api/admin/broadcast-v2-update', {
+    forceResend: Boolean(options?.forceResend),
+  });
+}
+
+
 
 
 

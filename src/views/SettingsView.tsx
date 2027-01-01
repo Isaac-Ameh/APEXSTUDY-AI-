@@ -5,7 +5,9 @@ import {
   LearningStyle,
   PaymentInvoiceRecord,
   PlanId,
+  StudentAvatarConfig,
   StudyGoal,
+  StudyHabitProfile,
   SubscriptionPlanPublic,
   SubscriptionUsageStatus,
   UserAccount,
@@ -22,12 +24,22 @@ import { APEXSTUDY_SUPPORT_WHATSAPP_URL } from '../components/ApexBrandLogo';
 import { FounderAnalyticsPanel } from '../components/FounderAnalyticsPanel';
 import { PartnerDashboardPanel } from '../components/PartnerDashboardPanel';
 import { LegalDocTab, LegalModal } from '../components/LegalModal';
+import { ExpressiveAvatar, VerifiedCheckBadge } from '../components/ExpressiveAvatar';
+import { StudentIdentityStudio } from '../components/StudentIdentityStudio';
+import { PWAInstallPrompt } from '../components/PWAInstallPrompt';
+import {
+  getVerifiedBadgeStatus,
+  resolveStudentIdentity,
+  sanitizeHandle,
+  saveStoredIdentity,
+} from '../lib/studentIdentity';
 import {
   FACULTY_OPTIONS,
   LEARNING_STYLE_OPTIONS,
   STUDY_GOAL_OPTIONS,
   getDepartmentPlaceholderForFaculty,
 } from '../lib/onboarding';
+import { clearUserThemePreference, getStoredThemePreference } from '../lib/theme';
 
 const FOUNDER_EMAIL = 'mularn622@gmail.com';
 
@@ -59,6 +71,7 @@ function detectBrowserTimezone(): string {
 
 interface SettingsViewProps {
   user: UserAccount;
+  habitProfile?: StudyHabitProfile;
   subscription: SubscriptionUsageStatus | null;
   plans: Record<PlanId, SubscriptionPlanPublic> | null;
   invoices: PaymentInvoiceRecord[];
@@ -73,7 +86,9 @@ interface SettingsViewProps {
     nextDiscount?: ReferralDiscountEligibility | null
   ) => void;
   onUpdateUser: (updated: UserAccount) => void;
+  onOpenShareMilestone?: () => void;
   onReplayOnboarding?: () => void;
+  onReplayTour?: () => void;
   onOpenFeedback?: () => void;
   initialOpenUpgradeModal?: boolean;
   onConsumedUpgradeModal?: () => void;
@@ -173,6 +188,7 @@ function formatCompactTokens(tokens: number): string {
 
 export function SettingsView({
   user,
+  habitProfile,
   subscription,
   plans,
   invoices,
@@ -183,14 +199,18 @@ export function SettingsView({
   onDismissPaymentNotice,
   onSubscriptionUpdated,
   onUpdateUser,
+  onOpenShareMilestone,
   onReplayOnboarding,
+  onReplayTour,
   onOpenFeedback,
   initialOpenUpgradeModal,
   onConsumedUpgradeModal,
   onSignOut,
   onDeleteAccount,
 }: SettingsViewProps) {
+  const initialIdentity = resolveStudentIdentity(user);
   const [fullName, setFullName] = useState(user.fullName);
+  const [avatarConfig, setAvatarConfig] = useState<StudentAvatarConfig>(initialIdentity.avatarConfig);
   const [email, setEmail] = useState(user.email);
   const [institution, setInstitution] = useState(user.institution);
   const [studyLevel, setStudyLevel] = useState(user.studyLevel);
@@ -292,6 +312,17 @@ export function SettingsView({
   const reminderTime = user.settings.studyReminderTime || '20:00';
   const reminderTimezone = user.settings.studyReminderTimezone || detectBrowserTimezone();
 
+  const handleAvatarConfigChange = (nextConfig: StudentAvatarConfig) => {
+    setAvatarConfig(nextConfig);
+    const derivedHandle = sanitizeHandle(fullName) || initialIdentity.handle;
+    saveStoredIdentity(user.id, { handle: derivedHandle, avatarConfig: nextConfig });
+    onUpdateUser({
+      ...user,
+      handle: derivedHandle,
+      avatarConfig: nextConfig,
+    });
+  };
+
   const handleSaveProfile = () => {
     setProfileError(null);
     const trimmedPhone = whatsappPhone.trim();
@@ -304,9 +335,13 @@ export function SettingsView({
     }
     const trimmedName = fullName.trim() || user.fullName;
     const effectiveFaculty = faculty === 'Other' ? customFaculty.trim() || 'Other' : faculty;
+    const effectiveHandle = sanitizeHandle(trimmedName) || initialIdentity.handle;
+    saveStoredIdentity(user.id, { handle: effectiveHandle, avatarConfig });
     onUpdateUser({
       ...user,
       fullName: trimmedName,
+      handle: effectiveHandle,
+      avatarConfig,
       initials: computeInitials(trimmedName),
       email: email.trim() || user.email,
       institution: institution.trim(),
@@ -464,16 +499,30 @@ export function SettingsView({
       {/* Page Header & Identity Summary */}
       <section className="flex flex-col gap-3.5 md:gap-5">
         <div className="flex items-center justify-between gap-3 min-w-0">
-          <div className="flex items-center gap-3 md:gap-4 min-w-0">
-            <div className="inline-flex items-center justify-center w-10 h-10 md:w-12 md:h-12 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-headline text-title-md md:text-headline-sm shrink-0">
-              {user.initials}
-            </div>
+          <div className="flex items-center gap-3.5 md:gap-4 min-w-0">
+            <ExpressiveAvatar
+              fullName={fullName || user.fullName}
+              initials={user.initials}
+              config={avatarConfig}
+              habitProfile={habitProfile}
+              size="md"
+              interactive
+              className="shrink-0"
+            />
             <div className="flex flex-col min-w-0">
-              <h1 className="font-headline text-headline-sm md:text-headline-lg leading-tight text-light-on-surface dark:text-dark-on-surface">
-                Settings
-              </h1>
+              <div className="flex items-center gap-1.5 min-w-0">
+                <h1 className="font-headline text-headline-sm md:text-headline-lg leading-tight text-light-on-surface dark:text-dark-on-surface truncate">
+                  {fullName.trim() || user.fullName}
+                </h1>
+                {getVerifiedBadgeStatus(user, habitProfile, isPartner).verified && (
+                  <VerifiedCheckBadge
+                    title={getVerifiedBadgeStatus(user, habitProfile, isPartner).reason}
+                    size="md"
+                  />
+                )}
+              </div>
               <p className="font-body text-xs md:text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant truncate">
-                {user.fullName} · {user.email}
+                Settings · {user.email}
               </p>
             </div>
           </div>
@@ -593,13 +642,24 @@ export function SettingsView({
         <header className="flex items-baseline justify-between gap-4 pb-2.5 md:pb-3 border-b border-light-surface-container dark:border-dark-surface-container">
           <div className="flex flex-col gap-0.5">
             <h2 className="font-headline text-headline-sm text-light-on-surface dark:text-dark-on-surface">
-              Profile
+              Student Identity &amp; Profile
             </h2>
             <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-              Academic details used to tailor lesson pacing and exam patterns.
+              Customize your expressive avatar, display name, and academic details.
             </p>
           </div>
         </header>
+
+        <StudentIdentityStudio
+          user={user}
+          fullName={fullName}
+          avatarConfig={avatarConfig}
+          habitProfile={habitProfile}
+          isCampusPartner={isPartner}
+          onChangeFullName={setFullName}
+          onChangeAvatarConfig={handleAvatarConfigChange}
+          onOpenShareCard={onOpenShareMilestone}
+        />
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5 md:gap-5">
           <div className="flex flex-col gap-1 md:gap-1.5">
@@ -767,7 +827,7 @@ export function SettingsView({
         )}
 
         <footer className="flex flex-col-reverse sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-3 pt-1 md:pt-2">
-          <div>
+          <div className="flex flex-wrap items-center gap-2">
             {onReplayOnboarding && (
               <button
                 type="button"
@@ -775,6 +835,18 @@ export function SettingsView({
                 className="w-full sm:w-auto min-h-[44px] inline-flex items-center justify-center rounded-full border border-light-outline-variant dark:border-dark-outline-variant px-4 py-2 font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container"
               >
                 Run setup guide again
+              </button>
+            )}
+            {onReplayTour && (
+              <button
+                type="button"
+                onClick={onReplayTour}
+                className="w-full sm:w-auto min-h-[44px] inline-flex items-center justify-center gap-1.5 rounded-full border border-light-outline-variant dark:border-dark-outline-variant px-4 py-2 font-label text-label-md text-light-primary dark:text-dark-primary hover:bg-light-primary/5"
+              >
+                <span className="material-symbols-outlined text-[17px]" aria-hidden="true">
+                  explore
+                </span>
+                <span>Replay App Tour</span>
               </button>
             )}
           </div>
@@ -1033,6 +1105,35 @@ export function SettingsView({
             </button>
           </div>
 
+          <div className="py-3.5 flex items-center justify-between gap-4 sm:gap-6">
+            <div className="flex flex-col gap-0.5 min-w-0">
+              <span className="font-label text-label-md md:text-label-lg text-light-on-surface dark:text-dark-on-surface">
+                Campus weekly leaderboard
+              </span>
+              <span className="font-body text-xs md:text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                Show your display name, expressive avatar, and weekly XP on your university’s study league.
+              </span>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={user.settings.leaderboardOptIn !== false}
+              aria-label="Appear on campus weekly leaderboard"
+              onClick={() => updateSetting('leaderboardOptIn', user.settings.leaderboardOptIn === false)}
+              className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary ${
+                user.settings.leaderboardOptIn !== false
+                  ? 'bg-light-primary dark:bg-dark-primary'
+                  : 'bg-light-surface-container-high dark:bg-dark-surface-container-high'
+              }`}
+            >
+              <span
+                className={`inline-block h-4 w-4 rounded-full bg-white shadow-xs transition-transform ${
+                  user.settings.leaderboardOptIn !== false ? 'translate-x-6' : 'translate-x-1'
+                }`}
+              />
+            </button>
+          </div>
+
           <div className="py-3.5 flex flex-col gap-3">
             <div className="flex items-center justify-between gap-4 sm:gap-6">
               <div className="flex flex-col gap-0.5 min-w-0">
@@ -1155,15 +1256,35 @@ export function SettingsView({
                 Appearance theme
               </span>
               <span className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                Switch between Warm Ivory day mode and Forest Ink dark mode.
+                Follow your phone/computer theme automatically, or pick Pure White or Pure Black.
               </span>
             </div>
-            <div className="flex items-center gap-2 shrink-0">
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => {
+                  const sys = clearUserThemePreference();
+                  onUpdateUser({
+                    ...user,
+                    settings: {
+                      ...user.settings,
+                      theme: sys,
+                    },
+                  });
+                }}
+                className={`min-h-[40px] rounded-full px-3.5 py-1.5 font-label text-xs sm:text-label-md whitespace-nowrap ${
+                  getStoredThemePreference() === null
+                    ? 'bg-light-primary dark:bg-dark-primary text-white'
+                    : 'border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface-variant dark:text-dark-on-surface-variant'
+                }`}
+              >
+                Auto
+              </button>
               <button
                 type="button"
                 onClick={() => updateSetting('theme', 'light')}
-                className={`min-h-[40px] rounded-full px-4 py-1.5 font-label text-label-md ${
-                  user.settings.theme === 'light'
+                className={`min-h-[40px] rounded-full px-3.5 py-1.5 font-label text-xs sm:text-label-md whitespace-nowrap ${
+                  getStoredThemePreference() === 'light'
                     ? 'bg-light-primary text-light-on-primary'
                     : 'border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface-variant dark:text-dark-on-surface-variant'
                 }`}
@@ -1173,8 +1294,8 @@ export function SettingsView({
               <button
                 type="button"
                 onClick={() => updateSetting('theme', 'dark')}
-                className={`min-h-[40px] rounded-full px-4 py-1.5 font-label text-label-md ${
-                  user.settings.theme === 'dark'
+                className={`min-h-[40px] rounded-full px-3.5 py-1.5 font-label text-xs sm:text-label-md whitespace-nowrap ${
+                  getStoredThemePreference() === 'dark'
                     ? 'bg-dark-primary text-dark-on-primary'
                     : 'border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface-variant dark:text-dark-on-surface-variant'
                 }`}
@@ -1183,7 +1304,32 @@ export function SettingsView({
               </button>
             </div>
           </div>
+
+          {onReplayTour && (
+            <div className="py-3 md:py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-6">
+              <div className="flex flex-col gap-0.5">
+                <span className="font-label text-label-md md:text-label-lg text-light-on-surface dark:text-dark-on-surface">
+                  Interactive app tour
+                </span>
+                <span className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                  See a quick highlight walkthrough of Study Spaces, XP, flashcards, and school rankings.
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={onReplayTour}
+                className="min-h-[40px] inline-flex items-center justify-center gap-1.5 rounded-full border border-light-outline-variant dark:border-dark-outline-variant px-4 py-1.5 font-label text-label-md text-light-primary dark:text-dark-primary hover:bg-light-primary/5 whitespace-nowrap shrink-0"
+              >
+                <span className="material-symbols-outlined text-[17px]" aria-hidden="true">
+                  explore
+                </span>
+                <span>Replay Tour</span>
+              </button>
+            </div>
+          )}
         </div>
+
+        <PWAInstallPrompt variant="card" />
 
         <div className="rounded-DEFAULT bg-light-surface-container-low dark:bg-dark-surface-container p-3.5 md:p-4 flex items-start gap-2.5">
           <span className="material-symbols-outlined text-[18px] text-light-primary dark:text-dark-primary mt-0.5 shrink-0" aria-hidden="true">

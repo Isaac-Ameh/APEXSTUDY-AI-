@@ -14,9 +14,14 @@ import {
   PaymentInvoiceRecord,
   PlanId,
   PreparedCourse,
+  SharedStudySpacePreview,
+  StudentNotification,
+  StudyActivityKind,
   StudyGoal,
+  StudyHabitProfile,
   SubscriptionPlanPublic,
   SubscriptionUsageStatus,
+  UpcomingExamItem,
   UserAccount,
   Workspace,
 } from './types';
@@ -28,17 +33,22 @@ import {
   computeInitials,
 } from './lib/storage';
 import {
+  cloneSharedSpaceApi,
   deleteWorkspaceApi,
+  fetchNotificationsApi,
+  fetchSharedSpaceApi,
   fetchSubscriptionStatusApi,
   fetchWorkspacesApi,
+  markNotificationsReadApi,
   ReferralDiscountEligibility,
   setApiAuthTokenGetter,
   syncAllWorkspacesApi,
+  syncLeaderboardApi,
   upsertWorkspaceApi,
   verifySubscriptionPaymentApi,
 } from './lib/api';
 import { PREPARED_COURSES } from './data/preparedCourses';
-import { buildTutorPreferencePrompt } from './lib/onboarding';
+import { buildTutorPreferencePrompt, isFirstYearLevel } from './lib/onboarding';
 import { captureReferralFromUrl, clearPendingReferralCode, getPendingReferralCode } from './lib/referrals';
 import { isAuthRoutePath, isClerkCallbackUrl } from './lib/authRouting';
 import {
@@ -51,6 +61,7 @@ import {
 import { LoadingScreen } from './components/LoadingScreen';
 import { SplashScreen } from './components/SplashScreen';
 import { WelcomeAuthView } from './components/WelcomeAuthView';
+import { ApexLandingPage } from './components/landing/ApexLandingPage';
 import { AppHeader } from './components/AppHeader';
 import { MobileBottomNav } from './components/MobileBottomNav';
 import { OnboardingCompletionResult, OnboardingView } from './views/OnboardingView';
@@ -62,8 +73,37 @@ import { ExamSetupView } from './views/ExamSetupView';
 import { ExamActiveView } from './views/ExamActiveView';
 import { ExamResultsView } from './views/ExamResultsView';
 import { TargetedRevisionView } from './views/TargetedRevisionView';
+import { LeaderboardView } from './views/LeaderboardView';
 import { SettingsView } from './views/SettingsView';
 import { FeedbackPromptCard, FeedbackPromptContext } from './components/FeedbackPromptCard';
+import { XpCelebrationItem, XpCelebrationToast } from './components/XpCelebrationToast';
+import { MilestoneShareModal, MilestoneSharePayload } from './components/MilestoneShareModal';
+import { FlashcardsDeckModal } from './components/FlashcardsDeckModal';
+import { ShareSpaceModal } from './components/ShareSpaceModal';
+import { SharedSpaceImportModal } from './components/SharedSpaceImportModal';
+import { SpotlightTourOverlay } from './components/SpotlightTourOverlay';
+import { OfflineIndicator } from './components/OfflineIndicator';
+import {
+  getDisplayName,
+  getVerifiedBadgeStatus,
+  resolveStudentIdentity,
+  saveStoredIdentity,
+} from './lib/studentIdentity';
+import {
+  createFlashcardsFromMissedAttempt,
+  createSpacedFlashcard,
+  mergeFlashcards,
+} from './lib/flashcards';
+import {
+  addUpcomingExam,
+  createDefaultStudyHabits,
+  dismissWhatsAppCard,
+  getScholarLevelInfo,
+  loadStudyHabits,
+  recordStudyActivity,
+  removeUpcomingExam,
+  updateDailyGoalMinutes,
+} from './lib/studyHabits';
 import {
   canAutoPromptFeedback,
   markFeedbackDismissed,
@@ -90,7 +130,7 @@ function buildPreparedCourseWorkspace(
     statusBadge: 'Prepared course',
     lastActivityLabel: 'Just now',
     updatedAt: nowIso,
-    summaryPreview: `Prepared course ready. ${course.topics.length} curated topics to explore.`,
+    summaryPreview: `Ready-made course with ${course.topics.length} clear topics to explore.`,
     outlineConfirmed: false,
     outlineOrigin: 'prepared',
     currentTopicIndex: 0,
@@ -174,13 +214,268 @@ function AuthenticatedApp() {
   getTokenRef.current = getToken;
 
   const [feedbackPrompt, setFeedbackPrompt] = useState<FeedbackPromptContext | null>(null);
+  const [habitProfile, setHabitProfile] = useState<StudyHabitProfile>(() =>
+    createDefaultStudyHabits(20)
+  );
+  const [xpCelebration, setXpCelebration] = useState<XpCelebrationItem | null>(null);
+  const [shareMilestonePayload, setShareMilestonePayload] = useState<MilestoneSharePayload | null>(null);
+  const [flashcardsWorkspaceId, setFlashcardsWorkspaceId] = useState<string | null>(null);
+  const [shareSpaceWorkspaceId, setShareSpaceWorkspaceId] = useState<string | null>(null);
+  const [pendingSharedSpace, setPendingSharedSpace] = useState<SharedStudySpacePreview | null>(null);
+  const [isCloningSharedSpace, setIsCloningSharedSpace] = useState(false);
+  const [cloneSharedSpaceError, setCloneSharedSpaceError] = useState<string | null>(null);
+  const [notifications, setNotifications] = useState<StudentNotification[]>([]);
+  const [unreadNotificationsCount, setUnreadNotificationsCount] = useState(0);
+  const [showSpotlightTour, setShowSpotlightTour] = useState(false);
   const syncTimersRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
   const pendingWorkspacesRef = useRef<Map<string, Workspace>>(new Map());
+  const lastLeaderboardSyncSigRef = useRef<string>('');
+  const notificationsFetchedForRef = useRef<string>('');
 
-  const acquireClerkToken = useCallback(async (): Promise<string | null> => {
+  useEffect(() => {
+    if (!user?.id) return;
+    setHabitProfile(loadStudyHabits(user.id));
+  }, [user?.id]);
+
+  // Fetch Duolingo-style in-app notifications (rank nudges, streak reminders, Top-3 Pro rewards, v2 update notice)
+  useEffect(() => {
+    if (!user?.id || view === 'loading' || view === 'onboarding') return;
+    const fetchKey = `${user.id}:${user.institution || ''}`;
+    if (notificationsFetchedForRef.current === fetchKey) return;
+    notificationsFetchedForRef.current = fetchKey;
+
+    let cancelled = false;
+    void fetchNotificationsApi({
+      institution: user.institution || '',
+      name: user.fullName || '',
+      streak: habitProfile.currentStreak,
+      todayMinutes: habitProfile.todayMinutes,
+      weeklyXp: habitProfile.weeklyXp,
+    })
+      .then((res) => {
+        if (cancelled) return;
+        setNotifications(res.notifications || []);
+        setUnreadNotificationsCount(res.unreadCount || 0);
+
+        // Optional browser alert once per session for a high-priority unread notification if user allowed browser alerts
+        if (
+          typeof window !== 'undefined' &&
+          'Notification' in window &&
+          window.Notification.permission === 'granted'
+        ) {
+          const highlight = (res.notifications || []).find(
+            (n) => !n.read && (n.kind === 'top3_pro_won' || n.kind === 'rank_nudge' || n.kind === 'app_update')
+          );
+          if (highlight) {
+            const alertSessionKey = `apex_browser_alert_${highlight.id}`;
+            try {
+              if (!window.sessionStorage.getItem(alertSessionKey)) {
+                window.sessionStorage.setItem(alertSessionKey, '1');
+                new window.Notification(`${highlight.emoji} ${highlight.title}`, {
+                  body: highlight.body,
+                  icon: '/pwa-192x192.png',
+                });
+              }
+            } catch {
+              // Ignore browser Notification restrictions
+            }
+          }
+        }
+      })
+      .catch(() => {
+        notificationsFetchedForRef.current = '';
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [user?.id, user?.institution, user?.fullName, habitProfile.currentStreak, habitProfile.todayMinutes, habitProfile.weeklyXp, view]);
+
+  // Automatically launch Spotlight Guided Tour once on first arrival at Home after onboarding
+  useEffect(() => {
+    if (!user?.id || !user.onboardingCompleted || view !== 'home') return;
+    const tourKey = `apex_tour_completed_v1:${user.id}`;
+    try {
+      if (window.localStorage.getItem(tourKey) === '1') return;
+    } catch {
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      setShowSpotlightTour(true);
+    }, 520);
+    return () => window.clearTimeout(timer);
+  }, [user?.id, user?.onboardingCompleted, view]);
+
+  const handleCloseSpotlightTour = useCallback(() => {
+    setShowSpotlightTour(false);
+    if (user?.id) {
+      try {
+        window.localStorage.setItem(`apex_tour_completed_v1:${user.id}`, '1');
+      } catch {
+        // Ignore storage error
+      }
+    }
+  }, [user?.id]);
+
+  const handleReplayTour = useCallback(() => {
+    setView('home');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    window.setTimeout(() => {
+      setShowSpotlightTour(true);
+    }, 220);
+  }, []);
+
+  const handleMarkNotificationRead = useCallback((notificationId: string) => {
+    setNotifications((prev) =>
+      prev.map((item) => (item.id === notificationId ? { ...item, read: true } : item))
+    );
+    setUnreadNotificationsCount((prev) => Math.max(0, prev - 1));
+    void markNotificationsReadApi({ notificationId }).catch(() => undefined);
+  }, []);
+
+  const handleMarkAllNotificationsRead = useCallback(() => {
+    setNotifications((prev) => prev.map((item) => ({ ...item, read: true })));
+    setUnreadNotificationsCount(0);
+    void markNotificationsReadApi({ all: true }).catch(() => undefined);
+  }, []);
+
+  // Background weekly XP & streak sync to Campus Leaderboard (deduplicated by payload signature)
+  useEffect(() => {
+    if (!user?.id || view === 'loading') return;
+    const identity = resolveStudentIdentity(user);
+    const badgeStatus = getVerifiedBadgeStatus(user, habitProfile);
+    const levelInfo = getScholarLevelInfo(habitProfile.xpTotal);
+    const payload = {
+      displayName: getDisplayName(user.fullName),
+      institution: user.institution || 'University',
+      department: user.department || '',
+      weeklyXp: habitProfile.weeklyXp,
+      xpTotal: habitProfile.xpTotal,
+      currentStreak: habitProfile.currentStreak,
+      level: levelInfo.level,
+      levelTitle: levelInfo.title,
+      verified: badgeStatus.verified,
+      optedIn: user.settings.leaderboardOptIn !== false,
+      avatarConfig: identity.avatarConfig,
+    };
+    const signature = JSON.stringify([user.id, payload]);
+    if (signature === lastLeaderboardSyncSigRef.current) return;
+
+    const timer = window.setTimeout(() => {
+      lastLeaderboardSyncSigRef.current = signature;
+      void syncLeaderboardApi(payload).catch(() => {
+        lastLeaderboardSyncSigRef.current = '';
+      });
+    }, 1200);
+    return () => window.clearTimeout(timer);
+  }, [habitProfile, user, view]);
+
+  // Check for incoming /?share=<code> course link once signed in
+  useEffect(() => {
+    if (!user?.id || view === 'loading' || view === 'onboarding') return;
+    let shareCode = '';
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const fromUrl = params.get('share')?.trim() || '';
+      if (fromUrl) {
+        shareCode = fromUrl;
+        params.delete('share');
+        const nextSearch = params.toString();
+        window.history.replaceState(
+          {},
+          document.title,
+          `${window.location.pathname}${nextSearch ? `?${nextSearch}` : ''}`
+        );
+      } else {
+        shareCode = window.localStorage.getItem('apexstudy_pending_share_code_v1')?.trim() || '';
+      }
+    } catch {
+      return;
+    }
+
+    if (!shareCode || !/^[A-Za-z0-9_-]{6,32}$/.test(shareCode)) return;
+    let cancelled = false;
+    void fetchSharedSpaceApi(shareCode)
+      .then((res) => {
+        if (!cancelled && res.space) {
+          setCloneSharedSpaceError(null);
+          setPendingSharedSpace(res.space);
+        }
+      })
+      .catch(() => {
+        try {
+          window.localStorage.removeItem('apexstudy_pending_share_code_v1');
+        } catch {
+          // Ignore storage error
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [user?.id, view]);
+
+  const triggerStudyActivity = useCallback(
+    (kind: StudyActivityKind, label: string, courseCode?: string) => {
+      if (!user?.id) return;
+      const result = recordStudyActivity(user.id, { kind, label, courseCode });
+      setHabitProfile(result.profile);
+
+      let headline = label;
+      let detail = `Today: ${result.profile.todayMinutes}/${result.profile.dailyGoalMinutes} min`;
+      let tone: XpCelebrationItem['tone'] = 'xp';
+
+      if (result.newlyUnlockedBadge) {
+        headline = `Badge unlocked: ${result.newlyUnlockedBadge.title}`;
+        detail = result.newlyUnlockedBadge.description;
+        tone = 'badge';
+      } else if (result.dailyGoalJustMet) {
+        headline = 'Daily study goal reached!';
+        detail = `Day ${result.profile.currentStreak} streak locked in`;
+        tone = 'streak';
+      } else if (result.streakExtended) {
+        headline =
+          result.profile.currentStreak === 1
+            ? 'Day 1 streak started!'
+            : `Day ${result.profile.currentStreak} streak protected!`;
+        detail = `${result.profile.todayMinutes}/${result.profile.dailyGoalMinutes} min studied today`;
+        tone = 'streak';
+      }
+
+      setXpCelebration({
+        id: `xp-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+        xpEarned: result.xpEarned,
+        headline,
+        detail,
+        tone,
+      });
+    },
+    [user?.id]
+  );
+
+  const isJwtExpiringSoon = (jwt: string, bufferSeconds = 12): boolean => {
+    try {
+      const parts = jwt.split('.');
+      if (parts.length !== 3) return false;
+      const base64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+      const padded = base64 + '='.repeat((4 - (base64.length % 4)) % 4);
+      const parsed = JSON.parse(atob(padded)) as { exp?: number };
+      if (typeof parsed.exp !== 'number') return false;
+      return parsed.exp * 1000 <= Date.now() + bufferSeconds * 1000;
+    } catch {
+      return false;
+    }
+  };
+
+  const acquireClerkToken = useCallback(async (forceRefresh = false): Promise<string | null> => {
     for (let attempt = 0; attempt < 5; attempt++) {
       try {
-        const t = await getTokenRef.current();
+        const shouldSkipCache = forceRefresh || attempt > 0;
+        let t = await getTokenRef.current(shouldSkipCache ? { skipCache: true } : undefined);
+        if (t && !shouldSkipCache && isJwtExpiringSoon(t, 12)) {
+          const fresh = await getTokenRef.current({ skipCache: true }).catch(() => null);
+          if (fresh) t = fresh;
+        }
         if (t) return t;
       } catch {
         // Retry briefly while Clerk session hydrates
@@ -626,6 +921,13 @@ function AuthenticatedApp() {
     if (updated.settings.theme !== user?.settings.theme) {
       setUserThemePreference(updated.settings.theme === 'dark' ? 'dark' : 'light');
     }
+    if (updated.handle || updated.avatarConfig) {
+      const resolved = resolveStudentIdentity(updated);
+      saveStoredIdentity(updated.id, {
+        handle: updated.handle || resolved.handle,
+        avatarConfig: updated.avatarConfig || resolved.avatarConfig,
+      });
+    }
     setUser(updated);
     updateStoredUser(updated);
 
@@ -766,6 +1068,86 @@ function AuthenticatedApp() {
     setView('settings');
   }, []);
 
+  const handleToggleTheme = useCallback(() => {
+    if (!user) return;
+    const nextTheme: 'light' | 'dark' = user.settings.theme === 'dark' ? 'light' : 'dark';
+    setUserThemePreference(nextTheme);
+    applyThemeToDom(nextTheme);
+    handleUpdateUser({
+      ...user,
+      settings: {
+        ...user.settings,
+        theme: nextTheme,
+      },
+    });
+  }, [user]);
+
+  const handleQuickQuizWorkspace = (workspaceId: string) => {
+    setActiveWorkspaceId(workspaceId);
+    setExamSetupPreset({ mode: 'quiz' });
+    setView('exam-setup');
+  };
+
+  const handleResumeRevisionFromHome = (workspaceId: string) => {
+    const target = workspaces.find((w) => w.id === workspaceId);
+    if (!target) {
+      handleOpenWorkspace(workspaceId);
+      return;
+    }
+    setActiveWorkspaceId(workspaceId);
+    const revAttemptId = target.activeRevisionSession?.sourceAttemptId;
+    const matchedAttempt = revAttemptId
+      ? target.examAttempts.find((a) => a.id === revAttemptId)
+      : target.examAttempts[target.examAttempts.length - 1];
+    if (matchedAttempt) {
+      setActiveAttemptId(matchedAttempt.id);
+      setView('targeted-revision');
+    } else {
+      setView('learning');
+    }
+  };
+
+  const handleAddUpcomingExam = (exam: Omit<UpcomingExamItem, 'id'>) => {
+    if (!user?.id) return;
+    setHabitProfile(addUpcomingExam(user.id, exam));
+  };
+
+  const handleRemoveUpcomingExam = (examId: string) => {
+    if (!user?.id) return;
+    setHabitProfile(removeUpcomingExam(user.id, examId));
+  };
+
+  const handleUpdateDailyGoal = (minutes: number) => {
+    if (!user?.id) return;
+    setHabitProfile(updateDailyGoalMinutes(user.id, minutes));
+  };
+
+  const handleDismissWhatsAppCard = () => {
+    if (!user?.id) return;
+    setHabitProfile(dismissWhatsAppCard(user.id));
+  };
+
+  const openStreakShareModal = useCallback(() => {
+    const levelInfo = getScholarLevelInfo(habitProfile.xpTotal);
+    setShareMilestonePayload({
+      kind: 'streak',
+      headline: habitProfile.currentStreak > 0 ? 'Study Streak Active' : 'Study Habit Started',
+      bigStat:
+        habitProfile.currentStreak > 0
+          ? `${habitProfile.currentStreak} ${habitProfile.currentStreak === 1 ? 'Day' : 'Days'}`
+          : `${habitProfile.todayMinutes} min`,
+      bigStatLabel:
+        habitProfile.currentStreak > 0
+          ? 'Consistent Study Streak'
+          : 'Focused Study Logged Today',
+      subStatLeftLabel: 'Weekly XP',
+      subStatLeftValue: `${habitProfile.weeklyXp} XP`,
+      subStatRightLabel: 'Scholar Rank',
+      subStatRightValue: `Lv.${levelInfo.level} ${levelInfo.title}`,
+      courseLabel: activeWorkspace?.courseCode || 'Daily Study Momentum',
+    });
+  }, [habitProfile, activeWorkspace?.courseCode]);
+
   const navigateWithGuard = (next: AppView) => {
     if (next === 'create-workspace' && workspaces.length >= maxWorkspacesAllowed) {
       setWorkspaceLimitNotice(
@@ -847,6 +1229,55 @@ function AuthenticatedApp() {
       }
     }
 
+    // Save habit targets & optional upcoming exam from onboarding
+    if (result.dailyGoalMinutes) {
+      setHabitProfile(updateDailyGoalMinutes(updatedUser.id, result.dailyGoalMinutes));
+    }
+    if (result.upcomingExam?.courseCode && result.upcomingExam?.examDate) {
+      setHabitProfile(
+        addUpcomingExam(updatedUser.id, {
+          courseCode: result.upcomingExam.courseCode,
+          title: result.upcomingExam.title || result.upcomingExam.courseCode,
+          examDate: result.upcomingExam.examDate,
+        })
+      );
+    }
+
+    if (result.launchAction === 'create-workspace') {
+      setView('create-workspace');
+      return;
+    }
+
+    if (result.launchAction === 'starter-course' && result.starterCourseId) {
+      const course = PREPARED_COURSES.find((c) => c.id === result.starterCourseId);
+      if (course) {
+        const existing = workspaces.find((w) => w.preparedCourseId === course.id);
+        if (existing) {
+          setActiveWorkspaceId(existing.id);
+          setView('learning');
+          return;
+        }
+        const newWs = buildPreparedCourseWorkspace(
+          course,
+          updatedUser.id,
+          buildTutorPreferencePrompt(updatedUser)
+        );
+        const next = [newWs, ...workspaces];
+        persistWorkspaces(updatedUser.id, next);
+        void syncSingleWorkspaceToCloud(newWs, true);
+        setActiveWorkspaceId(newWs.id);
+        setHabitProfile(
+          recordStudyActivity(updatedUser.id, {
+            kind: 'space_created',
+            label: `Started ${course.code}`,
+            courseCode: course.code,
+          }).profile
+        );
+        setView('learning');
+        return;
+      }
+    }
+
     setView('home');
   };
 
@@ -877,6 +1308,7 @@ function AuthenticatedApp() {
     persistWorkspaces(user.id, next);
     void syncSingleWorkspaceToCloud(newWs, true);
     setActiveWorkspaceId(newWs.id);
+    triggerStudyActivity('space_created', `Started ${course.code}`, course.code);
     setView('learning');
   };
 
@@ -892,6 +1324,11 @@ function AuthenticatedApp() {
     persistWorkspaces(user.id, next);
     void syncSingleWorkspaceToCloud(normalized, true);
     setActiveWorkspaceId(normalized.id);
+    triggerStudyActivity(
+      'space_created',
+      `Created ${normalized.courseCode || normalized.title}`,
+      normalized.courseCode
+    );
     setView('learning');
   };
 
@@ -934,6 +1371,14 @@ function AuthenticatedApp() {
       examAttempts: nextAttempts,
     });
     setActiveAttemptId(completed.id);
+    const isQuiz = completed.config.mode === 'quiz';
+    triggerStudyActivity(
+      isQuiz ? 'quiz_pass' : 'exam_complete',
+      isQuiz
+        ? `Completed ${activeWorkspace.courseCode || 'course'} quick quiz`
+        : `Completed ${activeWorkspace.courseCode || 'course'} practice exam`,
+      activeWorkspace.courseCode
+    );
     setView('exam-results');
   };
 
@@ -975,8 +1420,155 @@ function AuthenticatedApp() {
     handleUpdateWorkspace(updatedWs);
     setActiveAttemptId(attempt.id);
     setPendingRevisionPriorities(null);
+    triggerStudyActivity(
+      'revision_step',
+      `Started revision on ${priorities[0] || activeWorkspace.courseCode || 'weak topics'}`,
+      activeWorkspace.courseCode
+    );
     setView('targeted-revision');
   };
+
+  const handleCreateFlashcardsFromMissedAttempt = useCallback(
+    (attempt: ExamAttempt) => {
+      if (!activeWorkspace) return;
+      const incoming = createFlashcardsFromMissedAttempt(attempt, activeWorkspace.id);
+      if (incoming.length > 0) {
+        const { merged } = mergeFlashcards(activeWorkspace.flashcards || [], incoming);
+        handleUpdateWorkspace({
+          ...activeWorkspace,
+          flashcards: merged,
+          updatedAt: new Date().toISOString(),
+          lastActivityLabel: 'Just now',
+        });
+      }
+      setFlashcardsWorkspaceId(activeWorkspace.id);
+    },
+    [activeWorkspace, handleUpdateWorkspace]
+  );
+
+  const handleConfirmCloneSharedSpace = useCallback(
+    async (space: SharedStudySpacePreview) => {
+      if (!user || isCloningSharedSpace) return;
+      setCloneSharedSpaceError(null);
+
+      const maxAllowed = subscription?.maxWorkspaces || 2;
+      if (workspaces.length >= maxAllowed) {
+        setCloneSharedSpaceError(
+          `Your ${activePlanName} plan supports up to ${maxAllowed} Study Spaces. Delete an old space or upgrade your plan to clone this course.`
+        );
+        return;
+      }
+
+      setIsCloningSharedSpace(true);
+      try {
+        const res = await cloneSharedSpaceApi(space.shareCode).catch(() => ({ ok: true, space }));
+        const clonedSource = res.space || space;
+        const wsId = `ws-shared-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+        const nowIso = new Date().toISOString();
+
+        const topics = clonedSource.topics.map((t, idx) => ({
+          id: `${wsId}-t${idx + 1}`,
+          order: idx + 1,
+          title: t.title,
+          summary: t.summary || '',
+          parts: t.parts,
+          sourceRef: t.sourceRef || `Shared by ${clonedSource.creatorName}`,
+          status: 'not_started' as const,
+        }));
+
+        const flashcards = (clonedSource.flashcards || []).map((c) => {
+          const matchedTopic = topics.find(
+            (t) => t.title.toLowerCase() === c.topicTitle.toLowerCase()
+          );
+          return createSpacedFlashcard({
+            workspaceId: wsId,
+            topicId: matchedTopic?.id || topics[0]?.id,
+            topicTitle: c.topicTitle || topics[0]?.title || clonedSource.title,
+            front: c.front,
+            back: c.back,
+            hint: c.hint,
+            tag: c.tag,
+            source: 'shared',
+          });
+        });
+
+        const newWorkspace: Workspace = {
+          id: wsId,
+          ownerId: user.id,
+          title: clonedSource.title,
+          courseCode: clonedSource.courseCode,
+          institutionContext: clonedSource.institutionContext,
+          sourceType: 'personal',
+          examStyle: clonedSource.examStyle || 'both',
+          statusBadge: 'Outline ready',
+          lastActivityLabel: 'Just now',
+          updatedAt: nowIso,
+          summaryPreview: `Cloned from ${clonedSource.creatorName} · ${topics.length} topics${flashcards.length > 0 ? ` + ${flashcards.length} flashcards` : ''}.`,
+          outlineConfirmed: true,
+          outlineOrigin: 'provided',
+          currentTopicIndex: 0,
+          pendingCheckQuestions: [],
+          materials: [],
+          topics,
+          flashcards,
+          messages: [
+            {
+              id: `msg-shared-init-${Date.now()}`,
+              role: 'tutor',
+              kind: 'orientation',
+              timestamp: nowIso,
+              topicId: topics[0]?.id,
+              text: `Welcome to ${clonedSource.courseCode || clonedSource.title}! This course roadmap was shared by ${clonedSource.creatorName}${flashcards.length > 0 ? ` with ${flashcards.length} active-recall flashcards ready to review` : ''}. Jump straight into Topic 1 whenever you’re ready.`,
+            },
+          ],
+          examAttempts: [],
+        };
+
+        const nextWorkspaces = [newWorkspace, ...workspaces];
+        setWorkspaces(nextWorkspaces);
+        saveUserWorkspaces(user.id, nextWorkspaces);
+        void syncSingleWorkspaceToCloud(newWorkspace, true);
+        setActiveWorkspaceId(newWorkspace.id);
+        setPendingSharedSpace(null);
+        try {
+          window.localStorage.removeItem('apexstudy_pending_share_code_v1');
+        } catch {
+          // Ignore storage error
+        }
+        triggerStudyActivity(
+          'space_created',
+          `Cloned ${newWorkspace.courseCode || newWorkspace.title}`,
+          newWorkspace.courseCode
+        );
+        setView('learning');
+      } catch (err) {
+        setCloneSharedSpaceError(
+          err instanceof Error ? err.message : 'Unable to clone this Study Space right now.'
+        );
+      } finally {
+        setIsCloningSharedSpace(false);
+      }
+    },
+    [
+      activePlanName,
+      isCloningSharedSpace,
+      subscription?.maxWorkspaces,
+      syncSingleWorkspaceToCloud,
+      triggerStudyActivity,
+      user,
+      workspaces,
+    ]
+  );
+
+  const flashcardsWorkspace = useMemo(
+    () => workspaces.find((w) => w.id === flashcardsWorkspaceId) || null,
+    [workspaces, flashcardsWorkspaceId]
+  );
+
+  const shareSpaceWorkspace = useMemo(
+    () => workspaces.find((w) => w.id === shareSpaceWorkspaceId) || null,
+    [workspaces, shareSpaceWorkspaceId]
+  );
 
   if (view === 'loading' || !user) {
     return <LoadingScreen />;
@@ -992,7 +1584,11 @@ function AuthenticatedApp() {
   }
 
   const showSharedShellHeader =
-    view === 'home' || view === 'workspaces' || view === 'explore' || view === 'settings';
+    view === 'home' ||
+    view === 'workspaces' ||
+    view === 'explore' ||
+    view === 'leaderboard' ||
+    view === 'settings';
 
   return (
     <div className="min-h-screen flex flex-col bg-light-surface dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface font-body antialiased selection:bg-light-surface-variant selection:text-light-on-surface">
@@ -1000,7 +1596,16 @@ function AuthenticatedApp() {
         <AppHeader
           activeView={view}
           user={user}
+          habitProfile={habitProfile}
           planName={activePlanName}
+          streakCount={habitProfile.currentStreak}
+          studiedToday={habitProfile.todayMinutes > 0}
+          notifications={notifications}
+          unreadNotificationsCount={unreadNotificationsCount}
+          onMarkNotificationRead={handleMarkNotificationRead}
+          onMarkAllNotificationsRead={handleMarkAllNotificationsRead}
+          onReplayTour={handleReplayTour}
+          onToggleTheme={handleToggleTheme}
           onNavigate={navigateWithGuard}
           onOpenUpgrade={handleOpenUpgrade}
         />
@@ -1037,16 +1642,67 @@ function AuthenticatedApp() {
         <HomeView
           user={user}
           workspaces={workspaces}
+          habitProfile={habitProfile}
           mode={view === 'workspaces' ? 'workspaces' : 'home'}
           onNavigate={navigateWithGuard}
           onOpenWorkspace={handleOpenWorkspace}
+          onQuickQuizWorkspace={handleQuickQuizWorkspace}
+          onResumeRevision={handleResumeRevisionFromHome}
           onOpenPreparedCourse={handleOpenPreparedCourse}
           onDeleteWorkspace={handleDeleteWorkspace}
+          onAddUpcomingExam={handleAddUpcomingExam}
+          onRemoveUpcomingExam={handleRemoveUpcomingExam}
+          onUpdateDailyGoal={handleUpdateDailyGoal}
+          onDismissWhatsAppCard={handleDismissWhatsAppCard}
+          onShareStreak={openStreakShareModal}
+          onOpenFlashcards={(wsId) => setFlashcardsWorkspaceId(wsId)}
+          onShareWorkspace={(wsId) => setShareSpaceWorkspaceId(wsId)}
         />
       )}
 
       {view === 'explore' && (
-        <ExploreCoursesView workspaces={workspaces} onOpenCourse={handleOpenPreparedCourse} />
+        <ExploreCoursesView
+          user={user}
+          workspaces={workspaces}
+          onOpenCourse={handleOpenPreparedCourse}
+          onCreateWorkspace={() => navigateWithGuard('create-workspace')}
+        />
+      )}
+
+      {view === 'leaderboard' && (
+        <LeaderboardView
+          user={user}
+          habitProfile={habitProfile}
+          onToggleOptIn={(nextOptIn) =>
+            handleUpdateUser({
+              ...user,
+              settings: {
+                ...user.settings,
+                leaderboardOptIn: nextOptIn,
+              },
+            })
+          }
+          onShareRank={(entry, scopeLabel, totalParticipants) =>
+            setShareMilestonePayload({
+              kind: 'streak',
+              headline: `${scopeLabel} Weekly League`,
+              bigStat: `#${entry.rank}`,
+              bigStatLabel: `Out of ${totalParticipants} Active ${totalParticipants === 1 ? 'Scholar' : 'Scholars'}`,
+              subStatLeftLabel: 'Weekly XP',
+              subStatLeftValue: `${entry.weeklyXp} XP`,
+              subStatRightLabel: 'Study Streak',
+              subStatRightValue: `${entry.currentStreak}d`,
+              courseLabel: entry.department || entry.institution,
+            })
+          }
+          onStartStudying={() => {
+            if (workspaces[0]) {
+              handleOpenWorkspace(workspaces[0].id);
+            } else {
+              setView('create-workspace');
+            }
+          }}
+        />
       )}
 
       {view === 'create-workspace' && (
@@ -1084,6 +1740,11 @@ function AuthenticatedApp() {
           onOpenExamSetup={(preset) => {
             setExamSetupPreset(preset || null);
             setView('exam-setup');
+          }}
+          onOpenFlashcards={() => setFlashcardsWorkspaceId(activeWorkspace.id)}
+          onShareWorkspace={() => setShareSpaceWorkspaceId(activeWorkspace.id)}
+          onStudyMilestone={(kind, label) => {
+            triggerStudyActivity(kind, label, activeWorkspace.courseCode);
           }}
           onFeedbackMilestone={(ctx) => {
             if (!user || feedbackPrompt) return;
@@ -1136,6 +1797,20 @@ function AuthenticatedApp() {
           onUpdateAttempt={handleSaveAttempt}
           onStartTargetedRevision={handleStartTargetedRevision}
           onRetakeExam={() => setView('exam-setup')}
+          onShareExamScore={({ percent, earned, total, modeLabel }) =>
+            setShareMilestonePayload({
+              kind: 'exam',
+              headline: `${modeLabel} Complete`,
+              bigStat: `${percent}%`,
+              bigStatLabel: `${earned} / ${total} Marks Scored`,
+              subStatLeftLabel: 'Study Streak',
+              subStatLeftValue: `${habitProfile.currentStreak}d`,
+              subStatRightLabel: 'Weekly XP',
+              subStatRightValue: `${habitProfile.weeklyXp} XP`,
+              courseLabel: activeWorkspace.courseCode || activeWorkspace.title,
+            })
+          }
+          onCreateFlashcardsFromMissed={handleCreateFlashcardsFromMissedAttempt}
           onFeedbackMilestone={(ctx) => {
             if (!user || feedbackPrompt) return;
             if (!canAutoPromptFeedback(user.id)) return;
@@ -1162,6 +1837,7 @@ function AuthenticatedApp() {
       {view === 'settings' && (
         <SettingsView
           user={user}
+          habitProfile={habitProfile}
           subscription={subscription}
           plans={plans}
           invoices={invoices}
@@ -1180,7 +1856,9 @@ function AuthenticatedApp() {
             });
           }}
           onUpdateUser={handleUpdateUser}
+          onOpenShareMilestone={openStreakShareModal}
           onReplayOnboarding={() => setView('onboarding')}
+          onReplayTour={handleReplayTour}
           onOpenFeedback={() =>
             setFeedbackPrompt({
               triggerSource: 'manual_settings',
@@ -1221,6 +1899,79 @@ function AuthenticatedApp() {
         />
       )}
 
+      <XpCelebrationToast
+        item={view === 'exam-active' ? null : xpCelebration}
+        onDismiss={() => setXpCelebration(null)}
+      />
+
+      {shareMilestonePayload && (
+        <MilestoneShareModal
+          open={Boolean(shareMilestonePayload)}
+          user={user}
+          habitProfile={habitProfile}
+          payload={shareMilestonePayload}
+          onClose={() => setShareMilestonePayload(null)}
+        />
+      )}
+
+      {flashcardsWorkspace && (
+        <FlashcardsDeckModal
+          open={Boolean(flashcardsWorkspace)}
+          workspace={flashcardsWorkspace}
+          onClose={() => setFlashcardsWorkspaceId(null)}
+          onUpdateWorkspace={handleUpdateWorkspace}
+          onReviewSessionComplete={(reviewedCount) =>
+            triggerStudyActivity(
+              'flashcard_review',
+              `Reviewed ${reviewedCount} flashcard${reviewedCount === 1 ? '' : 's'} in ${flashcardsWorkspace.courseCode || flashcardsWorkspace.title}`,
+              flashcardsWorkspace.courseCode
+            )
+          }
+        />
+      )}
+
+      {shareSpaceWorkspace && (
+        <ShareSpaceModal
+          open={Boolean(shareSpaceWorkspace)}
+          workspace={shareSpaceWorkspace}
+          user={user}
+          habitProfile={habitProfile}
+          onClose={() => setShareSpaceWorkspaceId(null)}
+          onCourseShared={(code) =>
+            triggerStudyActivity('course_shared', `Shared ${code} with classmates`, code)
+          }
+        />
+      )}
+
+      {pendingSharedSpace && (
+        <SharedSpaceImportModal
+          space={pendingSharedSpace}
+          isCloning={isCloningSharedSpace}
+          error={cloneSharedSpaceError}
+          onConfirmClone={handleConfirmCloneSharedSpace}
+          onDismiss={() => {
+            setPendingSharedSpace(null);
+            setCloneSharedSpaceError(null);
+            try {
+              window.localStorage.removeItem('apexstudy_pending_share_code_v1');
+            } catch {
+              // Ignore storage error
+            }
+          }}
+        />
+      )}
+
+      <SpotlightTourOverlay
+        open={showSpotlightTour && view === 'home'}
+        isFirstYear={isFirstYearLevel(user.studyLevel)}
+        institution={user.institution || 'your school'}
+        onClose={handleCloseSpotlightTour}
+        onNavigateAndClose={(targetView) => {
+          handleCloseSpotlightTour();
+          navigateWithGuard(targetView);
+        }}
+      />
+
       {showSharedShellHeader && (
         <MobileBottomNav activeView={view} onNavigate={navigateWithGuard} />
       )}
@@ -1238,18 +1989,61 @@ export default function App() {
 function ClerkRootContent() {
   useThemeSync();
   const { isLoaded, isSignedIn } = useAuth();
+  const { user: clerkUser } = useUser();
   // Skip the extra signed-in splash delay when returning directly from a Google / OAuth redirect callback
   // so Clerk finalizes the session and enters onboarding or home immediately.
   const [splashDone, setSplashDone] = useState(() => isClerkCallbackUrl());
+  const [hasSeenV2Landing, setHasSeenV2Landing] = useState(() => {
+    if (isClerkCallbackUrl()) return true;
+    try {
+      return window.localStorage.getItem('apex_seen_v2_landing_v1') === '1';
+    } catch {
+      return true;
+    }
+  });
 
   const handleSplashComplete = useCallback(() => {
     setSplashDone(true);
   }, []);
 
+  const handleContinueFromV2Landing = useCallback(() => {
+    try {
+      window.localStorage.setItem('apex_seen_v2_landing_v1', '1');
+    } catch {
+      // Ignore storage error
+    }
+    setHasSeenV2Landing(true);
+    setSplashDone(true);
+    window.scrollTo({ top: 0, behavior: 'auto' });
+  }, []);
+
+  // Capture /?share=<code> before auth so classmates who sign up from WhatsApp links get the course ready to clone immediately
+  useEffect(() => {
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const code = params.get('share')?.trim();
+      if (code && /^[A-Za-z0-9_-]{6,32}$/.test(code)) {
+        window.localStorage.setItem('apexstudy_pending_share_code_v1', code);
+      }
+    } catch {
+      // Ignore storage error
+    }
+  }, []);
+
+  const returningFirstName = (
+    clerkUser?.firstName ||
+    clerkUser?.fullName?.split(/\s+/)[0] ||
+    'Student'
+  ).trim();
+
+  // For this v2 update, show returning signed-in students the refreshed Landing Page ONCE
+  // with a 1-tap "Continue to Dashboard" button (no re-login). Every future visit goes straight to their Dashboard.
+  const showOneTimeReturningLanding = Boolean(isLoaded && isSignedIn && !hasSeenV2Landing);
+
   // Hold the seamless branded preloader while Clerk determines session state,
   // then transition smoothly into the landing page (visitors) or signed-in workspace (returning students).
   const isBootingAuth = !isLoaded;
-  const showSignedInSplash = isLoaded && isSignedIn && !splashDone;
+  const showSignedInSplash = isLoaded && isSignedIn && !showOneTimeReturningLanding && !splashDone;
 
   return (
     <>
@@ -1284,7 +2078,25 @@ function ClerkRootContent() {
         )}
       </AnimatePresence>
 
-      {isLoaded && (isSignedIn ? <AuthenticatedApp /> : <WelcomeAuthView />)}
+      {isLoaded &&
+        (isSignedIn ? (
+          showOneTimeReturningLanding ? (
+            <ApexLandingPage
+              invitedBy={null}
+              returningUser={{
+                firstName: returningFirstName,
+                onContinueToDashboard: handleContinueFromV2Landing,
+              }}
+              onStartSignUp={handleContinueFromV2Landing}
+              onStartSignIn={handleContinueFromV2Landing}
+            />
+          ) : (
+            <AuthenticatedApp />
+          )
+        ) : (
+          <WelcomeAuthView />
+        ))}
+      <OfflineIndicator />
     </>
   );
 }

@@ -313,7 +313,7 @@ function CodeBlock({
     return (
       <div className="my-3 rounded-DEFAULT border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container px-4 py-3 flex items-center gap-2.5 font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
         <span className="material-symbols-outlined text-[18px] text-light-secondary dark:text-dark-secondary shrink-0" aria-hidden="true">
-          auto_awesome
+          info
         </span>
         <span>
           {friendlyLabel} was interrupted before finishing. Tap <strong>Regenerate</strong> below to display it cleanly.

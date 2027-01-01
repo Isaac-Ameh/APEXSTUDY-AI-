@@ -69,6 +69,7 @@ export function CreateWorkspaceView({
   const [contentMode, setContentMode] = useState<'upload' | 'paste'>('upload');
   const [pastedCourseContent, setPastedCourseContent] = useState('');
   const [materials, setMaterials] = useState<UploadedMaterial[]>([]);
+  const [allowAnonymousCourseSharing, setAllowAnonymousCourseSharing] = useState(false);
   const [uploadBannerError, setUploadBannerError] = useState<FriendlyErrorInfo | null>(null);
   const [isDragging, setIsDragging] = useState(false);
 
@@ -448,6 +449,7 @@ export function CreateWorkspaceView({
       summaryPreview: `Topic 1: ${normalizedTopics[0].title}`,
       outlineConfirmed: true,
       outlineOrigin,
+      allowAnonymousCourseSharing,
       currentTopicIndex: 0,
       pendingCheckQuestions: [],
       materials: effectiveMaterials,
@@ -943,6 +945,24 @@ export function CreateWorkspaceView({
               </div>
             </div>
           )}
+
+          {/* Opt-in Anonymous Course Knowledge Sharing Consent (unchecked by default) */}
+          <label className="rounded-sm border border-light-outline-variant/80 dark:border-dark-outline-variant bg-light-surface-container-low/70 dark:bg-dark-surface-container/70 px-3.5 py-3 flex items-start gap-2.5 cursor-pointer select-none">
+            <input
+              type="checkbox"
+              checked={allowAnonymousCourseSharing}
+              onChange={(e) => setAllowAnonymousCourseSharing(e.target.checked)}
+              className="mt-0.5 h-4 w-4 rounded accent-[#1D4ED8] shrink-0"
+            />
+            <span className="flex flex-col gap-0.5 min-w-0">
+              <span className="font-label text-xs sm:text-label-md text-light-on-surface dark:text-dark-on-surface">
+                Help classmates taking this course (optional, anonymous)
+              </span>
+              <span className="font-body text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant leading-relaxed">
+                Allow ApexStudy AI to index anonymized syllabus topics &amp; past-question patterns for this course code so future campus packs stay accurate. Your name, profile, and raw PDF files are never shared.
+              </span>
+            </span>
+          </label>
         </section>
 
         {/* STEP 3: Generate & Review Course Outline */}
@@ -977,7 +997,7 @@ export function CreateWorkspaceView({
                 className="self-start sm:self-auto inline-flex items-center justify-center gap-1.5 rounded-full border border-light-outline-variant dark:border-dark-outline-variant px-3.5 py-2 sm:py-1.5 font-label text-label-md text-light-primary dark:text-dark-primary hover:bg-light-surface-container-low disabled:opacity-50 shrink-0"
               >
                 <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
-                  auto_awesome
+                  refresh
                 </span>
                 <span>{isGeneratingOutline ? 'Regenerating...' : 'Regenerate with AI'}</span>
               </button>
@@ -1013,7 +1033,7 @@ export function CreateWorkspaceView({
                   className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary px-5 py-2.5 font-label text-label-md sm:text-label-lg hover:opacity-95 disabled:opacity-45 whitespace-nowrap"
                 >
                   <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
-                    auto_awesome
+                    list_alt
                   </span>
                   <span>{isGeneratingOutline ? 'Generating outline...' : 'Generate outline with AI'}</span>
                 </button>
@@ -1189,7 +1209,7 @@ export function CreateWorkspaceView({
               className="w-full sm:w-auto shrink-0 inline-flex items-center justify-center gap-1.5 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary px-5 py-2.5 font-label text-label-md sm:text-label-lg hover:opacity-95 disabled:opacity-45 whitespace-nowrap"
             >
               <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
-                auto_awesome
+                list_alt
               </span>
               <span>{isGeneratingOutline ? 'Generating outline...' : 'Generate outline with AI'}</span>
             </button>

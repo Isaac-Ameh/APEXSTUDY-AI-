@@ -1,8 +1,10 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
-import { LearningStyle, StudyGoal, UserAccount } from '../types';
-import { APEXSTUDY_SUPPORT_WHATSAPP_URL, ApexEmblem } from '../components/ApexBrandLogo';
+import { AvatarEyeStyle, LearningStyle, StudyGoal, UserAccount } from '../types';
+import { ApexEmblem } from '../components/ApexBrandLogo';
+import { ExpressiveAvatar } from '../components/ExpressiveAvatar';
 import {
+  DAILY_GOAL_OPTIONS,
   FACULTY_OPTIONS,
   LEARNING_STYLE_OPTIONS,
   LEVEL_OPTIONS,
@@ -10,7 +12,8 @@ import {
   UNIVERSITY_QUICK_PICKS,
   getDepartmentPlaceholderForFaculty,
   getLearningStyleLabel,
-  getStudyGoalLabel,
+  getShortLevelLabel,
+  isFirstYearLevel,
 } from '../lib/onboarding';
 import { captureReferralFromUrl, normalizeClientReferralCode } from '../lib/referrals';
 import { lookupReferralCodeApi } from '../lib/api';
@@ -30,6 +33,14 @@ export interface OnboardingCompletionResult {
   studyReminderTime: string;
   studyReminderTimezone: string;
   referredByCode?: string;
+  dailyGoalMinutes?: number;
+  upcomingExam?: {
+    courseCode: string;
+    title: string;
+    examDate: string;
+  };
+  launchAction?: 'home' | 'create-workspace' | 'starter-course';
+  starterCourseId?: string;
 }
 
 interface OnboardingViewProps {
@@ -37,13 +48,13 @@ interface OnboardingViewProps {
   onComplete: (result: OnboardingCompletionResult) => Promise<void> | void;
 }
 
-const TOTAL_STEPS = 4;
+const TOTAL_INPUT_STEPS = 6;
 
-const REMINDER_PRESETS: Array<{ value: string; label: string }> = [
-  { value: '06:00', label: '6:00 AM' },
-  { value: '16:00', label: '4:00 PM' },
-  { value: '20:00', label: '8:00 PM' },
-  { value: '22:00', label: '10:00 PM' },
+const REMINDER_PRESETS: Array<{ value: string; label: string; emoji: string }> = [
+  { value: '06:00', label: '6:00 AM', emoji: '🌅' },
+  { value: '16:00', label: '4:00 PM', emoji: '☀️' },
+  { value: '20:00', label: '8:00 PM', emoji: '🌙' },
+  { value: '22:00', label: '10:00 PM', emoji: '🦉' },
 ];
 
 function formatTime12h(time24: string): string {
@@ -65,9 +76,10 @@ function detectBrowserTimezone(): string {
 
 export function OnboardingView({ user, onComplete }: OnboardingViewProps) {
   const prefersReducedMotion = useReducedMotion();
-  const [step, setStep] = useState<number>(1);
+  const [step, setStep] = useState<number>(1); // 1..6 input steps, 7 = animated personalization reveal
   const [direction, setDirection] = useState<1 | -1>(1);
   const [saving, setSaving] = useState(false);
+  const [buildStage, setBuildStage] = useState<number>(0);
 
   const initialUni =
     user.institution && user.institution !== 'University'
@@ -88,28 +100,39 @@ export function OnboardingView({ user, onComplete }: OnboardingViewProps) {
   );
   const [customFaculty, setCustomFaculty] = useState<string>(isPresetFaculty ? '' : initialFacultyRaw);
   const [department, setDepartment] = useState<string>(user.department || '');
+
   const [studyGoal, setStudyGoal] = useState<StudyGoal>(user.studyGoal || 'ace_exams');
   const [learningStyle, setLearningStyle] = useState<LearningStyle>(
     user.learningStyle || 'step_by_step'
   );
-  const [joinedWhatsApp, setJoinedWhatsApp] = useState<boolean>(Boolean(user.joinedWhatsApp));
-  const [whatsappPhone, setWhatsappPhone] = useState<string>(user.whatsappPhone || '');
+  const [dailyGoalMinutes, setDailyGoalMinutes] = useState<number>(20);
   const [studyReminderEnabled, setStudyReminderEnabled] = useState<boolean>(
-    Boolean(user.settings?.studyReminders)
+    user.settings?.studyReminders ?? true
   );
   const [studyReminderTime, setStudyReminderTime] = useState<string>(
     user.settings?.studyReminderTime || '20:00'
   );
-  const [referralCodeInput, setReferralCodeInput] = useState<string>(
-    () => user.referredByCode || captureReferralFromUrl() || ''
+
+  // Optional exam countdown & referral code
+  const [showExamDateInput, setShowExamDateInput] = useState(false);
+  const [examCourseCode, setExamCourseCode] = useState('');
+  const [examDate, setExamDate] = useState('');
+
+  const capturedReferral = useMemo(
+    () => user.referredByCode || captureReferralFromUrl() || '',
+    [user.referredByCode]
   );
+  const [showReferralInput, setShowReferralInput] = useState<boolean>(Boolean(capturedReferral));
+  const [referralCodeInput, setReferralCodeInput] = useState<string>(capturedReferral);
   const [verifiedPartnerName, setVerifiedPartnerName] = useState<string | null>(null);
-  const [browserNotifState, setBrowserNotifState] = useState<'default' | 'granted' | 'denied' | 'unsupported'>(
-    () => {
-      if (typeof window === 'undefined' || !('Notification' in window)) return 'unsupported';
-      return window.Notification.permission;
-    }
-  );
+
+  const [browserNotifState, setBrowserNotifState] = useState<
+    'default' | 'granted' | 'denied' | 'unsupported'
+  >(() => {
+    if (typeof window === 'undefined' || !('Notification' in window)) return 'unsupported';
+    return window.Notification.permission;
+  });
+
   const [stepError, setStepError] = useState<string | null>(null);
   const [agreedToLegal, setAgreedToLegal] = useState<boolean>(Boolean(user.onboardingCompleted));
   const [legalModal, setLegalModal] = useState<LegalDocTab | null>(null);
@@ -144,7 +167,49 @@ export function OnboardingView({ user, onComplete }: OnboardingViewProps) {
       ? customFaculty.trim() || 'Other'
       : selectedFacultyPreset;
 
-  const firstName = (user.fullName || 'Student').trim().split(/\s+/)[0];
+  const firstName = (user.fullName || 'Friend').trim().split(/\s+/)[0];
+  const shortLevel = getShortLevelLabel(level);
+  const is100Level = isFirstYearLevel(level);
+
+  const companionBubble = useMemo<{ text: string; eyeStyle: AvatarEyeStyle }>(() => {
+    switch (step) {
+      case 1:
+        return {
+          text: `Hey ${firstName}! Let's set up your study space in 30 seconds. First, which school do you attend?`,
+          eyeStyle: 'happy',
+        };
+      case 2:
+        return {
+          text: `Nice! Now tell me your level and faculty so we only show courses made for you.`,
+          eyeStyle: 'focused',
+        };
+      case 3:
+        return {
+          text: `Got it — ${shortLevel}! What's your main goal this semester?`,
+          eyeStyle: 'starry',
+        };
+      case 4:
+        return {
+          text: `How do you like your AI tutor to explain hard topics?`,
+          eyeStyle: 'glasses',
+        };
+      case 5:
+        return {
+          text: `Even 10 minutes a day beats overnight reading. Pick your daily target!`,
+          eyeStyle: 'wink',
+        };
+      case 6:
+        return {
+          text: `Almost done! Add an exam date or invite code if you have one, then we're ready to roll.`,
+          eyeStyle: 'happy',
+        };
+      default:
+        return {
+          text: `Putting everything together just for you, ${firstName}...`,
+          eyeStyle: 'starry',
+        };
+    }
+  }, [step, firstName, shortLevel]);
 
   const requestBrowserNotifications = async () => {
     if (typeof window === 'undefined' || !('Notification' in window)) {
@@ -160,83 +225,124 @@ export function OnboardingView({ user, onComplete }: OnboardingViewProps) {
   };
 
   const goNext = () => {
+    setStepError(null);
+    if (step === 1 && selectedUniPreset === 'Other' && !customInstitution.trim()) {
+      setStepError('Please type your university or school name to continue.');
+      return;
+    }
+    if (step === 2 && selectedFacultyPreset === 'Other' && !customFaculty.trim()) {
+      setStepError('Please type your faculty name to continue.');
+      return;
+    }
     setDirection(1);
-    setStep((s) => Math.min(TOTAL_STEPS, s + 1));
+    setStep((s) => Math.min(TOTAL_INPUT_STEPS, s + 1));
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   const goBack = () => {
+    setStepError(null);
     setDirection(-1);
     setStep((s) => Math.max(1, s - 1));
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const handleFinish = async () => {
+  const finishAndLaunchPersonalization = async () => {
     if (saving) return;
     setStepError(null);
-    const trimmedPhone = whatsappPhone.trim();
-    const digits = trimmedPhone.replace(/\D/g, '');
-    const isDummyPhone =
-      digits.length > 0 &&
-      (/^(\d)\1+$/.test(digits) ||
-        digits === '0123456789' ||
-        digits === '1234567890' ||
-        digits === '08012345678' ||
-        digits === '08000000000' ||
-        digits === '09012345678' ||
-        digits === '07012345678');
 
-    if (trimmedPhone) {
-      if (digits.length < 10 || digits.length > 15 || isDummyPhone) {
-        setStepError('Please enter a valid WhatsApp number (e.g. 0803 123 4567).');
-        return;
-      }
-    } else if (!joinedWhatsApp) {
-      setStepError(
-        'Please enter your WhatsApp number (or click "Join ApexStudy AI WhatsApp Group" above) so we can keep you connected with course updates and support.'
-      );
-      return;
-    }
     if (!agreedToLegal) {
-      setStepError('Please agree to the Terms of Service and Privacy Policy to finish creating your account.');
+      setStepError('Please tick the box below to accept the Terms and Privacy Policy.');
       return;
     }
+
     setSaving(true);
+    setDirection(1);
+    setStep(7);
+    setBuildStage(0);
+
+    const combinedStudyLevel = department.trim()
+      ? `${level} · ${department.trim()}`
+      : `${level} · ${effectiveFaculty}`;
+    const cleanExamCode = examCourseCode.trim().toUpperCase();
+
+    const payload: OnboardingCompletionResult = {
+      institution: effectiveInstitution,
+      studyLevel: combinedStudyLevel,
+      faculty: effectiveFaculty,
+      department: department.trim(),
+      studyGoal,
+      learningStyle,
+      starterCourseIds: [],
+      joinedWhatsApp: Boolean(user.joinedWhatsApp),
+      whatsappPhone: user.whatsappPhone || '',
+      studyReminderEnabled,
+      studyReminderTime,
+      studyReminderTimezone: detectBrowserTimezone(),
+      referredByCode: normalizeClientReferralCode(referralCodeInput) || undefined,
+      dailyGoalMinutes,
+      upcomingExam:
+        cleanExamCode && examDate
+          ? { courseCode: cleanExamCode, title: cleanExamCode, examDate }
+          : undefined,
+      launchAction: 'home',
+    };
+
+    // Animated step-by-step personalization sequence (Duolingo / Palas AI style)
+    const stageDelay = prefersReducedMotion ? 160 : 540;
+    await new Promise((resolve) => setTimeout(resolve, stageDelay));
+    setBuildStage(1);
+    await new Promise((resolve) => setTimeout(resolve, stageDelay));
+    setBuildStage(2);
+    await new Promise((resolve) => setTimeout(resolve, stageDelay));
+    setBuildStage(3);
+    await new Promise((resolve) => setTimeout(resolve, prefersReducedMotion ? 160 : 620));
+
     try {
-      const combinedStudyLevel = department.trim()
-        ? `${level} · ${department.trim()}`
-        : `${level} · ${effectiveFaculty}`;
-      await onComplete({
-        institution: effectiveInstitution,
-        studyLevel: combinedStudyLevel,
-        faculty: effectiveFaculty,
-        department: department.trim(),
-        studyGoal,
-        learningStyle,
-        starterCourseIds: [],
-        joinedWhatsApp,
-        whatsappPhone: trimmedPhone,
-        studyReminderEnabled,
-        studyReminderTime,
-        studyReminderTimezone: detectBrowserTimezone(),
-        referredByCode: normalizeClientReferralCode(referralCodeInput) || undefined,
-      });
+      await onComplete(payload);
     } finally {
       setSaving(false);
     }
   };
 
-  const progressPercent = (step / TOTAL_STEPS) * 100;
+  const progressPercent = step >= 7 ? 100 : (step / TOTAL_INPUT_STEPS) * 100;
+  const todayMinDate = new Date().toISOString().split('T')[0];
+
+  const personalizationSteps = [
+    {
+      label: `Setting up your ${effectiveInstitution} (${shortLevel}) space`,
+      done: buildStage >= 1,
+      active: buildStage === 0,
+    },
+    {
+      label: is100Level
+        ? 'Loading ready-made 100-level courses & PDF study tools'
+        : `Keeping your ${shortLevel} dashboard focused on your own lecture notes`,
+      done: buildStage >= 2,
+      active: buildStage === 1,
+    },
+    {
+      label: `Tuning your AI tutor to "${getLearningStyleLabel(learningStyle)}"`,
+      done: buildStage >= 3,
+      active: buildStage === 2,
+    },
+    {
+      label: `Adding you to ${effectiveInstitution} Weekly Rankings 🏆`,
+      done: buildStage >= 3,
+      active: buildStage >= 3,
+    },
+  ];
 
   return (
-    <div className="min-h-[100dvh] w-full bg-light-surface dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface flex flex-col">
-      {/* Slim Top Progress Bar */}
-      <header className="sticky top-0 z-20 bg-light-surface/95 dark:bg-dark-surface/95 backdrop-blur-sm border-b border-light-outline-variant/60 dark:border-dark-outline-variant/60">
+    <div className="min-h-[100dvh] w-full bg-white dark:bg-black text-light-on-surface dark:text-dark-on-surface flex flex-col transition-colors duration-200">
+      {/* Slim Spring-Animated Top Progress Header */}
+      <header className="sticky top-0 z-20 bg-white/95 dark:bg-black/95 backdrop-blur-md border-b border-light-outline-variant/75 dark:border-dark-outline-variant/75">
         <div className="max-w-2xl mx-auto px-4 md:px-6 h-14 flex items-center gap-3">
-          {step > 1 ? (
+          {step > 1 && step <= TOTAL_INPUT_STEPS ? (
             <button
               type="button"
               onClick={goBack}
-              aria-label="Previous step"
-              className="w-10 h-10 -ml-2 inline-flex items-center justify-center rounded-full text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container transition-colors shrink-0"
+              aria-label="Go back"
+              className="w-10 h-10 -ml-2 inline-flex items-center justify-center rounded-full text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container dark:hover:bg-dark-surface-container transition-colors shrink-0"
             >
               <span className="material-symbols-outlined text-[20px]">arrow_back</span>
             </button>
@@ -247,122 +353,172 @@ export function OnboardingView({ user, onComplete }: OnboardingViewProps) {
           )}
 
           <div
-            className="flex-1 h-2 rounded-full bg-light-surface-container-high dark:bg-dark-surface-container-high overflow-hidden"
+            className="flex-1 h-2.5 rounded-full bg-light-surface-container-high dark:bg-[#1A1A1F] overflow-hidden"
             role="progressbar"
             aria-valuemin={1}
-            aria-valuemax={TOTAL_STEPS}
-            aria-valuenow={step}
-            aria-label={`Onboarding step ${step} of ${TOTAL_STEPS}`}
+            aria-valuemax={TOTAL_INPUT_STEPS}
+            aria-valuenow={Math.min(step, TOTAL_INPUT_STEPS)}
+            aria-label={`Setup step ${Math.min(step, TOTAL_INPUT_STEPS)} of ${TOTAL_INPUT_STEPS}`}
           >
             <motion.div
               className="h-full rounded-full bg-light-primary dark:bg-dark-primary"
               initial={false}
               animate={{ scaleX: progressPercent / 100 }}
-              transition={{ duration: 0.28, ease: [0.16, 1, 0.3, 1] }}
+              transition={{ type: 'spring', stiffness: 260, damping: 28 }}
               style={{ transformOrigin: 'left center' }}
             />
           </div>
 
-          <span className="font-mono text-mono-sm tabular-nums text-light-on-surface-variant dark:text-dark-on-surface-variant shrink-0">
-            {step}/{TOTAL_STEPS}
+          <span className="font-mono text-xs tabular-nums text-light-on-surface-variant dark:text-dark-on-surface-variant shrink-0">
+            {step >= 7 ? 'Ready' : `${step}/${TOTAL_INPUT_STEPS}`}
           </span>
         </div>
       </header>
 
-      {/* Main Guided Step Content */}
-      <main className="flex-1 w-full max-w-2xl mx-auto px-4 md:px-6 py-6 md:py-10 flex flex-col">
+      {/* Main Step Stage */}
+      <main className="flex-1 w-full max-w-2xl mx-auto px-4 md:px-6 pt-6 pb-28 flex flex-col">
+        {/* Duolingo-Style Companion Bubble */}
+        {step <= TOTAL_INPUT_STEPS && (
+          <motion.div
+            key={`companion-${step}`}
+            initial={prefersReducedMotion ? false : { opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.2 }}
+            className="mb-6 flex items-center gap-3.5"
+          >
+            <motion.div
+              animate={prefersReducedMotion ? undefined : { y: [0, -3, 0] }}
+              transition={{ duration: 2.8, repeat: Infinity, ease: 'easeInOut' }}
+              className="shrink-0"
+            >
+              <ExpressiveAvatar
+                fullName={user.fullName || firstName}
+                initials={user.initials || 'AS'}
+                config={{
+                  eyeStyle: companionBubble.eyeStyle,
+                  orbStyle: 'cobalt',
+                  ringColor: 'cobalt',
+                  moodReactive: true,
+                }}
+                size="md"
+                interactive
+              />
+            </motion.div>
+            <div className="relative flex-1 rounded-2xl border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-[#0D0D10] px-4 py-3">
+              <p className="font-body text-sm md:text-[15px] text-light-on-surface dark:text-dark-on-surface leading-relaxed">
+                {companionBubble.text}
+              </p>
+            </div>
+          </motion.div>
+        )}
+
         <AnimatePresence mode="wait" initial={false}>
+          {/* STEP 1: University */}
           {step === 1 && (
             <motion.section
               key="step-1"
-              initial={prefersReducedMotion ? false : { opacity: 0, x: direction * 20 }}
+              initial={prefersReducedMotion ? false : { opacity: 0, x: direction * 28 }}
               animate={{ opacity: 1, x: 0 }}
-              exit={prefersReducedMotion ? undefined : { opacity: 0, x: direction * -20 }}
-              transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
+              exit={prefersReducedMotion ? undefined : { opacity: 0, x: direction * -28 }}
+              transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+              className="flex flex-col gap-4"
+            >
+              <h1 className="font-headline text-headline-md md:text-headline-lg text-light-on-surface dark:text-dark-on-surface text-balance">
+                Which university or school are you in?
+              </h1>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                {[...UNIVERSITY_QUICK_PICKS, 'Other'].map((uni) => {
+                  const active = selectedUniPreset === uni;
+                  return (
+                    <motion.button
+                      key={uni}
+                      type="button"
+                      whileTap={prefersReducedMotion ? undefined : { scale: 0.985 }}
+                      onClick={() => {
+                        setSelectedUniPreset(uni);
+                        setStepError(null);
+                      }}
+                      className={`min-h-[52px] px-4 py-3 rounded-xl border-2 text-left font-label text-sm transition-colors flex items-center justify-between gap-2 ${
+                        active
+                          ? 'border-light-primary dark:border-dark-primary bg-light-primary/8 dark:bg-dark-primary/15 text-light-on-surface dark:text-dark-on-surface'
+                          : 'border-light-outline-variant dark:border-dark-outline-variant bg-white dark:bg-[#0B0B0E] text-light-on-surface dark:text-dark-on-surface hover:border-light-outline'
+                      }`}
+                    >
+                      <span className="truncate">
+                        {uni === 'Other' ? 'Other university, polytechnic, or college' : uni}
+                      </span>
+                      {active && (
+                        <span className="material-symbols-outlined text-[20px] text-light-primary dark:text-dark-primary shrink-0">
+                          check_circle
+                        </span>
+                      )}
+                    </motion.button>
+                  );
+                })}
+              </div>
+
+              {selectedUniPreset === 'Other' && (
+                <motion.input
+                  initial={prefersReducedMotion ? false : { opacity: 0, y: 6 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  type="text"
+                  value={customInstitution}
+                  onChange={(e) => {
+                    setCustomInstitution(e.target.value);
+                    setStepError(null);
+                  }}
+                  placeholder="Type your school name (e.g. DELSU, UNIZIK, YABATECH)"
+                  className="min-h-[48px] w-full rounded-xl border-2 border-light-outline-variant dark:border-dark-outline-variant bg-white dark:bg-[#0B0B0E] px-4 py-3 font-body text-body-md text-light-on-surface dark:text-dark-on-surface focus:border-light-primary dark:focus:border-dark-primary focus:outline-none"
+                />
+              )}
+            </motion.section>
+          )}
+
+          {/* STEP 2: Level & Faculty */}
+          {step === 2 && (
+            <motion.section
+              key="step-2"
+              initial={prefersReducedMotion ? false : { opacity: 0, x: direction * 28 }}
+              animate={{ opacity: 1, x: 0 }}
+              exit={prefersReducedMotion ? undefined : { opacity: 0, x: direction * -28 }}
+              transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
               className="flex flex-col gap-6"
             >
-              <div className="flex flex-col gap-1.5">
-                <p className="font-label text-label-md text-[#8E4E00] dark:text-[#FFB778]">
-                  Welcome, {firstName}
-                </p>
+              <div className="flex flex-col gap-2.5">
                 <h1 className="font-headline text-headline-md md:text-headline-lg text-light-on-surface dark:text-dark-on-surface text-balance">
-                  Tell us about your studies
+                  What level are you in right now?
                 </h1>
-                <p className="font-body text-body-sm md:text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                  We use your level and faculty to tailor explanations, examples, and exam depth to your exact course load.
-                </p>
-              </div>
-
-              {/* University */}
-              <div className="flex flex-col gap-2">
-                <span className="font-label text-label-md text-light-on-surface dark:text-dark-on-surface">
-                  University
-                </span>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                  {[...UNIVERSITY_QUICK_PICKS, 'Other'].map((uni) => {
-                    const active = selectedUniPreset === uni;
-                    return (
-                      <button
-                        key={uni}
-                        type="button"
-                        onClick={() => setSelectedUniPreset(uni)}
-                        className={`min-h-[44px] px-3.5 py-2.5 rounded-DEFAULT border text-left font-label text-label-md transition-colors flex items-center justify-between gap-2 ${
-                          active
-                            ? 'border-light-primary dark:border-dark-primary bg-light-secondary-container/45 dark:bg-dark-primary-container/50 text-light-on-surface dark:text-dark-on-surface'
-                            : 'border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-low text-light-on-surface-variant dark:text-dark-on-surface-variant hover:border-light-outline'
-                        }`}
-                      >
-                        <span className="truncate">{uni === 'Other' ? 'Other university' : uni}</span>
-                        {active && (
-                          <span className="material-symbols-outlined text-[18px] text-light-primary dark:text-dark-primary shrink-0">
-                            check_circle
-                          </span>
-                        )}
-                      </button>
-                    );
-                  })}
-                </div>
-                {selectedUniPreset === 'Other' && (
-                  <input
-                    type="text"
-                    value={customInstitution}
-                    onChange={(e) => setCustomInstitution(e.target.value)}
-                    placeholder="Enter your university or polytechnic"
-                    className="mt-1 min-h-[44px] w-full rounded-DEFAULT border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container px-3.5 py-2.5 font-body text-body-md text-light-on-surface dark:text-dark-on-surface focus:border-light-primary focus:outline-none"
-                  />
-                )}
-              </div>
-
-              {/* Study Level */}
-              <div className="flex flex-col gap-2">
-                <span className="font-label text-label-md text-light-on-surface dark:text-dark-on-surface">
-                  Current level
-                </span>
-                <div className="grid grid-cols-3 sm:grid-cols-5 gap-2">
+                <div className="grid grid-cols-3 sm:grid-cols-5 gap-2.5">
                   {LEVEL_OPTIONS.map((lvl) => {
                     const active = level === lvl;
                     return (
-                      <button
+                      <motion.button
                         key={lvl}
                         type="button"
+                        whileTap={prefersReducedMotion ? undefined : { scale: 0.96 }}
                         onClick={() => setLevel(lvl)}
-                        className={`min-h-[44px] px-2.5 py-2 rounded-DEFAULT border font-label text-label-md transition-colors whitespace-nowrap ${
+                        className={`min-h-[52px] px-3 py-2.5 rounded-xl border-2 font-headline text-base transition-colors whitespace-nowrap ${
                           active
-                            ? 'border-light-primary dark:border-dark-primary bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary'
-                            : 'border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-low text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container-low'
+                            ? 'border-light-primary dark:border-dark-primary bg-light-primary dark:bg-dark-primary text-white'
+                            : 'border-light-outline-variant dark:border-dark-outline-variant bg-white dark:bg-[#0B0B0E] text-light-on-surface dark:text-dark-on-surface hover:border-light-outline'
                         }`}
                       >
                         {lvl.replace(' Level', 'L')}
-                      </button>
+                      </motion.button>
                     );
                   })}
                 </div>
+                <p className="font-body text-xs sm:text-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                  {is100Level
+                    ? 'You will get ready-made 100-level courses plus unlimited room to upload your own PDFs.'
+                    : `We will keep your ${shortLevel} dashboard focused on your own lecture PDFs and past questions (no 100-level clutter).`}
+                </p>
               </div>
 
-              {/* Faculty & Department */}
-              <div className="flex flex-col gap-2">
-                <span className="font-label text-label-md text-light-on-surface dark:text-dark-on-surface">
-                  Faculty
+              <div className="flex flex-col gap-2.5">
+                <span className="font-label text-sm text-light-on-surface dark:text-dark-on-surface">
+                  Your Faculty
                 </span>
                 <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
                   {FACULTY_OPTIONS.map((fac) => {
@@ -371,11 +527,14 @@ export function OnboardingView({ user, onComplete }: OnboardingViewProps) {
                       <button
                         key={fac}
                         type="button"
-                        onClick={() => setSelectedFacultyPreset(fac)}
-                        className={`min-h-[44px] px-3 py-2 rounded-DEFAULT border text-left font-label text-label-md transition-colors flex items-center justify-between gap-1.5 ${
+                        onClick={() => {
+                          setSelectedFacultyPreset(fac);
+                          setStepError(null);
+                        }}
+                        className={`min-h-[46px] px-3.5 py-2 rounded-xl border-2 text-left font-label text-xs sm:text-sm transition-colors flex items-center justify-between gap-1.5 ${
                           active
-                            ? 'border-light-primary dark:border-dark-primary bg-light-secondary-container/45 dark:bg-dark-primary-container/50 text-light-on-surface dark:text-dark-on-surface'
-                            : 'border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-low text-light-on-surface-variant dark:text-dark-on-surface-variant hover:border-light-outline'
+                            ? 'border-light-primary dark:border-dark-primary bg-light-primary/8 dark:bg-dark-primary/15 text-light-on-surface dark:text-dark-on-surface'
+                            : 'border-light-outline-variant dark:border-dark-outline-variant bg-white dark:bg-[#0B0B0E] text-light-on-surface-variant dark:text-dark-on-surface-variant hover:border-light-outline'
                         }`}
                       >
                         <span className="truncate">{fac}</span>
@@ -392,9 +551,12 @@ export function OnboardingView({ user, onComplete }: OnboardingViewProps) {
                   <input
                     type="text"
                     value={customFaculty}
-                    onChange={(e) => setCustomFaculty(e.target.value)}
-                    placeholder="Specify your faculty (e.g. Agriculture, Environmental Sciences)"
-                    className="mt-1 min-h-[44px] w-full rounded-DEFAULT border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container px-3.5 py-2.5 font-body text-body-md text-light-on-surface dark:text-dark-on-surface focus:border-light-primary focus:outline-none"
+                    onChange={(e) => {
+                      setCustomFaculty(e.target.value);
+                      setStepError(null);
+                    }}
+                    placeholder="Type your faculty (e.g. Agriculture, Environmental Sciences)"
+                    className="min-h-[46px] w-full rounded-xl border-2 border-light-outline-variant dark:border-dark-outline-variant bg-white dark:bg-[#0B0B0E] px-4 py-2.5 font-body text-sm text-light-on-surface dark:text-dark-on-surface focus:border-light-primary dark:focus:border-dark-primary focus:outline-none"
                   />
                 )}
               </div>
@@ -402,7 +564,7 @@ export function OnboardingView({ user, onComplete }: OnboardingViewProps) {
               <div className="flex flex-col gap-1.5">
                 <label
                   htmlFor="onboarding-department"
-                  className="font-label text-label-md text-light-on-surface dark:text-dark-on-surface"
+                  className="font-label text-sm text-light-on-surface dark:text-dark-on-surface"
                 >
                   Department{' '}
                   <span className="font-normal text-light-on-surface-variant dark:text-dark-on-surface-variant">
@@ -415,278 +577,213 @@ export function OnboardingView({ user, onComplete }: OnboardingViewProps) {
                   value={department}
                   onChange={(e) => setDepartment(e.target.value)}
                   placeholder={getDepartmentPlaceholderForFaculty(selectedFacultyPreset)}
-                  className="min-h-[44px] w-full rounded-DEFAULT border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container px-3.5 py-2.5 font-body text-body-md text-light-on-surface dark:text-dark-on-surface focus:border-light-primary focus:outline-none"
+                  className="min-h-[46px] w-full rounded-xl border-2 border-light-outline-variant dark:border-dark-outline-variant bg-white dark:bg-[#0B0B0E] px-4 py-2.5 font-body text-sm text-light-on-surface dark:text-dark-on-surface focus:border-light-primary dark:focus:border-dark-primary focus:outline-none"
                 />
               </div>
             </motion.section>
           )}
 
-          {step === 2 && (
+          {/* STEP 3: Main Semester Goal */}
+          {step === 3 && (
             <motion.section
-              key="step-2"
-              initial={prefersReducedMotion ? false : { opacity: 0, x: direction * 20 }}
+              key="step-3"
+              initial={prefersReducedMotion ? false : { opacity: 0, x: direction * 28 }}
               animate={{ opacity: 1, x: 0 }}
-              exit={prefersReducedMotion ? undefined : { opacity: 0, x: direction * -20 }}
-              transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
-              className="flex flex-col gap-5"
+              exit={prefersReducedMotion ? undefined : { opacity: 0, x: direction * -28 }}
+              transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+              className="flex flex-col gap-4"
             >
-              <div className="flex flex-col gap-1.5">
-                <p className="font-label text-label-md text-[#8E4E00] dark:text-[#FFB778]">
-                  Your semester target
-                </p>
-                <h1 className="font-headline text-headline-md md:text-headline-lg text-light-on-surface dark:text-dark-on-surface text-balance">
-                  What’s your main goal right now?
-                </h1>
-                <p className="font-body text-body-sm md:text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                  Pick the outcome that matters most—we’ll pace your study sessions around it.
-                </p>
-              </div>
+              <h1 className="font-headline text-headline-md md:text-headline-lg text-light-on-surface dark:text-dark-on-surface text-balance">
+                What is your main goal this semester?
+              </h1>
 
               <div className="flex flex-col gap-3">
                 {STUDY_GOAL_OPTIONS.map((option) => {
                   const active = studyGoal === option.id;
                   return (
-                    <button
+                    <motion.button
                       key={option.id}
                       type="button"
+                      whileTap={prefersReducedMotion ? undefined : { scale: 0.985 }}
                       onClick={() => setStudyGoal(option.id)}
-                      className={`min-h-[72px] w-full p-4 rounded-md border text-left flex items-center gap-3.5 transition-colors ${
+                      className={`p-4 rounded-2xl border-2 text-left flex items-center gap-4 transition-colors ${
                         active
-                          ? 'border-light-primary dark:border-dark-primary bg-light-secondary-container/45 dark:bg-dark-primary-container/50'
-                          : 'border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-low hover:border-light-outline'
+                          ? 'border-light-primary dark:border-dark-primary bg-light-primary/8 dark:bg-dark-primary/15'
+                          : 'border-light-outline-variant dark:border-dark-outline-variant bg-white dark:bg-[#0B0B0E] hover:border-light-outline'
                       }`}
                     >
                       <span
-                        className={`w-11 h-11 rounded-DEFAULT inline-flex items-center justify-center shrink-0 ${
+                        className={`w-11 h-11 rounded-xl inline-flex items-center justify-center shrink-0 transition-colors ${
                           active
-                            ? 'bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary'
-                            : 'bg-light-surface-container-low dark:bg-dark-surface-container text-light-primary dark:text-dark-primary'
+                            ? 'bg-light-primary dark:bg-dark-primary text-white'
+                            : 'bg-light-surface-container dark:bg-[#16161A] text-light-primary dark:text-dark-primary'
                         }`}
                       >
                         <span className="material-symbols-outlined text-[22px]" aria-hidden="true">
                           {option.icon}
                         </span>
                       </span>
-                      <div className="flex-1 min-w-0 flex flex-col gap-0.5">
-                        <span className="font-headline text-[16px] text-light-on-surface dark:text-dark-on-surface">
+                      <div className="min-w-0 flex-1">
+                        <div className="font-label text-sm sm:text-base text-light-on-surface dark:text-dark-on-surface leading-snug">
                           {option.title}
-                        </span>
-                        <span className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                        </div>
+                        <div className="font-body text-xs sm:text-sm text-light-on-surface-variant dark:text-dark-on-surface-variant mt-0.5 leading-relaxed">
                           {option.description}
-                        </span>
+                        </div>
                       </div>
-                      <span
-                        className={`material-symbols-outlined text-[22px] shrink-0 ${
-                          active
-                            ? 'text-light-primary dark:text-dark-primary'
-                            : 'text-light-outline-variant dark:text-dark-outline-variant'
-                        }`}
-                        aria-hidden="true"
-                      >
-                        {active ? 'check_circle' : 'radio_button_unchecked'}
-                      </span>
-                    </button>
+                      {active && (
+                        <span className="material-symbols-outlined text-[22px] text-light-primary dark:text-dark-primary shrink-0">
+                          check_circle
+                        </span>
+                      )}
+                    </motion.button>
                   );
                 })}
               </div>
             </motion.section>
           )}
 
-          {step === 3 && (
+          {/* STEP 4: Preferred Tutor Style */}
+          {step === 4 && (
             <motion.section
-              key="step-3"
-              initial={prefersReducedMotion ? false : { opacity: 0, x: direction * 20 }}
+              key="step-4"
+              initial={prefersReducedMotion ? false : { opacity: 0, x: direction * 28 }}
               animate={{ opacity: 1, x: 0 }}
-              exit={prefersReducedMotion ? undefined : { opacity: 0, x: direction * -20 }}
-              transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
-              className="flex flex-col gap-5"
+              exit={prefersReducedMotion ? undefined : { opacity: 0, x: direction * -28 }}
+              transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+              className="flex flex-col gap-4"
             >
-              <div className="flex flex-col gap-1.5">
-                <p className="font-label text-label-md text-[#8E4E00] dark:text-[#FFB778]">
-                  Tutor personalization
-                </p>
-                <h1 className="font-headline text-headline-md md:text-headline-lg text-light-on-surface dark:text-dark-on-surface text-balance">
-                  How do you learn best?
-                </h1>
-                <p className="font-body text-body-sm md:text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                  Your AI tutor adapts every lesson, diagram, and practice check to this style—and you can switch anytime.
-                </p>
-              </div>
+              <h1 className="font-headline text-headline-md md:text-headline-lg text-light-on-surface dark:text-dark-on-surface text-balance">
+                How should your AI tutor teach you?
+              </h1>
 
               <div className="flex flex-col gap-3">
                 {LEARNING_STYLE_OPTIONS.map((option) => {
                   const active = learningStyle === option.id;
                   return (
-                    <button
+                    <motion.button
                       key={option.id}
                       type="button"
+                      whileTap={prefersReducedMotion ? undefined : { scale: 0.985 }}
                       onClick={() => setLearningStyle(option.id)}
-                      className={`min-h-[72px] w-full p-4 rounded-md border text-left flex items-center gap-3.5 transition-colors ${
+                      className={`p-4 rounded-2xl border-2 text-left flex items-center gap-4 transition-colors ${
                         active
-                          ? 'border-light-primary dark:border-dark-primary bg-light-secondary-container/45 dark:bg-dark-primary-container/50'
-                          : 'border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-low hover:border-light-outline'
+                          ? 'border-light-primary dark:border-dark-primary bg-light-primary/8 dark:bg-dark-primary/15'
+                          : 'border-light-outline-variant dark:border-dark-outline-variant bg-white dark:bg-[#0B0B0E] hover:border-light-outline'
                       }`}
                     >
                       <span
-                        className={`w-11 h-11 rounded-DEFAULT inline-flex items-center justify-center shrink-0 ${
+                        className={`w-11 h-11 rounded-xl inline-flex items-center justify-center shrink-0 transition-colors ${
                           active
-                            ? 'bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary'
-                            : 'bg-light-surface-container-low dark:bg-dark-surface-container text-light-primary dark:text-dark-primary'
+                            ? 'bg-light-primary dark:bg-dark-primary text-white'
+                            : 'bg-light-surface-container dark:bg-[#16161A] text-light-primary dark:text-dark-primary'
                         }`}
                       >
                         <span className="material-symbols-outlined text-[22px]" aria-hidden="true">
                           {option.icon}
                         </span>
                       </span>
-                      <div className="flex-1 min-w-0 flex flex-col gap-0.5">
-                        <span className="font-headline text-[16px] text-light-on-surface dark:text-dark-on-surface">
+                      <div className="min-w-0 flex-1">
+                        <div className="font-label text-sm sm:text-base text-light-on-surface dark:text-dark-on-surface leading-snug">
                           {option.title}
-                        </span>
-                        <span className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                        </div>
+                        <div className="font-body text-xs sm:text-sm text-light-on-surface-variant dark:text-dark-on-surface-variant mt-0.5 leading-relaxed">
                           {option.description}
-                        </span>
+                        </div>
                       </div>
-                      <span
-                        className={`material-symbols-outlined text-[22px] shrink-0 ${
-                          active
-                            ? 'text-light-primary dark:text-dark-primary'
-                            : 'text-light-outline-variant dark:text-dark-outline-variant'
-                        }`}
-                        aria-hidden="true"
-                      >
-                        {active ? 'check_circle' : 'radio_button_unchecked'}
-                      </span>
-                    </button>
+                      {active && (
+                        <span className="material-symbols-outlined text-[22px] text-light-primary dark:text-dark-primary shrink-0">
+                          check_circle
+                        </span>
+                      )}
+                    </motion.button>
                   );
                 })}
               </div>
             </motion.section>
           )}
 
-          {step === 4 && (
+          {/* STEP 5: Daily Study Pace & Reminders */}
+          {step === 5 && (
             <motion.section
-              key="step-4"
-              initial={prefersReducedMotion ? false : { opacity: 0, x: direction * 20 }}
+              key="step-5"
+              initial={prefersReducedMotion ? false : { opacity: 0, x: direction * 28 }}
               animate={{ opacity: 1, x: 0 }}
-              exit={prefersReducedMotion ? undefined : { opacity: 0, x: direction * -20 }}
-              transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
+              exit={prefersReducedMotion ? undefined : { opacity: 0, x: direction * -28 }}
+              transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
               className="flex flex-col gap-6"
             >
-              <div className="flex flex-col gap-1.5">
-                <p className="font-label text-label-md text-[#8E4E00] dark:text-[#FFB778]">
-                  You’re all set, {firstName}
-                </p>
+              <div className="flex flex-col gap-3">
                 <h1 className="font-headline text-headline-md md:text-headline-lg text-light-on-surface dark:text-dark-on-surface text-balance">
-                  Join the ApexStudy AI WhatsApp community
+                  Pick your daily study target
                 </h1>
-                <p className="font-body text-body-sm md:text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                  Get new course drops, exam prep tips, past-question updates, and quick support straight from the team.
+                <p className="font-body text-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                  You can change this anytime. We also give you 1 free Streak Freeze every week just in case a day gets busy.
                 </p>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  {DAILY_GOAL_OPTIONS.map((opt) => {
+                    const active = dailyGoalMinutes === opt.minutes;
+                    return (
+                      <motion.button
+                        key={opt.minutes}
+                        type="button"
+                        whileTap={prefersReducedMotion ? undefined : { scale: 0.97 }}
+                        onClick={() => setDailyGoalMinutes(opt.minutes)}
+                        className={`min-h-[76px] p-4 rounded-2xl border-2 text-left transition-colors ${
+                          active
+                            ? 'border-light-primary dark:border-dark-primary bg-light-primary dark:bg-dark-primary text-white'
+                            : 'border-light-outline-variant dark:border-dark-outline-variant bg-white dark:bg-[#0B0B0E] text-light-on-surface dark:text-dark-on-surface hover:border-light-outline'
+                        }`}
+                      >
+                        <div className="font-headline text-xl tabular-nums">{opt.label} / day</div>
+                        <div
+                          className={`font-body text-xs mt-1 ${
+                            active
+                              ? 'text-white/85'
+                              : 'text-light-on-surface-variant dark:text-dark-on-surface-variant'
+                          }`}
+                        >
+                          {opt.tagline}
+                        </div>
+                      </motion.button>
+                    );
+                  })}
+                </div>
               </div>
 
-              {/* WhatsApp Community Invite + Optional Number */}
-              <div className="rounded-md border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-low p-5 flex flex-col gap-4">
-                <div className="flex items-start gap-3.5">
-                  <span className="w-12 h-12 rounded-full bg-light-secondary-container dark:bg-dark-surface-container text-light-primary dark:text-dark-primary inline-flex items-center justify-center shrink-0">
-                    <span className="material-symbols-outlined text-[24px]" aria-hidden="true">
-                      forum
-                    </span>
+              <div className="rounded-2xl border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-[#0B0B0E] p-4 sm:p-5 flex flex-col gap-3.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-label text-sm text-light-on-surface dark:text-dark-on-surface">
+                    When should we remind you to study?
                   </span>
-                  <div className="flex flex-col gap-1 min-w-0">
-                    <h2 className="font-headline text-headline-sm text-light-on-surface dark:text-dark-on-surface">
-                      ApexStudy AI Support &amp; Study Group
-                    </h2>
-                    <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                      Connect with other students, request courses or past questions, and reach support anytime.
-                    </p>
-                  </div>
-                </div>
-
-                <a
-                  href={APEXSTUDY_SUPPORT_WHATSAPP_URL}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  onClick={() => setJoinedWhatsApp(true)}
-                  className="min-h-[48px] w-full inline-flex items-center justify-center gap-2 rounded-full border border-light-primary dark:border-dark-primary bg-light-secondary-container/45 dark:bg-dark-primary-container/50 text-light-primary dark:text-dark-primary px-5 py-2.5 font-label text-label-lg hover:bg-light-secondary-container transition-colors"
-                >
-                  <span className="material-symbols-outlined text-[20px]" aria-hidden="true">
-                    {joinedWhatsApp ? 'check_circle' : 'open_in_new'}
-                  </span>
-                  <span>
-                    {joinedWhatsApp ? 'WhatsApp group opened · Join anytime' : 'Join ApexStudy AI WhatsApp Group'}
-                  </span>
-                </a>
-
-                <div className="pt-3 border-t border-light-outline-variant/60 dark:border-dark-outline-variant/60 flex flex-col gap-1.5">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <label
-                      htmlFor="onboarding-whatsapp"
-                      className="font-label text-label-md text-light-on-surface dark:text-dark-on-surface"
+                  {studyReminderEnabled && browserNotifState === 'default' && (
+                    <button
+                      type="button"
+                      onClick={() => void requestBrowserNotifications()}
+                      className="inline-flex items-center gap-1 font-label text-xs text-light-primary dark:text-dark-primary hover:underline"
                     >
-                      WhatsApp number
-                    </label>
-                    <span
-                      className={`font-label text-[11px] px-2 py-0.5 rounded-sm ${
-                        joinedWhatsApp
-                          ? 'bg-emerald-600/15 text-emerald-700 dark:text-emerald-300'
-                          : 'bg-light-secondary-container/70 dark:bg-dark-primary-container/60 text-light-primary dark:text-dark-primary'
-                      }`}
-                    >
-                      {joinedWhatsApp ? 'Group link opened · Optional' : 'Required (or join group above)'}
-                    </span>
-                  </div>
-                  <input
-                    id="onboarding-whatsapp"
-                    type="tel"
-                    inputMode="tel"
-                    autoComplete="tel"
-                    required={!joinedWhatsApp}
-                    value={whatsappPhone}
-                    onChange={(e) => {
-                      setWhatsappPhone(e.target.value);
-                      if (stepError) setStepError(null);
-                    }}
-                    placeholder="e.g. 0803 123 4567"
-                    className="min-h-[44px] w-full rounded-DEFAULT border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface-container px-3.5 py-2 font-body text-body-md text-light-on-surface dark:text-dark-on-surface focus:border-light-primary focus:outline-none"
-                  />
-                  <p className="font-body text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                    Used only to add you to the ApexStudy AI student community and share exam support—never shared or spammed.
-                  </p>
-                  {stepError && (
-                    <p className="font-body text-xs text-light-error dark:text-dark-error" role="alert">
-                      {stepError}
-                    </p>
+                      <span className="material-symbols-outlined text-[15px]">notifications_active</span>
+                      Turn on browser alerts
+                    </button>
                   )}
-                </div>
-              </div>
-
-              {/* Optional Daily Study Reminder Picker */}
-              <div className="rounded-md border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-low p-5 flex flex-col gap-3.5">
-                <div className="flex items-start justify-between gap-3">
-                  <div className="flex flex-col gap-0.5 min-w-0">
-                    <h2 className="font-headline text-title-md text-light-on-surface dark:text-dark-on-surface">
-                      Daily study reminder{' '}
-                      <span className="font-body text-xs font-normal text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                        (optional)
-                      </span>
-                    </h2>
-                    <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                      Pick a daily time to get a gentle study nudge—great for staying consistent before exams.
-                    </p>
-                  </div>
+                  {studyReminderEnabled && browserNotifState === 'granted' && (
+                    <span className="font-body text-xs text-emerald-600 dark:text-emerald-400">
+                      Browser alerts on · {formatTime12h(studyReminderTime)}
+                    </span>
+                  )}
                 </div>
 
                 <div className="flex flex-wrap gap-2">
                   <button
                     type="button"
                     onClick={() => setStudyReminderEnabled(false)}
-                    className={`min-h-[40px] px-3.5 py-1.5 rounded-DEFAULT border font-label text-label-md transition-colors whitespace-nowrap ${
+                    className={`min-h-[42px] px-3.5 py-2 rounded-xl border-2 font-label text-xs sm:text-sm transition-colors ${
                       !studyReminderEnabled
-                        ? 'border-light-primary dark:border-dark-primary bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary'
-                        : 'border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface-container text-light-on-surface-variant dark:text-dark-on-surface-variant hover:border-light-outline'
+                        ? 'border-light-primary dark:border-dark-primary bg-light-primary/10 dark:bg-dark-primary/15 text-light-primary dark:text-dark-primary'
+                        : 'border-light-outline-variant dark:border-dark-outline-variant bg-white dark:bg-black text-light-on-surface-variant dark:text-dark-on-surface-variant'
                     }`}
                   >
-                    Off
+                    No reminders
                   </button>
                   {REMINDER_PRESETS.map((preset) => {
                     const active = studyReminderEnabled && studyReminderTime === preset.value;
@@ -698,132 +795,156 @@ export function OnboardingView({ user, onComplete }: OnboardingViewProps) {
                           setStudyReminderEnabled(true);
                           setStudyReminderTime(preset.value);
                         }}
-                        className={`min-h-[40px] px-3.5 py-1.5 rounded-DEFAULT border font-label text-label-md transition-colors whitespace-nowrap ${
+                        className={`min-h-[42px] px-3.5 py-2 rounded-xl border-2 font-label text-xs sm:text-sm transition-colors whitespace-nowrap ${
                           active
-                            ? 'border-light-primary dark:border-dark-primary bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary'
-                            : 'border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface hover:border-light-outline'
+                            ? 'border-light-primary dark:border-dark-primary bg-light-primary/10 dark:bg-dark-primary/15 text-light-primary dark:text-dark-primary'
+                            : 'border-light-outline-variant dark:border-dark-outline-variant bg-white dark:bg-black text-light-on-surface dark:text-dark-on-surface'
                         }`}
                       >
-                        {preset.label}
+                        {preset.emoji} {preset.label}
                       </button>
                     );
                   })}
                 </div>
+              </div>
+            </motion.section>
+          )}
 
-                {studyReminderEnabled && (
-                  <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-light-outline-variant/60 dark:border-dark-outline-variant/60">
-                    <label className="flex items-center gap-2 font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                      <span>Custom time</span>
-                      <input
-                        type="time"
-                        value={studyReminderTime}
-                        onChange={(e) => {
-                          if (e.target.value) setStudyReminderTime(e.target.value);
-                        }}
-                        className="min-h-[38px] rounded-DEFAULT border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface-container px-2.5 py-1 font-mono text-body-sm text-light-on-surface dark:text-dark-on-surface focus:border-light-primary focus:outline-none"
-                      />
-                    </label>
+          {/* STEP 6: Optional Extras & Agreement */}
+          {step === 6 && (
+            <motion.section
+              key="step-6"
+              initial={prefersReducedMotion ? false : { opacity: 0, x: direction * 28 }}
+              animate={{ opacity: 1, x: 0 }}
+              exit={prefersReducedMotion ? undefined : { opacity: 0, x: direction * -28 }}
+              transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+              className="flex flex-col gap-5"
+            >
+              <h1 className="font-headline text-headline-md md:text-headline-lg text-light-on-surface dark:text-dark-on-surface text-balance">
+                You are almost set, {firstName}!
+              </h1>
 
-                    {browserNotifState === 'default' && (
-                      <button
-                        type="button"
-                        onClick={() => void requestBrowserNotifications()}
-                        className="min-h-[38px] inline-flex items-center gap-1.5 rounded-full border border-light-primary/60 dark:border-dark-primary/60 px-3.5 py-1.5 font-label text-label-sm text-light-primary dark:text-dark-primary hover:bg-light-secondary-container/40 transition-colors whitespace-nowrap"
-                      >
-                        <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
-                          notifications_active
-                        </span>
-                        <span>Allow browser alerts</span>
-                      </button>
-                    )}
-                    {browserNotifState === 'granted' && (
-                      <span className="font-body text-xs text-light-primary dark:text-dark-primary">
-                        Browser alerts enabled · Daily at {formatTime12h(studyReminderTime)}
-                      </span>
-                    )}
-                    {(browserNotifState === 'denied' || browserNotifState === 'unsupported') && (
-                      <span className="font-body text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                        Saved for {formatTime12h(studyReminderTime)} (email reminders)
-                      </span>
-                    )}
-                  </div>
-                )}
+              {/* Clean Summary Strip */}
+              <div className="rounded-2xl border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-[#0B0B0E] p-4 flex flex-col gap-2">
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm font-body text-light-on-surface dark:text-dark-on-surface">
+                  <span className="font-label">{effectiveInstitution}</span>
+                  <span className="text-light-on-surface-variant dark:text-dark-on-surface-variant">·</span>
+                  <span>{shortLevel}</span>
+                  <span className="text-light-on-surface-variant dark:text-dark-on-surface-variant">·</span>
+                  <span>{department.trim() || effectiveFaculty}</span>
+                </div>
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-body text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                  <span>{getLearningStyleLabel(learningStyle)}</span>
+                  <span>·</span>
+                  <span className="font-mono tabular-nums text-amber-600 dark:text-amber-400 font-medium">
+                    {dailyGoalMinutes} min/day goal
+                  </span>
+                </div>
               </div>
 
-              {/* Optional Ambassador / Tutorial Referral Code */}
-              <div className="rounded-md border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-low p-4 flex flex-col gap-2">
-                <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
-                  <label
-                    htmlFor="onboarding-referral-code"
-                    className="font-label text-label-md text-light-on-surface dark:text-dark-on-surface"
+              {/* Optional Collapsible Extras */}
+              <div className="flex flex-col gap-2.5">
+                <div className="rounded-2xl border border-light-outline-variant dark:border-dark-outline-variant bg-white dark:bg-[#0B0B0E] overflow-hidden">
+                  <button
+                    type="button"
+                    onClick={() => setShowExamDateInput((v) => !v)}
+                    className="w-full min-h-[50px] px-4 py-3 flex items-center justify-between gap-2 text-left"
                   >
-                    Ambassador or tutorial code{' '}
-                    <span className="font-normal text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                      (optional)
-                    </span>
-                  </label>
-                  {verifiedPartnerName && (
-                    <span className="inline-flex items-center gap-1 font-label text-xs text-light-primary dark:text-dark-primary">
-                      <span className="material-symbols-outlined text-[15px]" aria-hidden="true">
-                        verified
+                    <span className="font-label text-sm text-light-on-surface dark:text-dark-on-surface flex items-center gap-2">
+                      <span className="material-symbols-outlined text-[18px] text-light-primary dark:text-dark-primary">
+                        event
                       </span>
-                      <span>{verifiedPartnerName} · 10% off 1st upgrade</span>
+                      Got a test or exam coming up?{' '}
+                      <span className="font-body text-xs font-normal text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                        (optional)
+                      </span>
                     </span>
+                    <span className="material-symbols-outlined text-[18px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                      {showExamDateInput ? 'expand_less' : 'expand_more'}
+                    </span>
+                  </button>
+                  {showExamDateInput && (
+                    <div className="px-4 pb-4 pt-2 border-t border-light-outline-variant/60 dark:border-dark-outline-variant/60 grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div className="flex flex-col gap-1">
+                        <label
+                          htmlFor="onboarding-exam-code"
+                          className="font-label text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant"
+                        >
+                          Course code
+                        </label>
+                        <input
+                          id="onboarding-exam-code"
+                          type="text"
+                          value={examCourseCode}
+                          onChange={(e) => setExamCourseCode(e.target.value.toUpperCase())}
+                          placeholder="e.g. CSC 201 or MTH 110"
+                          className="min-h-[44px] rounded-xl border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-black px-3 py-2 font-mono text-sm uppercase text-light-on-surface dark:text-dark-on-surface focus:border-light-primary focus:outline-none"
+                        />
+                      </div>
+                      <div className="flex flex-col gap-1">
+                        <label
+                          htmlFor="onboarding-exam-date"
+                          className="font-label text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant"
+                        >
+                          Test or exam date
+                        </label>
+                        <input
+                          id="onboarding-exam-date"
+                          type="date"
+                          min={todayMinDate}
+                          value={examDate}
+                          onChange={(e) => setExamDate(e.target.value)}
+                          className="min-h-[44px] rounded-xl border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-black px-3 py-2 font-mono text-sm text-light-on-surface dark:text-dark-on-surface focus:border-light-primary focus:outline-none"
+                        />
+                      </div>
+                    </div>
                   )}
                 </div>
-                <input
-                  id="onboarding-referral-code"
-                  type="text"
-                  value={referralCodeInput}
-                  onChange={(e) => setReferralCodeInput(e.target.value.toUpperCase())}
-                  placeholder="e.g. CHISOM or BIOTUTORS (leave blank if none)"
-                  className="min-h-[42px] w-full rounded-DEFAULT border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface-container px-3.5 py-2 font-mono text-body-sm uppercase text-light-on-surface dark:text-dark-on-surface focus:border-light-primary focus:outline-none"
-                />
+
+                <div className="rounded-2xl border border-light-outline-variant dark:border-dark-outline-variant bg-white dark:bg-[#0B0B0E] overflow-hidden">
+                  <button
+                    type="button"
+                    onClick={() => setShowReferralInput((v) => !v)}
+                    className="w-full min-h-[50px] px-4 py-3 flex items-center justify-between gap-2 text-left"
+                  >
+                    <span className="font-label text-sm text-light-on-surface dark:text-dark-on-surface flex items-center gap-2">
+                      <span className="material-symbols-outlined text-[18px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                        redeem
+                      </span>
+                      Have an invite or ambassador code?{' '}
+                      <span className="font-body text-xs font-normal text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                        (optional)
+                      </span>
+                    </span>
+                    <span className="material-symbols-outlined text-[18px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                      {showReferralInput ? 'expand_less' : 'expand_more'}
+                    </span>
+                  </button>
+                  {showReferralInput && (
+                    <div className="px-4 pb-4 pt-2 border-t border-light-outline-variant/60 dark:border-dark-outline-variant/60 flex flex-col gap-1.5">
+                      <input
+                        id="onboarding-referral-code"
+                        type="text"
+                        value={referralCodeInput}
+                        onChange={(e) => setReferralCodeInput(e.target.value.toUpperCase())}
+                        placeholder="e.g. CHISOM or BIOTUTORS"
+                        className="min-h-[44px] w-full rounded-xl border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-black px-3.5 py-2 font-mono text-sm uppercase text-light-on-surface dark:text-dark-on-surface focus:border-light-primary focus:outline-none"
+                      />
+                      {verifiedPartnerName && (
+                        <span className="inline-flex items-center gap-1 font-label text-xs text-emerald-600 dark:text-emerald-400">
+                          <span className="material-symbols-outlined text-[15px]" aria-hidden="true">
+                            verified
+                          </span>
+                          <span>{verifiedPartnerName} · 10% off 1st upgrade applied</span>
+                        </span>
+                      )}
+                    </div>
+                  )}
+                </div>
               </div>
 
-              {/* Clean Summary of Personalization */}
-              <div className="rounded-md bg-light-surface-container-low dark:bg-dark-surface-container p-4 flex flex-col gap-2.5">
-                <span className="font-label text-label-md text-light-on-surface dark:text-dark-on-surface">
-                  Your study profile
-                </span>
-                <dl className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-2.5 text-body-sm font-body">
-                  <div className="flex flex-col sm:col-span-2">
-                    <dt className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                      Academic profile
-                    </dt>
-                    <dd className="text-light-on-surface dark:text-dark-on-surface font-medium">
-                      {effectiveInstitution} · {level} · {department.trim() || effectiveFaculty}
-                    </dd>
-                  </div>
-                  <div className="flex flex-col">
-                    <dt className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                      Learning style
-                    </dt>
-                    <dd className="text-light-on-surface dark:text-dark-on-surface font-medium">
-                      {getLearningStyleLabel(learningStyle)}
-                    </dd>
-                  </div>
-                  <div className="flex flex-col">
-                    <dt className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                      Main goal
-                    </dt>
-                    <dd className="text-light-on-surface dark:text-dark-on-surface font-medium">
-                      {getStudyGoalLabel(studyGoal)}
-                    </dd>
-                  </div>
-                  <div className="flex flex-col sm:col-span-2">
-                    <dt className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                      Daily study reminder
-                    </dt>
-                    <dd className="text-light-on-surface dark:text-dark-on-surface font-medium">
-                      {studyReminderEnabled ? `On · ${formatTime12h(studyReminderTime)}` : 'Off (you can enable anytime in Settings)'}
-                    </dd>
-                  </div>
-                </dl>
-              </div>
-
-              {/* Terms of Service & Privacy Policy Agreement */}
-              <div className="rounded-md border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-low p-4 flex flex-col gap-2">
+              {/* Terms Checkbox */}
+              <div className="rounded-2xl border border-light-outline-variant dark:border-dark-outline-variant bg-white dark:bg-[#0B0B0E] p-4 flex flex-col gap-2">
                 <label className="flex items-start gap-3 cursor-pointer select-none">
                   <input
                     type="checkbox"
@@ -832,9 +953,9 @@ export function OnboardingView({ user, onComplete }: OnboardingViewProps) {
                       setAgreedToLegal(e.target.checked);
                       if (stepError) setStepError(null);
                     }}
-                    className="mt-0.5 h-4 w-4 rounded border-light-outline text-light-primary focus:ring-light-primary shrink-0 accent-[#2E5C45]"
+                    className="mt-0.5 h-5 w-5 rounded border-light-outline text-light-primary focus:ring-light-primary shrink-0 accent-[#2563EB]"
                   />
-                  <span className="font-body text-xs sm:text-body-sm text-light-on-surface dark:text-dark-on-surface leading-relaxed">
+                  <span className="font-body text-xs sm:text-sm text-light-on-surface dark:text-dark-on-surface leading-relaxed">
                     I agree to the{' '}
                     <button
                       type="button"
@@ -857,57 +978,138 @@ export function OnboardingView({ user, onComplete }: OnboardingViewProps) {
                     >
                       Privacy Policy
                     </button>
-                    . (No surprise auto-debits — renew paid plans only when you want.)
+                    . (No surprise auto-debits — you only pay if you choose to upgrade.)
                   </span>
                 </label>
-                {stepError && (
-                  <p className="font-body text-xs text-light-error dark:text-dark-error" role="alert">
-                    {stepError}
-                  </p>
-                )}
+              </div>
+            </motion.section>
+          )}
+
+          {/* STEP 7: Animated Personalization Sequence */}
+          {step === 7 && (
+            <motion.section
+              key="step-7"
+              initial={prefersReducedMotion ? false : { opacity: 0, scale: 0.96 }}
+              animate={{ opacity: 1, scale: 1 }}
+              transition={{ duration: 0.28, ease: [0.16, 1, 0.3, 1] }}
+              className="flex-1 flex flex-col items-center justify-center text-center gap-6 py-8"
+            >
+              <motion.div
+                animate={
+                  prefersReducedMotion
+                    ? undefined
+                    : { scale: [1, 1.07, 1], rotate: [0, -2, 2, 0] }
+                }
+                transition={{ duration: 2, repeat: Infinity, ease: 'easeInOut' }}
+              >
+                <ExpressiveAvatar
+                  fullName={user.fullName || firstName}
+                  initials={user.initials || 'AS'}
+                  config={{
+                    eyeStyle: 'starry',
+                    orbStyle: 'cobalt',
+                    ringColor: 'cobalt',
+                    moodReactive: true,
+                  }}
+                  size="xl"
+                />
+              </motion.div>
+
+              <div className="flex flex-col gap-1.5 max-w-md">
+                <h1 className="font-headline text-headline-md md:text-headline-lg text-light-on-surface dark:text-dark-on-surface">
+                  Building your study plan, {firstName}...
+                </h1>
+                <p className="font-body text-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                  Right after this, we will give you a quick 60-second spotlight tour of every feature.
+                </p>
+              </div>
+
+              <div className="w-full max-w-md rounded-2xl border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-[#0B0B0E] p-5 flex flex-col gap-3.5 text-left">
+                {personalizationSteps.map((item, idx) => (
+                  <motion.div
+                    key={item.label}
+                    initial={prefersReducedMotion ? false : { opacity: 0, x: -10 }}
+                    animate={{ opacity: buildStage >= idx ? 1 : 0.35, x: 0 }}
+                    transition={{ duration: 0.24, delay: idx * 0.08 }}
+                    className="flex items-center gap-3"
+                  >
+                    <span
+                      className={`w-6 h-6 rounded-full inline-flex items-center justify-center shrink-0 transition-colors ${
+                        item.done
+                          ? 'bg-emerald-500 text-white'
+                          : item.active
+                            ? 'bg-light-primary dark:bg-dark-primary text-white animate-pulse'
+                            : 'bg-light-surface-container-high dark:bg-[#1C1C22] text-light-on-surface-variant'
+                      }`}
+                    >
+                      <span className="material-symbols-outlined text-[15px]">
+                        {item.done ? 'check' : 'hourglass_top'}
+                      </span>
+                    </span>
+                    <span className="font-body text-sm text-light-on-surface dark:text-dark-on-surface">
+                      {item.label}
+                    </span>
+                  </motion.div>
+                ))}
               </div>
             </motion.section>
           )}
         </AnimatePresence>
+
+        {stepError && step <= TOTAL_INPUT_STEPS && (
+          <p
+            role="alert"
+            className="mt-4 rounded-xl bg-light-error-container text-light-on-error-container px-4 py-2.5 font-body text-xs sm:text-sm"
+          >
+            {stepError}
+          </p>
+        )}
       </main>
 
-      {/* Clean Sticky Footer Action Bar */}
-      <footer className="sticky bottom-0 z-20 bg-light-surface/95 dark:bg-dark-surface/95 backdrop-blur-sm border-t border-light-outline-variant/60 dark:border-dark-outline-variant/60 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
-        <div className="max-w-2xl mx-auto px-4 md:px-6 pt-3 flex items-center justify-between gap-3">
-          <span className="font-body text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
-            {step === TOTAL_STEPS ? 'You can update these anytime in Settings.' : 'Takes under a minute'}
-          </span>
+      {/* Comfortable Thumb-Zone Bottom CTA Bar */}
+      {step <= TOTAL_INPUT_STEPS && (
+        <div className="fixed bottom-0 inset-x-0 z-20 bg-white/95 dark:bg-black/95 backdrop-blur-md border-t border-light-outline-variant/75 dark:border-dark-outline-variant/75 pb-[env(safe-area-inset-bottom)]">
+          <div className="max-w-2xl mx-auto px-4 md:px-6 py-3 flex items-center justify-between gap-3">
+            {step > 1 ? (
+              <button
+                type="button"
+                onClick={goBack}
+                className="min-h-[48px] px-4 rounded-full border border-light-outline-variant dark:border-dark-outline-variant font-label text-sm text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container-low dark:hover:bg-[#141418] transition-colors"
+              >
+                Back
+              </button>
+            ) : (
+              <div />
+            )}
 
-          {step < TOTAL_STEPS ? (
-            <button
-              type="button"
-              onClick={goNext}
-              className="min-h-[46px] px-6 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-lg hover:bg-light-primary-container transition-colors inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0"
-            >
-              <span>Continue</span>
-              <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
-                arrow_forward
-              </span>
-            </button>
-          ) : (
-            <button
-              type="button"
-              disabled={saving}
-              onClick={handleFinish}
-              className="min-h-[46px] px-6 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-lg hover:bg-light-primary-container transition-colors inline-flex items-center justify-center gap-2 whitespace-nowrap shrink-0 disabled:opacity-60"
-            >
-              <span>{saving ? 'Saving your profile...' : 'Go to my dashboard'}</span>
-              {!saving && (
-                <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
-                  arrow_forward
-                </span>
-              )}
-            </button>
-          )}
+            {step < TOTAL_INPUT_STEPS ? (
+              <motion.button
+                type="button"
+                whileTap={prefersReducedMotion ? undefined : { scale: 0.98 }}
+                onClick={goNext}
+                className="flex-1 sm:flex-initial sm:min-w-[210px] min-h-[48px] px-6 rounded-full bg-light-primary dark:bg-dark-primary text-white font-label text-sm sm:text-base inline-flex items-center justify-center gap-2 hover:opacity-95 transition-opacity"
+              >
+                <span>Continue</span>
+                <span className="material-symbols-outlined text-[19px]">arrow_forward</span>
+              </motion.button>
+            ) : (
+              <motion.button
+                type="button"
+                disabled={saving}
+                whileTap={prefersReducedMotion ? undefined : { scale: 0.98 }}
+                onClick={() => void finishAndLaunchPersonalization()}
+                className="flex-1 sm:flex-initial sm:min-w-[230px] min-h-[48px] px-6 rounded-full bg-light-primary dark:bg-dark-primary text-white font-label text-sm sm:text-base inline-flex items-center justify-center gap-2 hover:opacity-95 transition-opacity disabled:opacity-60"
+              >
+                <span>Build My Study Plan</span>
+                <span className="material-symbols-outlined text-[19px]">arrow_forward</span>
+              </motion.button>
+            )}
+          </div>
         </div>
-      </footer>
+      )}
+
       <LegalModal
-        open={legalModal !== null}
+        open={Boolean(legalModal)}
         initialTab={legalModal || 'terms'}
         onClose={() => setLegalModal(null)}
       />

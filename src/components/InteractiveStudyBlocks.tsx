@@ -197,7 +197,7 @@ export function QuickCheckBlock({ payload }: { payload: QuizCheckPayload }) {
       {theoryMode && q.reasonNote && (
         <p className="rounded-DEFAULT bg-light-surface-container-low dark:bg-dark-surface-container border border-light-outline-variant/60 dark:border-dark-outline-variant/60 px-3 py-2 font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant flex items-start gap-2">
           <span className="material-symbols-outlined text-[16px] text-light-secondary dark:text-dark-secondary mt-0.5 shrink-0" aria-hidden="true">
-            psychology
+            lightbulb
           </span>
           <span><InlineRichText text={q.reasonNote} /></span>
         </p>
@@ -743,7 +743,7 @@ export function CaseBriefBlock({ payload }: { payload: CaseBriefPayload }) {
             }`}
           >
             <span className="material-symbols-outlined text-[15px]" aria-hidden="true">
-              {recallMode ? 'visibility' : 'psychology_alt'}
+              {recallMode ? 'visibility' : 'visibility_off'}
             </span>
             <span>{recallMode ? 'Show all' : 'Self-test recall'}</span>
           </button>

@@ -83,6 +83,21 @@ import {
   handleAdminUpsertCuratedVideo,
   handleSuggestTopicVideos,
 } from './videoService.js';
+import {
+  handleAdminListCourseRequests,
+  handleBroadcastV2UpdateEmail,
+  handleCloneSharedSpace,
+  handleCreateSharedSpace,
+  handleGenerateFlashcards,
+  handleGetLeaderboard,
+  handleGetNotifications,
+  handleGetSharedSpace,
+  handleGetV2BroadcastStatus,
+  handleMarkNotificationsRead,
+  handleSubmitCourseRequest,
+  handleSyncLeaderboard,
+  settlePreviousWeekTop3ProRewards,
+} from './wave3Router.js';
 import { clerkMiddleware } from '@clerk/express';
 
 function sanitizeClerkKey(raw: string | undefined, expectedPrefixes: string[]): string | null {
@@ -683,6 +698,26 @@ app.get('/api/videos/suggest', handleSuggestTopicVideos);
 app.get('/api/admin/videos', handleAdminListCuratedVideos);
 app.post('/api/admin/videos', handleAdminUpsertCuratedVideo);
 app.delete('/api/admin/videos/:id', handleAdminDeleteCuratedVideo);
+
+// Wave 3 & V2: Smart Flashcards, Full-School Weekly Leaderboard, Top-3 Pro Rewards, Notifications & Course Requests
+app.post('/api/flashcards/generate', handleGenerateFlashcards);
+app.post('/api/leaderboard/sync', handleSyncLeaderboard);
+app.get('/api/leaderboard', handleGetLeaderboard);
+app.post('/api/shared-spaces', handleCreateSharedSpace);
+app.get('/api/shared-spaces/:code', handleGetSharedSpace);
+app.post('/api/shared-spaces/:code/clone', handleCloneSharedSpace);
+app.get('/api/notifications', handleGetNotifications);
+app.post('/api/notifications/read', handleMarkNotificationsRead);
+app.post('/api/course-requests', handleSubmitCourseRequest);
+app.get('/api/admin/course-requests', handleAdminListCourseRequests);
+app.get('/api/admin/broadcast-v2-update/status', handleGetV2BroadcastStatus);
+app.post('/api/admin/broadcast-v2-update', handleBroadcastV2UpdateEmail);
+
+// Automatic Monday Top-3 Free Pro settlement check (idempotent across restarts)
+void settlePreviousWeekTop3ProRewards().catch(() => undefined);
+setInterval(() => {
+  void settlePreviousWeekTop3ProRewards().catch(() => undefined);
+}, 60 * 60 * 1000).unref();
 
 // 1. Extract & validate uploaded material
 app.post('/api/materials/extract', async (req, res) => {

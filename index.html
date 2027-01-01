@@ -13,7 +13,7 @@
       content="ApexStudy AI, personalized AI tutor, university tutor, guided tutoring, AI teacher, step-by-step understanding, quiz practice exam, study to your apex, Nigerian university study app"
     />
     <meta name="robots" content="index, follow" />
-    <meta name="theme-color" content="#FBF9F5" />
+    <meta name="theme-color" content="#FFFFFF" />
     <link rel="canonical" href="https://apexstudyai.com.ng/" />
 
     <!-- Synchronous Pre-Paint Theme Resolver (Prevents Light/Dark Flash) -->
@@ -30,7 +30,7 @@
           root.classList.toggle('dark', isDark);
           root.style.colorScheme = isDark ? 'dark' : 'light';
           var meta = document.querySelector('meta[name="theme-color"]');
-          if (meta) meta.setAttribute('content', isDark ? '#111513' : '#FBF9F5');
+          if (meta) meta.setAttribute('content', isDark ? '#000000' : '#FFFFFF');
         } catch (e) {}
       })();
     </script>
@@ -38,24 +38,20 @@
     <!-- Instant Pre-Hydration Branded Preloader Styles -->
     <style>
       :root {
-        --apex-boot-bg: #FBF9F5;
-        --apex-boot-ink: #0E1B16;
-        --apex-boot-muted: #404945;
-        --apex-boot-peak: #003629;
-        --apex-boot-amber: #C87D32;
-        --apex-boot-track: rgba(0, 54, 41, 0.12);
-        --apex-boot-glow-a: rgba(214, 140, 59, 0.12);
-        --apex-boot-glow-b: rgba(14, 107, 82, 0.10);
+        --apex-boot-bg: #FFFFFF;
+        --apex-boot-ink: #09090B;
+        --apex-boot-muted: #71717A;
+        --apex-boot-tile: #09090B;
+        --apex-boot-mark: #FFFFFF;
+        --apex-boot-track: #E4E4E7;
       }
       html.dark {
-        --apex-boot-bg: #111513;
-        --apex-boot-ink: #F4F2ED;
-        --apex-boot-muted: #B4BDB8;
-        --apex-boot-peak: #9ED1BD;
-        --apex-boot-amber: #E59B4C;
-        --apex-boot-track: rgba(158, 209, 189, 0.16);
-        --apex-boot-glow-a: rgba(255, 183, 120, 0.08);
-        --apex-boot-glow-b: rgba(158, 209, 189, 0.09);
+        --apex-boot-bg: #000000;
+        --apex-boot-ink: #FFFFFF;
+        --apex-boot-muted: #A1A1AA;
+        --apex-boot-tile: #FFFFFF;
+        --apex-boot-mark: #000000;
+        --apex-boot-track: #27272A;
       }
       #apex-preloader {
         position: fixed;
@@ -68,9 +64,6 @@
         justify-content: center;
         padding: 24px;
         background-color: var(--apex-boot-bg);
-        background-image:
-          radial-gradient(520px circle at 22% 18%, var(--apex-boot-glow-a), transparent 68%),
-          radial-gradient(540px circle at 82% 78%, var(--apex-boot-glow-b), transparent 68%);
         color: var(--apex-boot-ink);
         font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
         user-select: none;
@@ -83,45 +76,38 @@
         gap: 14px;
       }
       .apex-boot-svg {
-        width: 58px;
-        height: 58px;
+        width: 52px;
+        height: 52px;
         flex-shrink: 0;
       }
-      .apex-boot-peak {
-        fill: var(--apex-boot-peak);
+      .apex-boot-tile {
+        fill: var(--apex-boot-tile);
         transform-origin: 32px 32px;
-        animation: apexPeakIn 0.55s cubic-bezier(0.16, 1, 0.3, 1) both;
+        animation: apexPeakIn 0.45s cubic-bezier(0.16, 1, 0.3, 1) both;
       }
-      .apex-boot-diamond {
-        fill: var(--apex-boot-amber);
-        transform-origin: 32px 45px;
-        animation: apexDiamondIn 0.45s cubic-bezier(0.16, 1, 0.3, 1) 0.16s both;
-      }
-      .apex-boot-star {
-        fill: var(--apex-boot-amber);
-        transform-origin: 44.5px 14.5px;
-        animation:
-          apexStarIn 0.45s cubic-bezier(0.16, 1, 0.3, 1) 0.28s both,
-          apexStarPulse 2.4s ease-in-out 0.8s infinite;
+      .apex-boot-peak {
+        fill: var(--apex-boot-mark);
+        transform-origin: 32px 32px;
+        animation: apexPeakIn 0.52s cubic-bezier(0.16, 1, 0.3, 1) 0.1s both;
       }
       .apex-boot-wordmark {
-        font-size: clamp(28px, 6.2vw, 40px);
+        font-size: clamp(26px, 6vw, 38px);
         line-height: 1;
         letter-spacing: -0.025em;
         white-space: nowrap;
         margin: 0;
-        animation: apexWordmarkIn 0.5s cubic-bezier(0.16, 1, 0.3, 1) 0.18s both;
+        animation: apexWordmarkIn 0.5s cubic-bezier(0.16, 1, 0.3, 1) 0.16s both;
       }
       .apex-boot-wordmark .w-bold { font-weight: 700; }
-      .apex-boot-wordmark .w-reg { font-weight: 400; }
-      .apex-boot-wordmark .w-ai { font-weight: 700; color: var(--apex-boot-amber); }
+      .apex-boot-wordmark .w-reg { font-weight: 500; }
+      .apex-boot-wordmark .w-ai { font-weight: 500; color: var(--apex-boot-muted); }
       .apex-boot-meta {
         margin-top: 18px;
         display: flex;
         flex-direction: column;
         align-items: center;
         gap: 12px;
-        animation: apexFadeUp 0.45s cubic-bezier(0.16, 1, 0.3, 1) 0.28s both;
+        animation: apexFadeUp 0.45s cubic-bezier(0.16, 1, 0.3, 1) 0.26s both;
       }
       .apex-boot-caption {
         margin: 0;
@@ -143,24 +129,12 @@
         inset: 0 auto 0 0;
         width: 56%;
         border-radius: 9999px;
-        background: linear-gradient(90deg, var(--apex-boot-peak), var(--apex-boot-amber));
+        background: var(--apex-boot-ink);
         animation: apexShimmer 1.35s cubic-bezier(0.4, 0, 0.2, 1) infinite;
       }
       @keyframes apexPeakIn {
-        from { opacity: 0; transform: translateY(8px) scale(0.82); }
+        from { opacity: 0; transform: translateY(6px) scale(0.88); }
         to { opacity: 1; transform: translateY(0) scale(1); }
-      }
-      @keyframes apexDiamondIn {
-        from { opacity: 0; transform: scale(0.4); }
-        to { opacity: 1; transform: scale(1); }
-      }
-      @keyframes apexStarIn {
-        from { opacity: 0; transform: scale(0.25) rotate(-45deg); }
-        to { opacity: 1; transform: scale(1) rotate(0deg); }
-      }
-      @keyframes apexStarPulse {
-        0%, 100% { opacity: 1; transform: scale(1); }
-        50% { opacity: 0.72; transform: scale(0.88); }
       }
       @keyframes apexWordmarkIn {
         from { opacity: 0; transform: translateX(-10px); }
@@ -175,9 +149,8 @@
         100% { transform: translateX(240%); }
       }
       @media (prefers-reduced-motion: reduce) {
+        .apex-boot-tile,
         .apex-boot-peak,
-        .apex-boot-diamond,
-        .apex-boot-star,
         .apex-boot-wordmark,
         .apex-boot-meta,
         .apex-boot-bar-fill {
@@ -189,14 +162,17 @@
       }
     </style>
 
-    <!-- High-Resolution Favicons & App Icons (Google Search, Mobile, Desktop) -->
+    <!-- High-Resolution Favicons & PWA App Icons (Android, iOS Safari, Desktop) -->
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="apple-mobile-web-app-title" content="ApexStudy" />
     <link rel="shortcut icon" href="/favicon.ico" />
     <link rel="icon" type="image/x-icon" href="/favicon.ico" />
-    <link rel="icon" type="image/png" sizes="192x192" href="/favicon.png" />
-    <link rel="icon" type="image/png" sizes="512x512" href="/logo.png" />
+    <link rel="icon" type="image/png" sizes="192x192" href="/pwa-192x192.png" />
+    <link rel="icon" type="image/png" sizes="512x512" href="/pwa-512x512.png" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <link rel="apple-touch-icon" sizes="180x180" href="/logo.png" />
-    <link rel="manifest" href="/site.webmanifest" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
 
     <!-- Open Graph (WhatsApp, Facebook, LinkedIn) -->
     <meta property="og:type" content="website" />
@@ -206,7 +182,7 @@
     <meta property="og:title" content="ApexStudy AI — Personalized AI Tutor & University Exam Prep" />
     <meta
       property="og:description"
-      content="Study to your apex with personalized step-by-step AI tutoring, curated university courses, personal PDF study spaces, and timed practice exams."
+      content="Study smarter with step-by-step AI tutoring, ready-made university courses, personal PDF study spaces, and timed practice exams."
     />
     <meta property="og:image" content="https://apexstudyai.com.ng/og-image.jpg" />
     <meta property="og:image:secure_url" content="https://apexstudyai.com.ng/og-image.jpg" />
@@ -221,7 +197,7 @@
     <meta name="twitter:title" content="ApexStudy AI — Personalized AI Tutor & University Exam Prep" />
     <meta
       name="twitter:description"
-      content="Study to your apex with personalized step-by-step AI tutoring, curated university courses, and timed practice exams."
+      content="Study smarter with step-by-step AI tutoring, ready-made university courses, and timed practice exams."
     />
     <meta name="twitter:image" content="https://apexstudyai.com.ng/og-image.jpg" />
     <meta name="twitter:image:alt" content="ApexStudy AI — Personalized AI Tutor & University Exam Prep" />
@@ -266,7 +242,7 @@
             "applicationCategory": "EducationalApplication",
             "operatingSystem": "Web, iOS, Android",
             "inLanguage": "en-NG",
-            "description": "University course and exam prep platform featuring a personalized AI teacher, step-by-step guided tutoring from lecture PDFs and curated courses, timed quiz practice exams, and diagnostic review.",
+            "description": "University course and exam prep platform featuring a personalized AI teacher, step-by-step guided tutoring from lecture PDFs and ready-made courses, timed quiz practice exams, and quick revision.",
             "publisher": {
               "@id": "https://apexstudyai.com.ng/#organization"
             },
@@ -303,18 +279,14 @@
             xmlns="http://www.w3.org/2000/svg"
             aria-hidden="true"
           >
+            <rect class="apex-boot-tile" x="4" y="4" width="56" height="56" rx="14" />
             <path
               class="apex-boot-peak"
-              d="M32 9L38.4 20.8L41.6 16.2L55 52H44.6L32 29.2L19.4 52H9L22.4 18.6L25.6 22.8L32 9ZM32 18.5L25.2 31.2L22.8 27.6L15.4 46.8H19.8L32 24.4L44.2 46.8H48.6L40.8 26.2L38.2 30.2L32 18.5Z"
-              fill-rule="evenodd"
+              d="M32 15L49 48H40.2L32 31.2L23.8 48H15L32 15Z"
             />
             <path
-              class="apex-boot-diamond"
-              d="M32 37.5L37.5 45L32 52.5L26.5 45L32 37.5Z"
-            />
-            <path
-              class="apex-boot-star"
-              d="M44.5 9.5L45.8 13.2L49.5 14.5L45.8 15.8L44.5 19.5L43.2 15.8L39.5 14.5L43.2 13.2L44.5 9.5Z"
+              class="apex-boot-peak"
+              d="M27.4 42.5H36.6L34.3 37.6H29.7L27.4 42.5Z"
             />
           </svg>
           <p class="apex-boot-wordmark">
@@ -334,7 +306,7 @@
       <div style="max-width: 720px; margin: 40px auto; padding: 24px; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;">
         <h1>ApexStudy AI — Study any university course. Master every exam.</h1>
         <p>
-          ApexStudy AI is an academic learning platform built for university students. Upload your lecture PDFs, slides, and past questions—or pick from curated university courses—to learn through visual slides, drill timed Objective and Theory exams, and close every weak topic.
+          ApexStudy AI is a study platform built for university students. Upload your lecture PDFs, slides, and past questions—or pick from ready-made university courses—to learn through visual slides, practice timed Objective and Theory exams, and fix every weak topic.
         </p>
         <p>Please enable JavaScript to open ApexStudy AI.</p>
         <p><a href="/privacy">Privacy Policy</a> · <a href="/terms">Terms of Service</a> · hello@apexstudyai.com.ng</p>

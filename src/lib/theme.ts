@@ -34,7 +34,7 @@ export function applyThemeToDom(theme: ThemeMode): void {
 
   const themeMeta = document.querySelector('meta[name="theme-color"]');
   if (themeMeta) {
-    themeMeta.setAttribute('content', isDark ? '#111513' : '#FBF9F5');
+    themeMeta.setAttribute('content', isDark ? '#000000' : '#FFFFFF');
   }
 }
 
@@ -50,6 +50,22 @@ export function setUserThemePreference(theme: ThemeMode): void {
   if (typeof window !== 'undefined') {
     window.dispatchEvent(new CustomEvent<ThemeMode>(THEME_CHANGE_EVENT, { detail: theme }));
   }
+}
+
+export function clearUserThemePreference(): ThemeMode {
+  if (typeof window !== 'undefined') {
+    try {
+      window.localStorage.removeItem(THEME_STORAGE_KEY);
+    } catch {
+      // Ignore storage access failures
+    }
+  }
+  const system = getSystemTheme();
+  applyThemeToDom(system);
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent<ThemeMode>(THEME_CHANGE_EVENT, { detail: system }));
+  }
+  return system;
 }
 
 export function useThemeSync() {

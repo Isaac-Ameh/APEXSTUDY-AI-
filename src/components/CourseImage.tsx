@@ -20,7 +20,7 @@ function getCourseIcon(code: string): string {
 export function CourseImage({ src, alt, code, className = 'w-full h-36 object-cover' }: CourseImageProps) {
   const [failed, setFailed] = useState(false);
 
-  if (failed || !src) {
+  if (failed || !src || !src.trim()) {
     return (
       <div
         className={`${className} relative overflow-hidden bg-gradient-to-br from-light-surface-variant via-light-surface-container to-light-secondary-container/40 dark:from-dark-surface-variant dark:via-dark-surface-container dark:to-dark-secondary-container/30 flex flex-col items-center justify-center gap-1.5 text-light-primary dark:text-dark-primary border-b border-light-outline-variant/40 dark:border-dark-outline-variant/40`}

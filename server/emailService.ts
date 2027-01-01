@@ -381,37 +381,159 @@ export async function sendStudyReminderEmail(params: {
   toEmail: string;
   studentName?: string;
   reminderTime: string;
+  streakDays?: number;
+  activeCourseCode?: string;
 }): Promise<boolean> {
   const firstName = (params.studentName || 'Student').trim().split(/\s+/)[0] || 'Student';
   const safeFirstName = escapeEmailHtml(firstName);
   const appUrl = getPublicAppUrl();
   const replyTo = getFounderReplyToEmail();
   const timeLabel = formatReminderTime12h(params.reminderTime);
+  const courseCode = (params.activeCourseCode || '').trim();
+  const safeCourse = courseCode ? escapeEmailHtml(courseCode) : '';
+  const streak = typeof params.streakDays === 'number' && params.streakDays > 0 ? params.streakDays : 0;
 
-  const subject = `Time for your ${timeLabel} study session, ${firstName}`;
+  // Rotate warm, friendly, Duolingo-style campus nudges by day-of-year so students never get stale copy
+  const daySeed = Math.floor(Date.now() / 86_400_000);
+  const variants = [
+    {
+      subject:
+        streak > 0
+          ? `🔥 Don't lose your ${streak}-day streak, ${firstName}!`
+          : courseCode
+            ? `📚 Quick 10 mins on ${courseCode}, ${firstName}?`
+            : `⏰ Your ${timeLabel} study time is here, ${firstName}!`,
+      headline:
+        streak > 0
+          ? `🔥 Protect your ${streak}-day streak, ${safeFirstName}!`
+          : `✨ Ready for a quick 10-minute study win, ${safeFirstName}?`,
+      body: safeCourse
+        ? `Your <strong>${safeCourse}</strong> Study Space is waiting right where you stopped. One short lesson or 5-question quiz at <strong>${escapeEmailHtml(timeLabel)}</strong> keeps you ahead of class and earns you XP for your school rankings 🏆`
+        : `You picked <strong>${escapeEmailHtml(timeLabel)}</strong> as your study time. Even 10 minutes of flashcards or one quick topic recap keeps your streak glowing and moves you up your school leaderboard 🚀`,
+      cta: safeCourse ? `Continue ${safeCourse} →` : 'Start 10-Min Study →',
+    },
+    {
+      subject: courseCode
+        ? `⚡ Quick ${courseCode} drill before tonight ends, ${firstName}!`
+        : `🏆 Your classmates are earning XP today, ${firstName}!`,
+      headline: `Small daily wins beat last-minute exam rush 💪`,
+      body: safeCourse
+        ? `Jump into <strong>${safeCourse}</strong> for 10 quick minutes — review one key topic or flip a few flashcards so it sticks before your next test or exam 🧠`
+        : `Ten focused minutes at <strong>${escapeEmailHtml(timeLabel)}</strong> locks in your daily goal, keeps your streak alive, and brings you closer to Top 3 (3 free days of Pro every Monday!) 🏆`,
+      cta: 'Lock In Today’s Goal →',
+    },
+    {
+      subject:
+        streak >= 3
+          ? `🔥 ${streak} days in a row! Keep going, ${firstName}`
+          : `👋 Missed you today, ${firstName} — quick study check-in?`,
+      headline:
+        streak >= 3
+          ? `🔥 ${streak} days straight — you're on fire, ${safeFirstName}!`
+          : `Your notes are ready whenever you are, ${safeFirstName} 📖`,
+      body: `Studying a little every day beats reading overnight before exams. Open ApexStudy AI, finish one short topic check, and watch your XP climb!`,
+      cta: 'Open ApexStudy AI →',
+    },
+  ];
+
+  const chosen = variants[daySeed % variants.length];
+  const streakPillHtml =
+    streak > 0
+      ? `<div style="display: inline-block; background: #FEF3C7; color: #B45309; font-size: 12px; font-weight: 700; padding: 4px 10px; border-radius: 999px; margin-bottom: 12px;">🔥 ${streak}-Day Study Streak Active</div>`
+      : '';
+
   const html = `
-    <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 540px; margin: 0 auto; padding: 24px; color: #191C1A; background: #FAF8F2; border-radius: 14px; border: 1px solid #E1E0D6;">
-      <div style="font-size: 13px; font-weight: 600; color: #1B4332; margin-bottom: 8px;">ApexStudy AI · Daily Study Reminder</div>
-      <h1 style="margin: 0 0 10px 0; font-size: 20px; color: #191C1A;">Ready for 15 focused minutes, ${safeFirstName}?</h1>
-      <p style="margin: 0 0 16px 0; font-size: 14px; line-height: 1.6; color: #3F4942;">
-        You scheduled your daily ApexStudy reminder for <strong>${escapeEmailHtml(timeLabel)}</strong>. Even one quick topic recap or 5-question check keeps exam stress low.
-      </p>
-      <a href="${escapeEmailHtml(appUrl)}" style="display: inline-block; background: #1B4332; color: #FFFFFF; text-decoration: none; font-weight: 600; font-size: 14px; padding: 11px 20px; border-radius: 999px;">
-        Continue Studying →
-      </a>
-      <p style="margin: 18px 0 0 0; font-size: 12px; color: #6B726D;">
-        You can change your reminder time or turn reminders off anytime in Settings → Preferences.
+    <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 540px; margin: 0 auto; padding: 24px; color: #09090B; background: #FFFFFF; border-radius: 16px; border: 1px solid #E4E4E7;">
+      <div style="font-size: 12px; font-weight: 700; color: #09090B; letter-spacing: 0.04em; margin-bottom: 10px;">APEXSTUDY AI · DAILY STUDY CHECK-IN</div>
+      ${streakPillHtml}
+      <div style="background: #FAFAFA; border: 1px solid #E4E4E7; border-radius: 12px; padding: 20px;">
+        <h1 style="margin: 0 0 10px 0; font-size: 20px; line-height: 1.3; color: #09090B;">${chosen.headline}</h1>
+        <p style="margin: 0 0 18px 0; font-size: 14px; line-height: 1.65; color: #3F3F46;">
+          ${chosen.body}
+        </p>
+        <a href="${escapeEmailHtml(appUrl)}" style="display: inline-block; background: #09090B; color: #FFFFFF; text-decoration: none; font-weight: 600; font-size: 14px; padding: 11px 22px; border-radius: 999px;">
+          ${chosen.cta}
+        </a>
+      </div>
+      <p style="margin: 16px 0 0 0; font-size: 12px; color: #71717A;">
+        You can change your reminder time or turn off emails anytime in Settings → Study &amp; Reminders.
       </p>
     </div>
   `.trim();
 
   const text = [
-    `Hi ${firstName},`,
+    `Hi ${firstName}!`,
     '',
-    `It's ${timeLabel} — time for your ApexStudy AI study session!`,
-    `Continue studying: ${appUrl}`,
+    streak > 0 ? `🔥 Your ${streak}-day study streak is active!` : `⏰ It's ${timeLabel} — time for a quick ApexStudy AI check-in!`,
+    courseCode
+      ? `Pick up ${courseCode} for 10 focused minutes and earn XP: ${appUrl}`
+      : `Lock in 10 focused minutes, protect your streak, and climb your school leaderboard: ${appUrl}`,
     '',
-    'You can change your reminder time or turn reminders off anytime in Settings -> Preferences.',
+    'Adjust your reminder time or turn emails off anytime in Settings -> Study & Reminders.',
+  ].join('\n');
+
+  return sendResendEmail({
+    to: params.toEmail,
+    subject: chosen.subject,
+    html,
+    text,
+    replyTo,
+  });
+}
+
+export async function sendWeeklyTop3ProRewardEmail(params: {
+  toEmail: string;
+  studentName?: string;
+  institution: string;
+  rank: number;
+  weeklyXp: number;
+  expiresAtLabel: string;
+  alreadyPlus?: boolean;
+}): Promise<boolean> {
+  const firstName = (params.studentName || 'Friend').trim().split(/\s+/)[0] || 'Friend';
+  const safeFirstName = escapeEmailHtml(firstName);
+  const safeSchool = escapeEmailHtml(params.institution || 'your school');
+  const safeExpiry = escapeEmailHtml(params.expiresAtLabel);
+  const appUrl = getPublicAppUrl();
+  const replyTo = getFounderReplyToEmail();
+  const medal = params.rank === 1 ? '🥇' : params.rank === 2 ? '🥈' : '🥉';
+
+  const subject = `${medal} Congrats ${firstName}! You finished #${params.rank} at ${params.institution} — 3 FREE days of Pro unlocked 🏆`;
+  const rewardParagraph = params.alreadyPlus
+    ? `Because you're already on ApexStudy Plus, your Plus plan stays untouched — and we've added a Top 3 Campus Champion celebration to your account! 🌟`
+    : `As a reward for finishing in the Top 3 at <strong>${safeSchool}</strong>, we just unlocked <strong>3 FREE days of ApexStudy Pro</strong> on your account (active until <strong>${safeExpiry}</strong>) — more daily AI messages, up to 10 Study Spaces, and deeper exam practice! 🚀`;
+
+  const html = `
+    <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 560px; margin: 0 auto; padding: 24px; color: #09090B; background: #FFFFFF; border-radius: 16px; border: 1px solid #E4E4E7;">
+      <div style="font-size: 12px; font-weight: 700; color: #09090B; letter-spacing: 0.04em; margin-bottom: 10px;">APEXSTUDY AI · WEEKLY CAMPUS CHAMPIONS</div>
+      <div style="display: inline-block; background: #F4F4F5; color: #09090B; border: 1px solid #E4E4E7; font-size: 12px; font-weight: 700; padding: 4px 12px; border-radius: 999px; margin-bottom: 12px;">${medal} #${params.rank} at ${safeSchool} · ${params.weeklyXp.toLocaleString()} XP</div>
+      <div style="background: #FAFAFA; border: 1px solid #E4E4E7; border-radius: 12px; padding: 20px;">
+        <h1 style="margin: 0 0 10px 0; font-size: 22px; line-height: 1.3; color: #09090B;">You made Top 3, ${safeFirstName}! 🎉</h1>
+        <p style="margin: 0 0 14px 0; font-size: 14.5px; line-height: 1.65; color: #3F3F46;">
+          ${rewardParagraph}
+        </p>
+        <p style="margin: 0 0 18px 0; font-size: 14px; line-height: 1.6; color: #52525B;">
+          This week's leaderboard just reset — jump in early and defend your spot! 💪
+        </p>
+        <a href="${escapeEmailHtml(appUrl)}" style="display: inline-block; background: #09090B; color: #FFFFFF; text-decoration: none; font-weight: 600; font-size: 14px; padding: 12px 24px; border-radius: 999px;">
+          Enjoy Your Free Pro Access →
+        </a>
+      </div>
+      <p style="margin: 16px 0 0 0; font-size: 12px; color: #71717A;">
+        Keep crushing your semester! — ApexStudy AI Team
+      </p>
+    </div>
+  `.trim();
+
+  const text = [
+    `${medal} Congrats ${firstName}!`,
+    '',
+    `You finished #${params.rank} at ${params.institution} last week with ${params.weeklyXp.toLocaleString()} XP!`,
+    params.alreadyPlus
+      ? `Your ApexStudy Plus plan stays active, and you're officially a Top 3 Campus Champion this week!`
+      : `We've automatically unlocked 3 FREE days of ApexStudy Pro on your account (active until ${params.expiresAtLabel}).`,
+    '',
+    `Open ApexStudy AI: ${appUrl}`,
   ].join('\n');
 
   return sendResendEmail({
@@ -421,6 +543,149 @@ export async function sendStudyReminderEmail(params: {
     text,
     replyTo,
   });
+}
+
+export function buildV2UpdateAndReviewEmailPayload(params: {
+  toEmail: string;
+  studentName?: string;
+  institution?: string;
+}): ResendEmailPayload {
+  const firstName = (params.studentName || 'Friend').trim().split(/\s+/)[0] || 'Friend';
+  const safeFirstName = escapeEmailHtml(firstName);
+  const safeSchool = escapeEmailHtml(
+    params.institution && params.institution !== 'University' ? params.institution : 'your school'
+  );
+  const appUrl = getPublicAppUrl();
+  const replyTo = getFounderReplyToEmail();
+
+  const subject = `New ApexStudy AI update is live, ${firstName} — plus we’d love your honest review`;
+  const html = `
+    <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 560px; margin: 0 auto; padding: 24px; color: #09090B; background: #FFFFFF; border-radius: 16px; border: 1px solid #E4E4E7;">
+      <div style="font-size: 12px; font-weight: 700; color: #09090B; letter-spacing: 0.05em; margin-bottom: 10px;">APEXSTUDY AI · PRODUCT UPDATE</div>
+      <h1 style="margin: 0 0 12px 0; font-size: 22px; line-height: 1.3; color: #09090B;">Hey ${safeFirstName}, ApexStudy AI just got a major upgrade 🚀</h1>
+      <p style="margin: 0 0 14px 0; font-size: 14.5px; line-height: 1.65; color: #3F3F46;">
+        We listened closely to student feedback and updated ApexStudy AI to feel cleaner, faster, and more rewarding every time you study:
+      </p>
+      <div style="background: #FAFAFA; border: 1px solid #E4E4E7; border-radius: 12px; padding: 16px 18px; margin-bottom: 18px;">
+        <ul style="margin: 0; padding-left: 18px; font-size: 14px; line-height: 1.75; color: #18181B;">
+          <li><strong>🏆 Top 3 Win Free Pro Every Week:</strong> Finish in the Top 3 at <strong>${safeSchool}</strong> by Monday and get <strong>3 days of ApexStudy Pro automatically</strong>.</li>
+          <li><strong>👥 Full School Rankings:</strong> Every registered student at your school now shows up on the weekly campus leaderboard.</li>
+          <li><strong>🧭 Interactive App Tour:</strong> A quick walkthrough shows every feature and how XP works.</li>
+          <li><strong>📚 Courses Matched to Your Level:</strong> Upload your own handouts &amp; past questions anytime, or request ready-made courses for your department.</li>
+          <li><strong>🌗 Crisp Pure White &amp; Pure Black Look:</strong> Matches your device theme automatically and works smoothly on phone, tablet, and laptop.</li>
+        </ul>
+      </div>
+      <div style="background: #09090B; color: #FFFFFF; border-radius: 12px; padding: 16px 18px; margin-bottom: 18px;">
+        <div style="font-size: 14px; font-weight: 700; margin-bottom: 6px;">Quick favor — tell us what you think 💬</div>
+        <p style="margin: 0; font-size: 13.5px; line-height: 1.6; color: #E4E4E7;">
+          After trying the new update, could you share a quick honest review? Just <strong>hit Reply to this email</strong> (or open <strong>Settings → Give Feedback</strong> in the app) and tell us what you love, any bug you spot, or what course we should add next. I read every single reply personally.
+        </p>
+      </div>
+      <p style="margin: 0 0 18px 0; font-size: 14px; line-height: 1.6; color: #52525B;">
+        Your next visit starts on our fresh home page — simply tap <strong>Continue to Dashboard</strong> (you stay signed in automatically).
+      </p>
+      <a href="${escapeEmailHtml(appUrl)}" style="display: inline-block; background: #09090B; color: #FFFFFF; text-decoration: none; font-weight: 600; font-size: 14px; padding: 12px 24px; border-radius: 999px;">
+        Try the New ApexStudy AI →
+      </a>
+      <p style="margin: 18px 0 0 0; font-size: 12px; color: #71717A;">
+        Thank you for studying with us — hit Reply anytime with your review!<br/>
+        — Isaac &amp; the ApexStudy AI Team
+      </p>
+    </div>
+  `.trim();
+
+  const text = [
+    `Hey ${firstName}, ApexStudy AI just got a major upgrade! 🚀`,
+    '',
+    `Here's what's new:`,
+    `- Top 3 Win Free Pro Every Week: Finish Top 3 at ${params.institution && params.institution !== 'University' ? params.institution : 'your school'} by Monday to unlock 3 days of ApexStudy Pro automatically.`,
+    `- Full School Rankings: Every registered student at your school now appears on the leaderboard.`,
+    `- Interactive App Tour: Quick walkthrough explaining every feature and how XP works.`,
+    `- Courses Matched to Your Level: Upload your own handouts/past questions or request courses for your department.`,
+    `- Clean Pure White & Pure Black Look across phone, tablet, and laptop.`,
+    '',
+    `We'd love your honest review!`,
+    `After checking out the update, please hit Reply to this email (or open Settings -> Give Feedback inside the app) and let us know what you like, anything we should fix, or courses you want added next.`,
+    '',
+    `Try the new ApexStudy AI: ${appUrl}`,
+    '',
+    `— Isaac & the ApexStudy AI Team`,
+  ].join('\n');
+
+  return {
+    to: params.toEmail,
+    subject,
+    html,
+    text,
+    replyTo,
+  };
+}
+
+export async function sendV2UpdateAnnouncementEmail(params: {
+  toEmail: string;
+  studentName?: string;
+  institution?: string;
+}): Promise<boolean> {
+  return sendResendEmail(buildV2UpdateAndReviewEmailPayload(params));
+}
+
+export function buildWeeklyDigestEmailPayload(params: {
+  toEmail: string;
+  studentName?: string;
+  streakDays: number;
+  weeklyXp: number;
+  activeCourseCodes: string[];
+}): ResendEmailPayload {
+  const firstName = (params.studentName || 'Student').trim().split(/\s+/)[0] || 'Student';
+  const safeFirstName = escapeEmailHtml(firstName);
+  const appUrl = getPublicAppUrl();
+  const replyTo = getFounderReplyToEmail();
+  const courseList =
+    params.activeCourseCodes.length > 0
+      ? params.activeCourseCodes.slice(0, 4).map(escapeEmailHtml).join(', ')
+      : 'your active courses';
+
+  const subject = `Your weekly ApexStudy recap, ${firstName} (${params.weeklyXp} XP earned)`;
+  const html = `
+    <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 540px; margin: 0 auto; padding: 24px; color: #09090B; background: #FFFFFF; border-radius: 14px; border: 1px solid #E4E4E7;">
+      <div style="font-size: 12px; font-weight: 700; color: #09090B; letter-spacing: 0.04em; margin-bottom: 10px;">APEXSTUDY AI · WEEKLY RECAP</div>
+      <div style="background: #FAFAFA; border: 1px solid #E4E4E7; border-radius: 12px; padding: 20px;">
+        <h1 style="margin: 0 0 10px 0; font-size: 20px; color: #09090B;">Nice work this week, ${safeFirstName}!</h1>
+        <p style="margin: 0 0 14px 0; font-size: 14px; line-height: 1.6; color: #3F3F46;">
+          Here is your weekly study momentum across <strong>${courseList}</strong>:
+        </p>
+        <div style="display: flex; gap: 12px; margin: 0 0 18px 0;">
+          <div style="flex: 1; background: #FFFFFF; border: 1px solid #E4E4E7; border-radius: 10px; padding: 12px; text-align: center;">
+            <div style="font-size: 22px; font-weight: 700; color: #09090B;">${params.streakDays}d</div>
+            <div style="font-size: 12px; color: #71717A;">Current Streak</div>
+          </div>
+          <div style="flex: 1; background: #FFFFFF; border: 1px solid #E4E4E7; border-radius: 10px; padding: 12px; text-align: center;">
+            <div style="font-size: 22px; font-weight: 700; color: #09090B;">${params.weeklyXp} XP</div>
+            <div style="font-size: 12px; color: #71717A;">Weekly Mastery XP</div>
+          </div>
+        </div>
+        <a href="${escapeEmailHtml(appUrl)}" style="display: inline-block; background: #09090B; color: #FFFFFF; text-decoration: none; font-weight: 600; font-size: 14px; padding: 11px 22px; border-radius: 999px;">
+          Start This Week’s First Session →
+        </a>
+      </div>
+    </div>
+  `.trim();
+
+  const text = [
+    `Nice work this week, ${firstName}!`,
+    `Current Streak: ${params.streakDays} days`,
+    `Weekly Mastery XP: ${params.weeklyXp} XP`,
+    '',
+    `Open ApexStudy AI to start this week strong: ${appUrl}`,
+  ].join('\n');
+
+  return {
+    to: params.toEmail,
+    subject,
+    html,
+    text,
+    replyTo,
+  };
 }
 
 export async function sendPlanExpiryReminderEmail(params: {

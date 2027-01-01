@@ -1152,7 +1152,7 @@ export function ExamActiveView({
                 className="material-symbols-outlined text-[18px] text-light-primary dark:text-dark-primary shrink-0 mt-0.5"
                 aria-hidden="true"
               >
-                auto_awesome
+                fact_check
               </span>
               <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant text-pretty">
                 AI review grades partial credit across both typed steps and uploaded handwritten derivations.

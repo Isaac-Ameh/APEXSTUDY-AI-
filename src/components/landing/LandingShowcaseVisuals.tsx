@@ -44,14 +44,14 @@ export function AtmosphericBackdrop() {
     return () => window.removeEventListener('pointermove', handleMove);
   }, [cursorX, cursorY, prefersReducedMotion]);
 
-  const lightCursorGlow = useMotionTemplate`radial-gradient(520px circle at ${smoothX}px ${smoothY}px, rgba(200, 125, 50, 0.055), rgba(0, 54, 41, 0.025) 45%, transparent 72%)`;
+  const lightCursorGlow = useMotionTemplate`radial-gradient(520px circle at ${smoothX}px ${smoothY}px, rgba(245, 158, 11, 0.045), rgba(37, 99, 235, 0.025) 45%, transparent 72%)`;
 
   return (
     <div
       aria-hidden="true"
       className="fixed inset-0 z-[1] overflow-hidden pointer-events-none select-none"
     >
-      {/* Cloud 1: Sunlit Warm Amber-Gold Organic Mesh Field (Upper-Left) */}
+      {/* Cloud 1: Subtle Warm Amber Glow (Upper-Left) */}
       <motion.div
         style={prefersReducedMotion ? undefined : { y: meshShiftA }}
         className="absolute -top-[18%] -left-[12%] w-[62vw] h-[62vw] max-w-[820px] max-h-[820px]"
@@ -67,11 +67,11 @@ export function AtmosphericBackdrop() {
                 }
           }
           transition={{ duration: 26, repeat: Infinity, ease: 'easeInOut' }}
-          className="w-full h-full rounded-full bg-[radial-gradient(circle_at_center,rgba(214,140,59,0.13)_0%,rgba(214,140,59,0.045)_42%,transparent_72%)] dark:bg-[radial-gradient(circle_at_center,rgba(255,183,120,0.09)_0%,rgba(255,183,120,0.03)_42%,transparent_72%)] blur-2xl"
+          className="w-full h-full rounded-full bg-[radial-gradient(circle_at_center,rgba(245,158,11,0.08)_0%,rgba(245,158,11,0.025)_42%,transparent_72%)] dark:bg-[radial-gradient(circle_at_center,rgba(251,191,36,0.06)_0%,rgba(251,191,36,0.02)_42%,transparent_72%)] blur-2xl"
         />
       </motion.div>
 
-      {/* Cloud 2: Serene Forest-Sage Organic Mesh Field (Center-Right) */}
+      {/* Cloud 2: Subtle Royal Blue Glow (Center-Right) */}
       <motion.div
         style={prefersReducedMotion ? undefined : { y: meshShiftB }}
         className="absolute top-[22%] -right-[14%] w-[64vw] h-[64vw] max-w-[860px] max-h-[860px]"
@@ -87,11 +87,11 @@ export function AtmosphericBackdrop() {
                 }
           }
           transition={{ duration: 30, repeat: Infinity, ease: 'easeInOut' }}
-          className="w-full h-full rounded-full bg-[radial-gradient(circle_at_center,rgba(14,107,82,0.105)_0%,rgba(14,107,82,0.035)_44%,transparent_72%)] dark:bg-[radial-gradient(circle_at_center,rgba(158,209,189,0.09)_0%,rgba(158,209,189,0.03)_44%,transparent_72%)] blur-2xl"
+          className="w-full h-full rounded-full bg-[radial-gradient(circle_at_center,rgba(37,99,235,0.065)_0%,rgba(37,99,235,0.02)_44%,transparent_72%)] dark:bg-[radial-gradient(circle_at_center,rgba(59,130,246,0.06)_0%,rgba(59,130,246,0.02)_44%,transparent_72%)] blur-2xl"
         />
       </motion.div>
 
-      {/* Cloud 3: Soft Lower Warmth & Sage Balance (Bottom-Left) */}
+      {/* Cloud 3: Whisper Lower Balance (Bottom-Left) */}
       <div className="absolute -bottom-[20%] left-[12%] w-[56vw] h-[56vw] max-w-[740px] max-h-[740px]">
         <motion.div
           animate={
@@ -104,7 +104,7 @@ export function AtmosphericBackdrop() {
                 }
           }
           transition={{ duration: 24, repeat: Infinity, ease: 'easeInOut' }}
-          className="w-full h-full rounded-full bg-[radial-gradient(circle_at_center,rgba(186,125,58,0.09)_0%,rgba(0,54,41,0.04)_48%,transparent_72%)] dark:bg-[radial-gradient(circle_at_center,rgba(255,183,120,0.065)_0%,rgba(158,209,189,0.04)_48%,transparent_72%)] blur-2xl"
+          className="w-full h-full rounded-full bg-[radial-gradient(circle_at_center,rgba(245,158,11,0.06)_0%,rgba(37,99,235,0.02)_48%,transparent_72%)] dark:bg-[radial-gradient(circle_at_center,rgba(251,191,36,0.045)_0%,rgba(59,130,246,0.025)_48%,transparent_72%)] blur-2xl"
         />
       </div>
 
@@ -157,7 +157,7 @@ export function InteractiveDarkAtmosphere() {
     return () => window.removeEventListener('pointermove', handleMove);
   }, [mouseX, mouseY, prefersReducedMotion]);
 
-  const spotlightBg = useMotionTemplate`radial-gradient(500px circle at ${smoothX}px ${smoothY}px, rgba(158, 209, 189, 0.14), rgba(255, 183, 120, 0.06) 42%, transparent 72%)`;
+  const spotlightBg = useMotionTemplate`radial-gradient(500px circle at ${smoothX}px ${smoothY}px, rgba(59, 130, 246, 0.11), rgba(251, 191, 36, 0.05) 42%, transparent 72%)`;
   const spotlightDotMask = useMotionTemplate`radial-gradient(340px circle at ${smoothX}px ${smoothY}px, rgba(0, 0, 0, 0.95) 0%, rgba(0, 0, 0, 0.35) 55%, transparent 100%)`;
 
   return (
@@ -166,7 +166,7 @@ export function InteractiveDarkAtmosphere() {
       aria-hidden="true"
       className="absolute inset-0 z-0 overflow-hidden pointer-events-none select-none"
     >
-      {/* Slow-Morphing Dark Emerald & Warm Amber Organic Mesh */}
+      {/* Subtle Pure-OLED Ambient Accents */}
       <motion.div
         animate={
           prefersReducedMotion
@@ -178,7 +178,7 @@ export function InteractiveDarkAtmosphere() {
               }
         }
         transition={{ duration: 24, repeat: Infinity, ease: 'easeInOut' }}
-        className="absolute -top-[22%] left-[8%] w-[640px] h-[640px] rounded-full bg-[radial-gradient(circle_at_center,rgba(26,115,88,0.28)_0%,rgba(26,115,88,0.08)_46%,transparent_72%)] blur-2xl"
+        className="absolute -top-[22%] left-[8%] w-[640px] h-[640px] rounded-full bg-[radial-gradient(circle_at_center,rgba(59,130,246,0.16)_0%,rgba(59,130,246,0.04)_46%,transparent_72%)] blur-2xl"
       />
 
       <motion.div
@@ -192,26 +192,26 @@ export function InteractiveDarkAtmosphere() {
               }
         }
         transition={{ duration: 28, repeat: Infinity, ease: 'easeInOut' }}
-        className="absolute -bottom-[24%] right-[4%] w-[600px] h-[600px] rounded-full bg-[radial-gradient(circle_at_center,rgba(204,130,54,0.17)_0%,rgba(204,130,54,0.04)_48%,transparent_72%)] blur-2xl"
+        className="absolute -bottom-[24%] right-[4%] w-[600px] h-[600px] rounded-full bg-[radial-gradient(circle_at_center,rgba(245,158,11,0.12)_0%,rgba(245,158,11,0.03)_48%,transparent_72%)] blur-2xl"
       />
 
-      {/* Base Whisper-Subtle Architectural Dot Grid (Vignetted smoothly toward edges) */}
+      {/* Base Whisper-Subtle Architectural Dot Grid */}
       <div
         style={{
-          backgroundImage: 'radial-gradient(circle, rgba(158, 209, 189, 0.16) 1px, transparent 1px)',
+          backgroundImage: 'radial-gradient(circle, rgba(255, 255, 255, 0.14) 1px, transparent 1px)',
           backgroundSize: '24px 24px',
           maskImage: 'radial-gradient(ellipse 75% 75% at 50% 50%, black 25%, transparent 100%)',
           WebkitMaskImage: 'radial-gradient(ellipse 75% 75% at 50% 50%, black 25%, transparent 100%)',
         }}
-        className="absolute inset-0 opacity-65"
+        className="absolute inset-0 opacity-60"
       />
 
-      {/* Cursor-Reactive Illuminated Dot Grid & Soft Radial Spotlight (Desktop Fine Pointers) */}
+      {/* Cursor-Reactive Illuminated Dot Grid & Soft Radial Spotlight */}
       {!prefersReducedMotion && (
         <>
           <motion.div
             style={{
-              backgroundImage: 'radial-gradient(circle, rgba(226, 252, 241, 0.55) 1.15px, transparent 1.15px)',
+              backgroundImage: 'radial-gradient(circle, rgba(255, 255, 255, 0.52) 1.15px, transparent 1.15px)',
               backgroundSize: '24px 24px',
               maskImage: spotlightDotMask,
               WebkitMaskImage: spotlightDotMask,
@@ -274,29 +274,29 @@ export function RealScreenshotStage({
       <div
         className={
           darkFrame
-            ? 'group w-full overflow-hidden rounded-[18px] sm:rounded-[20px] border border-[#9ED1BD]/20 bg-[#12201B] shadow-[0_30px_80px_-24px_rgba(0,0,0,0.72)]'
-            : 'group w-full overflow-hidden rounded-[18px] sm:rounded-[20px] border border-light-outline-variant/80 dark:border-[#9ED1BD]/18 bg-light-surface-container-lowest dark:bg-[#171E1B] shadow-[0_28px_70px_-28px_rgba(0,54,41,0.22)] dark:shadow-[0_30px_80px_-28px_rgba(0,0,0,0.68)]'
+            ? 'group w-full overflow-hidden rounded-[18px] sm:rounded-[20px] border border-white/14 bg-[#0E0E10] shadow-[0_30px_80px_-24px_rgba(0,0,0,0.85)]'
+            : 'group w-full overflow-hidden rounded-[18px] sm:rounded-[20px] border border-light-outline-variant/90 dark:border-[#242428] bg-white dark:bg-[#0E0E10] shadow-[0_28px_70px_-28px_rgba(9,9,11,0.16)] dark:shadow-[0_30px_80px_-28px_rgba(0,0,0,0.8)]'
         }
       >
         {/* Minimal Responsive Window Bar */}
         <div
           className={
             darkFrame
-              ? 'flex items-center justify-between gap-3 px-3.5 sm:px-4 py-2 border-b border-[#9ED1BD]/12 bg-[#0E1A16]'
-              : 'flex items-center justify-between gap-3 px-3.5 sm:px-4 py-2 border-b border-light-outline-variant/45 dark:border-[#9ED1BD]/12 bg-light-surface-container-low/90 dark:bg-[#131A17]'
+              ? 'flex items-center justify-between gap-3 px-3.5 sm:px-4 py-2 border-b border-white/10 bg-[#0A0A0C]'
+              : 'flex items-center justify-between gap-3 px-3.5 sm:px-4 py-2 border-b border-light-outline-variant/65 dark:border-[#242428] bg-[#F4F4F5] dark:bg-[#0A0A0C]'
           }
         >
           <div className="flex items-center gap-1.5 shrink-0" aria-hidden="true">
-            <span className={darkFrame ? 'w-2 h-2 sm:w-2.5 sm:h-2.5 rounded-full bg-[#9ED1BD]/35' : 'w-2 h-2 sm:w-2.5 sm:h-2.5 rounded-full bg-light-outline-variant/75 dark:bg-[#9ED1BD]/30'} />
-            <span className={darkFrame ? 'w-2 h-2 sm:w-2.5 sm:h-2.5 rounded-full bg-[#9ED1BD]/22' : 'w-2 h-2 sm:w-2.5 sm:h-2.5 rounded-full bg-light-outline-variant/50 dark:bg-[#9ED1BD]/20'} />
-            <span className={darkFrame ? 'w-2 h-2 sm:w-2.5 sm:h-2.5 rounded-full bg-[#9ED1BD]/14' : 'w-2 h-2 sm:w-2.5 sm:h-2.5 rounded-full bg-light-outline-variant/35 dark:bg-[#9ED1BD]/12'} />
+            <span className={darkFrame ? 'w-2 h-2 sm:w-2.5 sm:h-2.5 rounded-full bg-white/30' : 'w-2 h-2 sm:w-2.5 sm:h-2.5 rounded-full bg-black/20 dark:bg-white/25'} />
+            <span className={darkFrame ? 'w-2 h-2 sm:w-2.5 sm:h-2.5 rounded-full bg-white/20' : 'w-2 h-2 sm:w-2.5 sm:h-2.5 rounded-full bg-black/15 dark:bg-white/16'} />
+            <span className={darkFrame ? 'w-2 h-2 sm:w-2.5 sm:h-2.5 rounded-full bg-white/12' : 'w-2 h-2 sm:w-2.5 sm:h-2.5 rounded-full bg-black/10 dark:bg-white/10'} />
           </div>
 
           <span
             className={
               darkFrame
-                ? 'font-mono text-[10.5px] sm:text-[11px] text-[#9ED1BD]/80 truncate'
-                : 'font-mono text-[10.5px] sm:text-[11px] text-light-on-surface-variant dark:text-[#9ED1BD]/80 truncate'
+                ? 'font-mono text-[10.5px] sm:text-[11px] text-[#A1A1AA] truncate'
+                : 'font-mono text-[10.5px] sm:text-[11px] text-light-on-surface-variant dark:text-[#A1A1AA] truncate'
             }
           >
             {windowLabel}
@@ -306,8 +306,8 @@ export function RealScreenshotStage({
             <span
               className={
                 darkFrame
-                  ? 'hidden sm:inline font-label text-[11px] text-[#E4E2DE]/60 whitespace-nowrap'
-                  : 'hidden sm:inline font-label text-[11px] text-light-on-surface-variant/80 dark:text-[#B4BDB8]/75 whitespace-nowrap'
+                  ? 'hidden sm:inline font-label text-[11px] text-white/60 whitespace-nowrap'
+                  : 'hidden sm:inline font-label text-[11px] text-light-on-surface-variant/85 dark:text-[#A1A1AA] whitespace-nowrap'
               }
             >
               {caption}
@@ -319,8 +319,8 @@ export function RealScreenshotStage({
                 aria-label={`Expand ${caption} screenshot`}
                 className={
                   darkFrame
-                    ? 'inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-label font-medium text-[#9ED1BD] hover:bg-[#192D26] transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#9ED1BD]'
-                    : 'inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-label font-medium text-light-primary dark:text-[#9ED1BD] hover:bg-light-surface-container dark:hover:bg-[#1F2B26] transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary dark:focus-visible:outline-[#9ED1BD]'
+                    ? 'inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-label font-medium text-[#3B82F6] hover:bg-white/10 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3B82F6]'
+                    : 'inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-label font-medium text-light-primary dark:text-dark-primary hover:bg-light-surface-container dark:hover:bg-[#1C1C20] transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary dark:focus-visible:outline-dark-primary'
                 }
               >
                 <span className="material-symbols-outlined text-[14px]" aria-hidden="true">
@@ -333,13 +333,13 @@ export function RealScreenshotStage({
         </div>
 
         {/* Zero-Crop Natural Aspect Screenshot Viewport (Tap anywhere to expand) */}
-        <div className="relative w-full bg-[#FBF9F5] dark:bg-[#141A17] overflow-hidden">
+        <div className="relative w-full bg-white dark:bg-black overflow-hidden">
           {!failed ? (
             <button
               type="button"
               onClick={() => setLightboxOpen(true)}
               aria-label={`Inspect full-screen view: ${alt}`}
-              className="relative block w-full text-left cursor-zoom-in focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-light-primary dark:focus-visible:outline-[#9ED1BD]"
+              className="relative block w-full text-left cursor-zoom-in focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-light-primary dark:focus-visible:outline-dark-primary"
             >
               <img
                 src={src}
@@ -352,21 +352,21 @@ export function RealScreenshotStage({
               {/* Subtle mobile/hover expand cue */}
               <span
                 aria-hidden="true"
-                className="pointer-events-none absolute bottom-2.5 right-2.5 inline-flex items-center gap-1 rounded-full bg-[#0B1411]/78 text-[#F4F2ED] backdrop-blur-md px-2.5 py-1 text-[11px] font-label font-medium border border-[#9ED1BD]/25 opacity-90 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity duration-200"
+                className="pointer-events-none absolute bottom-2.5 right-2.5 inline-flex items-center gap-1 rounded-full bg-black/82 text-white backdrop-blur-md px-2.5 py-1 text-[11px] font-label font-medium border border-white/15 opacity-90 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity duration-200"
               >
-                <span className="material-symbols-outlined text-[13px] text-[#9ED1BD]">
+                <span className="material-symbols-outlined text-[13px] text-[#3B82F6]">
                   zoom_in
                 </span>
                 <span>Tap to expand</span>
               </span>
             </button>
           ) : (
-            <div className="w-full py-16 flex flex-col items-center justify-center gap-2 p-6 bg-gradient-to-br from-[#FBF9F5] to-[#EAE8E4] dark:from-[#161E1B] dark:to-[#111513] text-[#1B1C1A] dark:text-[#ECEAE4] text-center">
-              <span className="material-symbols-outlined text-[28px] text-[#003629] dark:text-[#9ED1BD]" aria-hidden="true">
+            <div className="w-full py-16 flex flex-col items-center justify-center gap-2 p-6 bg-[#F4F4F5] dark:bg-[#0E0E10] text-[#09090B] dark:text-white text-center">
+              <span className="material-symbols-outlined text-[28px] text-[#2563EB] dark:text-[#3B82F6]" aria-hidden="true">
                 school
               </span>
               <p className="font-headline text-sm font-semibold">{windowLabel}</p>
-              <p className="font-body text-xs text-[#404945] dark:text-[#B4BDB8] max-w-xs">{alt}</p>
+              <p className="font-body text-xs text-[#52525B] dark:text-[#A1A1AA] max-w-xs">{alt}</p>
             </div>
           )}
         </div>
@@ -386,18 +386,18 @@ export function RealScreenshotStage({
                 exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0 }}
                 transition={{ duration: 0.18 }}
                 onClick={() => setLightboxOpen(false)}
-                className="fixed inset-0 z-[100] bg-[#060C0A]/92 backdrop-blur-md flex flex-col p-3 sm:p-6 pt-[max(0.75rem,env(safe-area-inset-top))] pb-[max(0.75rem,env(safe-area-inset-bottom))]"
+                className="fixed inset-0 z-[100] bg-black/92 backdrop-blur-md flex flex-col p-3 sm:p-6 pt-[max(0.75rem,env(safe-area-inset-top))] pb-[max(0.75rem,env(safe-area-inset-bottom))]"
               >
                 {/* Lightbox Top Bar */}
                 <div
                   onClick={(e) => e.stopPropagation()}
-                  className="mx-auto w-full max-w-6xl flex items-center justify-between gap-3 pb-3 text-[#F4F2ED]"
+                  className="mx-auto w-full max-w-6xl flex items-center justify-between gap-3 pb-3 text-white"
                 >
                   <div className="min-w-0 flex flex-col">
-                    <span className="font-label text-xs sm:text-sm font-semibold text-[#F4F2ED] truncate">
+                    <span className="font-label text-xs sm:text-sm font-semibold text-white truncate">
                       {caption}
                     </span>
-                    <span className="font-mono text-[11px] text-[#9ED1BD]/80 truncate">
+                    <span className="font-mono text-[11px] text-[#A1A1AA] truncate">
                       {windowLabel}
                     </span>
                   </div>
@@ -405,7 +405,7 @@ export function RealScreenshotStage({
                     type="button"
                     onClick={() => setLightboxOpen(false)}
                     aria-label="Close expanded screenshot"
-                    className="min-h-[44px] min-w-[44px] px-3.5 rounded-full border border-[#9ED1BD]/28 bg-[#12201B]/90 text-[#F4F2ED] hover:bg-[#1B2F28] inline-flex items-center justify-center gap-1.5 font-label text-xs font-semibold transition-colors shrink-0"
+                    className="min-h-[44px] min-w-[44px] px-3.5 rounded-full border border-white/20 bg-[#0E0E10] text-white hover:bg-[#1C1C20] inline-flex items-center justify-center gap-1.5 font-label text-xs font-semibold transition-colors shrink-0"
                   >
                     <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
                       close
@@ -427,11 +427,11 @@ export function RealScreenshotStage({
                     src={src}
                     alt={alt}
                     referrerPolicy="no-referrer"
-                    className="max-h-[82dvh] w-auto max-w-full rounded-xl border border-[#9ED1BD]/22 shadow-[0_32px_90px_-20px_rgba(0,0,0,0.85)] object-contain"
+                    className="max-h-[82dvh] w-auto max-w-full rounded-xl border border-white/15 shadow-[0_32px_90px_-20px_rgba(0,0,0,0.9)] object-contain"
                   />
                 </motion.div>
 
-                <p className="mx-auto pt-2.5 text-center font-body text-xs text-[#B4BDB8] max-w-2xl">
+                <p className="mx-auto pt-2.5 text-center font-body text-xs text-[#A1A1AA] max-w-2xl">
                   {alt}
                 </p>
               </motion.div>
@@ -476,28 +476,28 @@ export function VisualSlidesLivePreview({ darkFrame = false }: { darkFrame?: boo
     <div
       className={
         darkFrame
-          ? 'w-full overflow-hidden rounded-[18px] sm:rounded-[20px] border border-[#9ED1BD]/20 bg-[#12201B] shadow-[0_30px_80px_-24px_rgba(0,0,0,0.72)]'
-          : 'w-full overflow-hidden rounded-[18px] sm:rounded-[20px] border border-light-outline-variant/80 dark:border-[#9ED1BD]/18 bg-light-surface-container-lowest dark:bg-[#171E1B] shadow-[0_28px_70px_-28px_rgba(0,54,41,0.22)] dark:shadow-[0_30px_80px_-28px_rgba(0,0,0,0.68)]'
+          ? 'w-full overflow-hidden rounded-[18px] sm:rounded-[20px] border border-white/14 bg-[#0E0E10] shadow-[0_30px_80px_-24px_rgba(0,0,0,0.85)]'
+          : 'w-full overflow-hidden rounded-[18px] sm:rounded-[20px] border border-light-outline-variant/90 dark:border-[#242428] bg-white dark:bg-[#0E0E10] shadow-[0_28px_70px_-28px_rgba(9,9,11,0.16)] dark:shadow-[0_30px_80px_-28px_rgba(0,0,0,0.8)]'
       }
     >
       {/* Window Header */}
       <div
         className={
           darkFrame
-            ? 'flex items-center justify-between gap-3 px-3.5 sm:px-4 py-2.5 border-b border-[#9ED1BD]/12 bg-[#0E1A16]'
-            : 'flex items-center justify-between gap-3 px-3.5 sm:px-4 py-2.5 border-b border-light-outline-variant/45 dark:border-[#9ED1BD]/12 bg-light-surface-container-low/90 dark:bg-[#131A17]'
+            ? 'flex items-center justify-between gap-3 px-3.5 sm:px-4 py-2.5 border-b border-white/10 bg-[#0A0A0C]'
+            : 'flex items-center justify-between gap-3 px-3.5 sm:px-4 py-2.5 border-b border-light-outline-variant/65 dark:border-[#242428] bg-[#F4F4F5] dark:bg-[#0A0A0C]'
         }
       >
         <div className="flex items-center gap-1.5 shrink-0" aria-hidden="true">
-          <span className={darkFrame ? 'w-2 h-2 sm:w-2.5 sm:h-2.5 rounded-full bg-[#9ED1BD]/35' : 'w-2 h-2 sm:w-2.5 sm:h-2.5 rounded-full bg-light-outline-variant/75 dark:bg-[#9ED1BD]/30'} />
-          <span className={darkFrame ? 'w-2 h-2 sm:w-2.5 sm:h-2.5 rounded-full bg-[#9ED1BD]/22' : 'w-2 h-2 sm:w-2.5 sm:h-2.5 rounded-full bg-light-outline-variant/50 dark:bg-[#9ED1BD]/20'} />
-          <span className={darkFrame ? 'w-2 h-2 sm:w-2.5 sm:h-2.5 rounded-full bg-[#9ED1BD]/14' : 'w-2 h-2 sm:w-2.5 sm:h-2.5 rounded-full bg-light-outline-variant/35 dark:bg-[#9ED1BD]/12'} />
+          <span className={darkFrame ? 'w-2 h-2 sm:w-2.5 sm:h-2.5 rounded-full bg-white/30' : 'w-2 h-2 sm:w-2.5 sm:h-2.5 rounded-full bg-black/20 dark:bg-white/25'} />
+          <span className={darkFrame ? 'w-2 h-2 sm:w-2.5 sm:h-2.5 rounded-full bg-white/20' : 'w-2 h-2 sm:w-2.5 sm:h-2.5 rounded-full bg-black/15 dark:bg-white/16'} />
+          <span className={darkFrame ? 'w-2 h-2 sm:w-2.5 sm:h-2.5 rounded-full bg-white/12' : 'w-2 h-2 sm:w-2.5 sm:h-2.5 rounded-full bg-black/10 dark:bg-white/10'} />
         </div>
         <span
           className={
             darkFrame
-              ? 'font-mono text-[10.5px] sm:text-[11px] text-[#9ED1BD]/80 truncate'
-              : 'font-mono text-[10.5px] sm:text-[11px] text-light-on-surface-variant dark:text-[#9ED1BD]/80 truncate'
+              ? 'font-mono text-[10.5px] sm:text-[11px] text-[#A1A1AA] truncate'
+              : 'font-mono text-[10.5px] sm:text-[11px] text-light-on-surface-variant dark:text-[#A1A1AA] truncate'
           }
         >
           apexstudy.app / learning-space / visual-slides
@@ -505,8 +505,8 @@ export function VisualSlidesLivePreview({ darkFrame = false }: { darkFrame?: boo
         <span
           className={
             darkFrame
-              ? 'font-mono text-[11px] tabular-nums text-[#FFB778] whitespace-nowrap shrink-0'
-              : 'font-mono text-[11px] tabular-nums text-[#8E4E00] dark:text-[#FFB778] whitespace-nowrap shrink-0'
+              ? 'font-mono text-[11px] tabular-nums text-[#FBBF24] whitespace-nowrap shrink-0'
+              : 'font-mono text-[11px] tabular-nums text-[#D97706] dark:text-[#FBBF24] whitespace-nowrap shrink-0'
           }
         >
           {current.step}
@@ -517,8 +517,8 @@ export function VisualSlidesLivePreview({ darkFrame = false }: { darkFrame?: boo
       <div
         className={
           darkFrame
-            ? 'p-5 sm:p-8 md:p-9 min-h-[290px] sm:min-h-[340px] flex flex-col justify-between bg-gradient-to-br from-[#12201B] via-[#0F1B17] to-[#0B1411] text-[#E8ECE9]'
-            : 'p-5 sm:p-8 md:p-9 min-h-[290px] sm:min-h-[340px] flex flex-col justify-between bg-light-surface-container-lowest dark:bg-[#171E1B] text-light-on-surface dark:text-[#ECEAE4]'
+            ? 'p-5 sm:p-8 md:p-9 min-h-[290px] sm:min-h-[340px] flex flex-col justify-between bg-gradient-to-br from-[#0E0E10] via-[#09090B] to-black text-white'
+            : 'p-5 sm:p-8 md:p-9 min-h-[290px] sm:min-h-[340px] flex flex-col justify-between bg-white dark:bg-[#0E0E10] text-light-on-surface dark:text-white'
         }
       >
         <AnimatePresence mode="wait">
@@ -533,8 +533,8 @@ export function VisualSlidesLivePreview({ darkFrame = false }: { darkFrame?: boo
             <p
               className={
                 darkFrame
-                  ? 'font-label text-xs font-medium text-[#FFB778]'
-                  : 'font-label text-xs font-medium text-[#8E4E00] dark:text-[#FFB778]'
+                  ? 'font-label text-xs font-medium text-[#FBBF24]'
+                  : 'font-label text-xs font-medium text-[#D97706] dark:text-[#FBBF24]'
               }
             >
               {current.kicker}
@@ -545,8 +545,8 @@ export function VisualSlidesLivePreview({ darkFrame = false }: { darkFrame?: boo
             <p
               className={
                 darkFrame
-                  ? 'font-body text-sm sm:text-[15px] leading-relaxed text-[#C9D3CE] max-w-2xl'
-                  : 'font-body text-sm sm:text-[15px] leading-relaxed text-light-on-surface-variant dark:text-[#B4BDB8] max-w-2xl'
+                  ? 'font-body text-sm sm:text-[15px] leading-relaxed text-[#D4D4D8] max-w-2xl'
+                  : 'font-body text-sm sm:text-[15px] leading-relaxed text-light-on-surface-variant dark:text-[#A1A1AA] max-w-2xl'
               }
             >
               {current.body}
@@ -554,8 +554,8 @@ export function VisualSlidesLivePreview({ darkFrame = false }: { darkFrame?: boo
             <div
               className={
                 darkFrame
-                  ? 'mt-1 pt-3 border-t border-[#9ED1BD]/15 font-body text-xs sm:text-[13px] text-[#9ED1BD]'
-                  : 'mt-1 pt-3 border-t border-light-outline-variant/50 dark:border-[#9ED1BD]/14 font-body text-xs sm:text-[13px] text-light-primary dark:text-[#9ED1BD] font-medium'
+                  ? 'mt-1 pt-3 border-t border-white/10 font-body text-xs sm:text-[13px] text-[#3B82F6]'
+                  : 'mt-1 pt-3 border-t border-light-outline-variant/65 dark:border-[#242428] font-body text-xs sm:text-[13px] text-light-primary dark:text-dark-primary font-medium'
               }
             >
               {current.keyTakeaway}
@@ -574,17 +574,17 @@ export function VisualSlidesLivePreview({ darkFrame = false }: { darkFrame?: boo
                 aria-selected={slideIdx === idx}
                 aria-label={`View ${s.step}`}
                 onClick={() => setSlideIdx(idx)}
-                className="min-h-[44px] px-1.5 flex items-center justify-center focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary dark:focus-visible:outline-[#9ED1BD] rounded-full"
+                className="min-h-[44px] px-1.5 flex items-center justify-center focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary dark:focus-visible:outline-dark-primary rounded-full"
               >
                 <span
                   className={
                     slideIdx === idx
                       ? darkFrame
-                        ? 'block h-2 w-7 rounded-full bg-[#9ED1BD] transition-all'
-                        : 'block h-2 w-7 rounded-full bg-light-primary dark:bg-[#9ED1BD] transition-all'
+                        ? 'block h-2 w-7 rounded-full bg-[#3B82F6] transition-all'
+                        : 'block h-2 w-7 rounded-full bg-light-primary dark:bg-dark-primary transition-all'
                       : darkFrame
-                        ? 'block h-2 w-2 rounded-full bg-[#9ED1BD]/30 hover:bg-[#9ED1BD]/55 transition-all'
-                        : 'block h-2 w-2 rounded-full bg-light-outline-variant dark:bg-[#9ED1BD]/30 hover:bg-light-outline transition-all'
+                        ? 'block h-2 w-2 rounded-full bg-white/25 hover:bg-white/45 transition-all'
+                        : 'block h-2 w-2 rounded-full bg-light-outline-variant dark:bg-white/25 hover:bg-light-outline transition-all'
                   }
                 />
               </button>
@@ -597,8 +597,8 @@ export function VisualSlidesLivePreview({ darkFrame = false }: { darkFrame?: boo
               onClick={() => setSlideIdx((prev) => (prev - 1 + LIVE_TUTOR_SLIDES.length) % LIVE_TUTOR_SLIDES.length)}
               className={
                 darkFrame
-                  ? 'min-h-[44px] sm:min-h-[40px] px-3.5 rounded-lg border border-[#9ED1BD]/22 text-xs font-medium text-[#E8ECE9] hover:bg-[#192D26] transition-colors whitespace-nowrap shrink-0'
-                  : 'min-h-[44px] sm:min-h-[40px] px-3.5 rounded-lg border border-light-outline-variant dark:border-[#9ED1BD]/22 text-xs font-medium text-light-on-surface dark:text-[#ECEAE4] hover:bg-light-surface-container-low dark:hover:bg-[#1F2A25] transition-colors whitespace-nowrap shrink-0'
+                  ? 'min-h-[44px] sm:min-h-[40px] px-3.5 rounded-lg border border-white/15 text-xs font-medium text-white hover:bg-white/10 transition-colors whitespace-nowrap shrink-0'
+                  : 'min-h-[44px] sm:min-h-[40px] px-3.5 rounded-lg border border-light-outline-variant dark:border-[#242428] text-xs font-medium text-light-on-surface dark:text-white hover:bg-light-surface-container-low dark:hover:bg-[#1C1C20] transition-colors whitespace-nowrap shrink-0'
               }
             >
               Previous
@@ -608,8 +608,8 @@ export function VisualSlidesLivePreview({ darkFrame = false }: { darkFrame?: boo
               onClick={() => setSlideIdx((prev) => (prev + 1) % LIVE_TUTOR_SLIDES.length)}
               className={
                 darkFrame
-                  ? 'min-h-[44px] sm:min-h-[40px] px-3.5 rounded-lg bg-[#9ED1BD] text-[#003629] text-xs font-semibold hover:bg-[#B4DFCF] transition-colors whitespace-nowrap shrink-0'
-                  : 'min-h-[44px] sm:min-h-[40px] px-3.5 rounded-lg bg-light-primary dark:bg-[#9ED1BD] text-light-on-primary dark:text-[#003629] text-xs font-semibold hover:bg-light-primary-container dark:hover:bg-[#B4DFCF] transition-colors whitespace-nowrap shrink-0'
+                  ? 'min-h-[44px] sm:min-h-[40px] px-3.5 rounded-lg bg-[#3B82F6] text-white text-xs font-semibold hover:bg-[#2563EB] transition-colors whitespace-nowrap shrink-0'
+                  : 'min-h-[44px] sm:min-h-[40px] px-3.5 rounded-lg bg-light-primary dark:bg-dark-primary text-white text-xs font-semibold hover:opacity-95 transition-opacity whitespace-nowrap shrink-0'
               }
             >
               Next slide
@@ -692,7 +692,7 @@ export function EditorialFacultyPreview() {
       className="flex flex-col gap-4"
     >
       {/* Unboxed subtle underline faculty tabs — horizontally scrollable on narrow phones with 44px touch targets */}
-      <div className="flex items-center gap-x-5 overflow-x-auto no-scrollbar sm:flex-wrap border-b border-light-outline-variant/55 dark:border-[#9ED1BD]/16">
+      <div className="flex items-center gap-x-5 overflow-x-auto no-scrollbar sm:flex-wrap border-b border-light-outline-variant/75 dark:border-[#242428]">
         {FACULTY_EXAMPLES.map((item, idx) => {
           const isSelected = idx === activeIdx;
           return (
@@ -705,8 +705,8 @@ export function EditorialFacultyPreview() {
               }}
               className={`relative min-h-[44px] sm:min-h-[38px] flex items-center font-label text-xs sm:text-[13px] font-semibold transition-colors whitespace-nowrap shrink-0 ${
                 isSelected
-                  ? 'text-light-primary dark:text-[#9ED1BD]'
-                  : 'text-light-on-surface-variant/75 dark:text-[#B4BDB8]/75 hover:text-light-on-surface dark:hover:text-[#ECEAE4]'
+                  ? 'text-light-primary dark:text-dark-primary'
+                  : 'text-light-on-surface-variant/80 dark:text-[#A1A1AA] hover:text-light-on-surface dark:hover:text-white'
               }`}
             >
               <span>{item.id}</span>
@@ -714,7 +714,7 @@ export function EditorialFacultyPreview() {
                 <motion.span
                   layoutId="editorial-faculty-underline"
                   transition={{ type: 'spring', stiffness: 440, damping: 34 }}
-                  className="absolute left-0 right-0 bottom-0 h-[2px] bg-light-primary/25 dark:bg-[#9ED1BD]/25 overflow-hidden"
+                  className="absolute left-0 right-0 bottom-0 h-[2px] bg-light-primary/25 dark:bg-dark-primary/25 overflow-hidden"
                 >
                   <motion.span
                     key={`faculty-progress-${activeIdx}-${shouldCycle ? 'auto' : 'static'}`}
@@ -726,7 +726,7 @@ export function EditorialFacultyPreview() {
                         : { duration: 0.25, ease: [0.16, 1, 0.3, 1] }
                     }
                     style={{ transformOrigin: 'left' }}
-                    className="block w-full h-full bg-light-primary dark:bg-[#9ED1BD]"
+                    className="block w-full h-full bg-light-primary dark:bg-dark-primary"
                   />
                 </motion.span>
               )}
@@ -792,7 +792,7 @@ export function EditorialMultimodalPreview() {
       onMouseLeave={() => setIsHovered(false)}
       className="flex flex-col gap-4"
     >
-      <div className="flex items-center gap-5 overflow-x-auto no-scrollbar border-b border-light-outline-variant/55 dark:border-[#9ED1BD]/16">
+      <div className="flex items-center gap-5 overflow-x-auto no-scrollbar border-b border-light-outline-variant/75 dark:border-[#242428]">
         {(
           [
             { id: 'photo', label: 'Handwritten notebook photo' },
@@ -810,8 +810,8 @@ export function EditorialMultimodalPreview() {
               }}
               className={`relative min-h-[44px] sm:min-h-[38px] flex items-center font-label text-xs sm:text-[13px] font-semibold transition-colors whitespace-nowrap shrink-0 ${
                 isSelected
-                  ? 'text-light-primary dark:text-[#9ED1BD]'
-                  : 'text-light-on-surface-variant/75 dark:text-[#B4BDB8]/75 hover:text-light-on-surface dark:hover:text-[#ECEAE4]'
+                  ? 'text-light-primary dark:text-dark-primary'
+                  : 'text-light-on-surface-variant/80 dark:text-[#A1A1AA] hover:text-light-on-surface dark:hover:text-white'
               }`}
             >
               <span>{tab.label}</span>
@@ -819,7 +819,7 @@ export function EditorialMultimodalPreview() {
                 <motion.span
                   layoutId="editorial-multimodal-underline"
                   transition={{ type: 'spring', stiffness: 440, damping: 34 }}
-                  className="absolute left-0 right-0 bottom-0 h-[2px] bg-light-primary/25 dark:bg-[#9ED1BD]/25 overflow-hidden"
+                  className="absolute left-0 right-0 bottom-0 h-[2px] bg-light-primary/25 dark:bg-dark-primary/25 overflow-hidden"
                 >
                   <motion.span
                     key={`multimodal-progress-${mode}-${shouldCycle ? 'auto' : 'static'}`}
@@ -831,7 +831,7 @@ export function EditorialMultimodalPreview() {
                         : { duration: 0.25, ease: [0.16, 1, 0.3, 1] }
                     }
                     style={{ transformOrigin: 'left' }}
-                    className="block w-full h-full bg-light-primary dark:bg-[#9ED1BD]"
+                    className="block w-full h-full bg-light-primary dark:bg-dark-primary"
                   />
                 </motion.span>
               )}
@@ -864,7 +864,7 @@ export function EditorialMultimodalPreview() {
                 animate={{ scaleX: 1 }}
                 transition={{ duration: 0.55, ease: [0.16, 1, 0.3, 1] }}
                 style={{ transformOrigin: 'left' }}
-                className="h-[1.5px] w-full rounded-full bg-gradient-to-r from-[#003629]/55 via-[#C87D32]/55 to-transparent dark:from-[#9ED1BD]/55 dark:via-[#FFB778]/55"
+                className="h-[1.5px] w-full rounded-full bg-gradient-to-r from-[#2563EB]/55 via-[#F59E0B]/55 to-transparent dark:from-[#3B82F6]/55 dark:via-[#FBBF24]/55"
               />
               <p className="font-body text-sm sm:text-[15px] leading-relaxed text-light-on-surface dark:text-dark-on-surface">
                 Clean setup and substitution steps (+8 marks). State the boundary condition check at x = 0 to earn the remaining 2 marks.
@@ -891,13 +891,13 @@ export function EditorialMultimodalPreview() {
                           delay: barIdx * 0.08,
                         }}
                         style={{ transformOrigin: 'center' }}
-                        className="w-[2px] h-full rounded-full bg-[#C87D32] dark:bg-[#FFB778]"
+                        className="w-[2px] h-full rounded-full bg-[#F59E0B] dark:bg-[#FBBF24]"
                       />
                     ))}
                   </span>
                   <span>Spoken question · Transcribed cleanly</span>
                 </span>
-                <span className="font-semibold text-[#8E4E00] dark:text-[#FFB778]">
+                <span className="font-semibold text-[#D97706] dark:text-[#FBBF24]">
                   Instant voice reply
                 </span>
               </div>
