@@ -143,7 +143,7 @@ export function StudentIdentityStudio({
                 onChange={(e) =>
                   onChangeAvatarConfig({ ...avatarConfig, moodReactive: e.target.checked })
                 }
-                className="h-3.5 w-3.5 rounded accent-[#2563EB]"
+                className="h-3.5 w-3.5 rounded accent-light-primary dark:accent-dark-primary"
               />
               <span>Auto-react to study streak</span>
             </label>

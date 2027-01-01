@@ -152,7 +152,7 @@ export function LeaderboardView({
             onClick={() => setScope('campus')}
             className={`px-4 py-1.5 rounded-full font-label text-xs sm:text-label-md transition-colors whitespace-nowrap ${
               scope === 'campus'
-                ? 'bg-light-primary dark:bg-dark-primary text-white'
+                ? 'bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary'
                 : 'text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface'
             }`}
           >
@@ -163,7 +163,7 @@ export function LeaderboardView({
             onClick={() => setScope('all')}
             className={`px-4 py-1.5 rounded-full font-label text-xs sm:text-label-md transition-colors whitespace-nowrap ${
               scope === 'all'
-                ? 'bg-light-primary dark:bg-dark-primary text-white'
+                ? 'bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary'
                 : 'text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface'
             }`}
           >
@@ -207,7 +207,7 @@ export function LeaderboardView({
         <button
           type="button"
           onClick={onStartStudying}
-          className="min-h-[40px] px-4 py-2 rounded-full bg-light-primary dark:bg-dark-primary text-white font-label text-xs hover:opacity-95 transition-opacity whitespace-nowrap shrink-0 self-start sm:self-center"
+          className="min-h-[40px] px-4 py-2 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-xs hover:opacity-95 transition-opacity whitespace-nowrap shrink-0 self-start sm:self-center"
         >
           Earn XP now
         </button>
@@ -320,7 +320,7 @@ export function LeaderboardView({
             <button
               type="button"
               onClick={onStartStudying}
-              className="mt-1 rounded-full bg-light-primary dark:bg-dark-primary text-white px-5 py-2.5 font-label text-label-md hover:opacity-95"
+              className="mt-1 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary px-5 py-2.5 font-label text-label-md hover:opacity-95"
             >
               Start Studying to Earn XP
             </button>

@@ -622,46 +622,57 @@ export function CreateWorkspaceView({
             </div>
           </div>
 
-          {/* Collapsible Optional Extras */}
-          <div>
+          {/* Collapsible Optional Lecturer & Grading Personalization */}
+          <div className="rounded-sm border border-dashed border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low/55 dark:bg-dark-surface-container/50 p-3.5">
             <button
               type="button"
               onClick={() => setShowAdvancedDetails((v) => !v)}
-              className="inline-flex items-center gap-1 font-label text-label-md text-light-primary dark:text-dark-primary hover:underline text-left"
+              className="w-full flex items-center justify-between gap-2 text-left"
             >
-              <span className="material-symbols-outlined text-[16px] shrink-0" aria-hidden="true">
-                {showAdvancedDetails ? 'expand_less' : 'tune'}
+              <span className="flex items-start gap-2 min-w-0">
+                <span className="material-symbols-outlined text-[18px] text-light-primary dark:text-dark-primary shrink-0 mt-0.5" aria-hidden="true">
+                  tune
+                </span>
+                <span className="min-w-0">
+                  <span className="block font-label text-label-md text-light-on-surface dark:text-dark-on-surface">
+                    What is your lecturer looking for in this course?{' '}
+                    <span className="font-normal text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                      (optional)
+                    </span>
+                  </span>
+                  <span className="block font-body text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant mt-0.5">
+                    Share your lecturer&apos;s focus or how exams are graded so ApexStudy AI teaches you more personally.
+                  </span>
+                </span>
               </span>
-              <span>
-                {showAdvancedDetails
-                  ? 'Hide optional tutor & institution settings'
-                  : 'Add institution or tutor preference (optional)'}
+              <span className="material-symbols-outlined text-[18px] text-light-on-surface-variant dark:text-dark-on-surface-variant shrink-0" aria-hidden="true">
+                {showAdvancedDetails ? 'expand_less' : 'expand_more'}
               </span>
             </button>
             {showAdvancedDetails && (
-              <div className="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-3 pt-3 border-t border-light-outline-variant/60 dark:border-dark-outline-variant/60">
+              <div className="mt-3 grid grid-cols-1 gap-3 pt-3 border-t border-light-outline-variant/60 dark:border-dark-outline-variant/60">
                 <label className="flex flex-col gap-1.5 min-w-0">
-                  <span className="font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                    Institution / exam board
+                  <span className="font-label text-xs sm:text-label-md text-light-on-surface dark:text-dark-on-surface">
+                    Lecturer&apos;s focus, key topics, or grading style
+                  </span>
+                  <textarea
+                    rows={2}
+                    value={customInstructions}
+                    onChange={(e) => setCustomInstructions(e.target.value)}
+                    placeholder="e.g. Dr. Okafor loves step-by-step proofs, tests strict definitions from week 3–6, and awards marks for diagrams."
+                    className="w-full min-w-0 resize-none rounded-sm border border-light-outline dark:border-dark-outline bg-light-surface dark:bg-dark-surface px-3 py-2 font-body text-body-sm text-light-on-surface dark:text-dark-on-surface focus:outline-none focus:ring-2 focus:ring-light-primary dark:focus:ring-dark-primary"
+                  />
+                </label>
+                <label className="flex flex-col gap-1.5 min-w-0">
+                  <span className="font-label text-xs sm:text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                    Department / exam board (optional)
                   </span>
                   <input
                     type="text"
                     value={institutionContext}
                     onChange={(e) => setInstitutionContext(e.target.value)}
-                    placeholder="e.g. UNIBEN 100L, JAMB, WAEC, A-Level"
-                    className="w-full min-w-0 rounded-sm border border-light-outline dark:border-dark-outline bg-light-surface dark:bg-dark-surface px-3 py-2 font-body text-body-sm text-light-on-surface dark:text-dark-on-surface focus:outline-none focus:ring-2 focus:ring-light-primary"
-                  />
-                </label>
-                <label className="flex flex-col gap-1.5 min-w-0">
-                  <span className="font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                    Tutor style note
-                  </span>
-                  <input
-                    type="text"
-                    value={customInstructions}
-                    onChange={(e) => setCustomInstructions(e.target.value)}
-                    placeholder="e.g. Explain simply with everyday examples"
-                    className="w-full min-w-0 rounded-sm border border-light-outline dark:border-dark-outline bg-light-surface dark:bg-dark-surface px-3 py-2 font-body text-body-sm text-light-on-surface dark:text-dark-on-surface focus:outline-none focus:ring-2 focus:ring-light-primary"
+                    placeholder="e.g. UNIBEN 200L Computer Science, JAMB, WAEC"
+                    className="w-full min-w-0 rounded-sm border border-light-outline dark:border-dark-outline bg-light-surface dark:bg-dark-surface px-3 py-2 font-body text-body-sm text-light-on-surface dark:text-dark-on-surface focus:outline-none focus:ring-2 focus:ring-light-primary dark:focus:ring-dark-primary"
                   />
                 </label>
               </div>
@@ -952,7 +963,7 @@ export function CreateWorkspaceView({
               type="checkbox"
               checked={allowAnonymousCourseSharing}
               onChange={(e) => setAllowAnonymousCourseSharing(e.target.checked)}
-              className="mt-0.5 h-4 w-4 rounded accent-[#1D4ED8] shrink-0"
+              className="mt-0.5 h-4 w-4 rounded accent-light-primary dark:accent-dark-primary shrink-0"
             />
             <span className="flex flex-col gap-0.5 min-w-0">
               <span className="font-label text-xs sm:text-label-md text-light-on-surface dark:text-dark-on-surface">

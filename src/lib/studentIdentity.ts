@@ -189,9 +189,9 @@ export const AVATAR_ORB_PALETTES: Record<
     eye: '#FFFFFF',
   },
   cobalt: {
-    label: 'Royal Blue',
-    center: '#2563EB',
-    edge: '#1E3A8A',
+    label: 'Silver Ash',
+    center: '#52525B',
+    edge: '#18181B',
     text: '#FFFFFF',
     eye: '#FFFFFF',
   },
@@ -216,17 +216,17 @@ export const AVATAR_RING_COLORS: Record<
   { label: string; stroke: string; glow: string }
 > = {
   cobalt: {
-    label: 'Cobalt Blue',
-    stroke: '#4F8DF5',
-    glow: 'rgba(79, 141, 245, 0.28)',
+    label: 'Pure Ink',
+    stroke: '#18181B',
+    glow: 'rgba(24, 24, 27, 0.24)',
   },
   sky: {
-    label: 'Luminous Sky',
-    stroke: '#38BDF8',
-    glow: 'rgba(56, 189, 248, 0.28)',
+    label: 'Platinum White',
+    stroke: '#D4D4D8',
+    glow: 'rgba(212, 212, 216, 0.28)',
   },
   amber: {
-    label: 'Streak Amber',
+    label: 'Streak Gold',
     stroke: '#F59E0B',
     glow: 'rgba(245, 158, 11, 0.28)',
   },

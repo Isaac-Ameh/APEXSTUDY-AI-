@@ -16,6 +16,13 @@ export const GROQ_CONFIG = {
     }
     return raw;
   })(),
+  overflowModel: (() => {
+    const raw = (process.env.GROQ_OVERFLOW_MODEL || 'llama-3.3-70b-versatile').trim();
+    if (!raw || raw.startsWith('gsk_') || raw.startsWith('xai-') || raw.startsWith('sk-') || raw.startsWith('AIza')) {
+      return 'llama-3.3-70b-versatile';
+    }
+    return raw;
+  })(),
   visionModel: (() => {
     const raw = (process.env.GROQ_VISION_MODEL || 'meta-llama/llama-4-scout-17b-16e-instruct').trim();
     if (!raw || raw.startsWith('gsk_') || raw.startsWith('xai-') || raw.startsWith('sk-') || raw.startsWith('AIza')) {
@@ -38,8 +45,8 @@ export const GEMINI_CONFIG = {
   primaryModel: (process.env.GEMINI_PRIMARY_MODEL || 'gemini-4-hydrogen').trim(),
   fallbackModel: (process.env.GEMINI_FALLBACK_MODEL || 'gemini-3.5-flash-lite').trim(),
   transcribeModel: (process.env.GEMINI_TRANSCRIBE_MODEL || 'gemini-3.5-transcribe').trim(),
-  requestTimeoutMs: 6_000,
-  fallbackTimeoutMs: 25_000,
+  requestTimeoutMs: 15_000,
+  fallbackTimeoutMs: 30_000,
 } as const;
 
 export const XAI_CONFIG = {

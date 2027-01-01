@@ -13,15 +13,14 @@ import heroAtmosphereBg from '../../assets/images/hero_apex_atmosphere_179860858
 import { ApexBrandLogo, APEXSTUDY_SUPPORT_WHATSAPP_URL } from '../ApexBrandLogo';
 import { useThemeSync } from '../../lib/theme';
 import {
+  AtmosphericBackdrop,
+  CreateSpaceLivePreview,
   EditorialFacultyPreview,
   EditorialMultimodalPreview,
-  RealScreenshotStage,
-  SCREENSHOT_CREATE_SPACE,
-  SCREENSHOT_HOME_DASHBOARD,
-  SCREENSHOT_TARGETED_REVISION,
-  SCREENSHOT_TIMED_EXAM,
-  AtmosphericBackdrop,
+  HomeDashboardLivePreview,
   InteractiveDarkAtmosphere,
+  TargetedRevisionLivePreview,
+  TimedExamLivePreview,
   VisualSlidesLivePreview,
 } from './LandingShowcaseVisuals';
 
@@ -308,62 +307,24 @@ function WorkflowStepItem({
 
 function renderWorkflowVisual(stepIdx: number) {
   if (stepIdx === 0) {
-    return (
-      <RealScreenshotStage
-        src={SCREENSHOT_CREATE_SPACE}
-        alt="ApexStudy AI Create New Study Space screen showing course title, course code, and Objective + Theory exam mode selection"
-        windowLabel="apexstudy.app / new-study-space"
-        caption="Step 01 · Setup"
-      />
-    );
+    return <CreateSpaceLivePreview />;
   }
   if (stepIdx === 1) {
     return <VisualSlidesLivePreview />;
   }
-  return (
-    <RealScreenshotStage
-      src={SCREENSHOT_TIMED_EXAM}
-      alt="ApexStudy AI DTS 304 Timed Practice Quiz showing Question 2 of 15, live countdown timer, autosave, and interactive question navigator"
-      windowLabel="apexstudy.app / exam-hall / dts-304"
-      caption="Step 03 · Timed CBT"
-    />
-  );
+  return <TimedExamLivePreview />;
 }
 
 function renderShowcaseScreen(id: ShowcaseChapterId) {
   switch (id) {
     case 'spaces':
-      return (
-        <RealScreenshotStage
-          src={SCREENSHOT_CREATE_SPACE}
-          alt="Create Study Space wizard in ApexStudy AI showing course details and test format options"
-          windowLabel="apexstudy.app / study-spaces / create"
-          caption="3-Step Course Setup"
-          darkFrame
-        />
-      );
+      return <CreateSpaceLivePreview darkFrame />;
     case 'slides':
       return <VisualSlidesLivePreview darkFrame />;
     case 'exam':
-      return (
-        <RealScreenshotStage
-          src={SCREENSHOT_TIMED_EXAM}
-          alt="Active timed quiz in ApexStudy AI with live countdown timer, autosave, and question navigator"
-          windowLabel="apexstudy.app / exams / dts-304-quiz"
-          caption="Timed CBT Session"
-          darkFrame
-        />
-      );
+      return <TimedExamLivePreview darkFrame />;
     case 'revision':
-      return (
-        <RealScreenshotStage
-          src={SCREENSHOT_TARGETED_REVISION}
-          alt="ApexStudy AI Targeted Revision screen displaying Priority Checklist and missed-question gap table"
-          windowLabel="apexstudy.app / revision / dts-304"
-          caption="Targeted Revision"
-          darkFrame
-        />
-      );
+      return <TargetedRevisionLivePreview darkFrame />;
   }
 }
 
@@ -410,7 +371,7 @@ function EditorialScrollRow({
         aria-hidden="true"
         className={`block absolute -left-[3.5px] md:-left-[4px] top-11 sm:top-14 w-[8px] h-[8px] md:w-[9px] md:h-[9px] rounded-full border transition-all duration-300 ${
           isCentered
-            ? 'bg-[#2563EB] dark:bg-[#3B82F6] border-[#F59E0B] dark:border-[#FBBF24] scale-125 shadow-[0_0_12px_2px_rgba(245,158,11,0.45)]'
+            ? 'bg-[#09090B] dark:bg-white border-[#F59E0B] dark:border-[#FBBF24] scale-125 shadow-[0_0_12px_2px_rgba(245,158,11,0.45)]'
             : 'bg-white dark:bg-black border-light-outline-variant dark:border-[#3F3F46] scale-100'
         }`}
       />
@@ -601,7 +562,7 @@ export function ApexLandingPage({
                   e.preventDefault();
                   scrollToSection(link.href);
                 }}
-                className="font-label text-[13px] font-medium text-[#52525B] dark:text-[#D4D4D8] hover:text-[#2563EB] dark:hover:text-[#3B82F6] transition-colors whitespace-nowrap"
+                className="font-label text-[13px] font-medium text-[#52525B] dark:text-[#D4D4D8] hover:text-[#09090B] dark:hover:text-white transition-colors whitespace-nowrap"
               >
                 {link.label}
               </a>
@@ -625,7 +586,7 @@ export function ApexLandingPage({
             <button
               type="button"
               onClick={handlePrimaryAction}
-              className="min-h-[38px] px-3.5 sm:px-4 rounded-full bg-[#2563EB] dark:bg-[#3B82F6] text-white font-label text-[12.5px] sm:text-[13px] font-semibold hover:bg-[#1D4ED8] dark:hover:bg-[#2563EB] transition-colors whitespace-nowrap shrink-0"
+              className="min-h-[38px] px-3.5 sm:px-4 rounded-full bg-[#09090B] dark:bg-white text-white dark:text-[#09090B] font-label text-[12.5px] sm:text-[13px] font-semibold hover:opacity-90 transition-opacity whitespace-nowrap shrink-0"
             >
               {returningUser ? 'Go to Dashboard' : 'Get started'}
             </button>
@@ -709,7 +670,7 @@ export function ApexLandingPage({
                     setMobileMenuOpen(false);
                     handlePrimaryAction();
                   }}
-                  className="min-h-[44px] rounded-xl bg-[#2563EB] dark:bg-[#3B82F6] text-white font-label text-sm font-semibold"
+                  className="min-h-[44px] rounded-xl bg-[#09090B] dark:bg-white text-white dark:text-[#09090B] font-label text-sm font-semibold hover:opacity-90 transition-opacity"
                 >
                   {returningUser ? 'Continue to Dashboard →' : 'Start free'}
                 </button>
@@ -745,7 +706,7 @@ export function ApexLandingPage({
               initial={prefersReducedMotion ? false : { opacity: 0, y: 8 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.4, ease: [0.16, 1, 0.3, 1] }}
-              className="mb-6 w-full max-w-2xl rounded-2xl border border-[#2563EB]/30 dark:border-[#3B82F6]/35 bg-[#EFF6FF]/95 dark:bg-[#0E1320]/95 backdrop-blur-md px-4 py-3.5 sm:px-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-left shadow-sm"
+              className="mb-6 w-full max-w-2xl rounded-2xl border border-[#09090B]/15 dark:border-white/15 bg-[#FAFAFA]/95 dark:bg-[#111114]/95 backdrop-blur-md px-4 py-3.5 sm:px-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-left shadow-sm"
             >
               <div className="min-w-0">
                 <p className="font-headline text-sm font-bold text-[#09090B] dark:text-white">
@@ -758,7 +719,7 @@ export function ApexLandingPage({
               <button
                 type="button"
                 onClick={returningUser.onContinueToDashboard}
-                className="min-h-[40px] px-4 rounded-full bg-[#2563EB] dark:bg-[#3B82F6] text-white font-label text-xs font-semibold inline-flex items-center justify-center gap-1.5 hover:bg-[#1D4ED8] transition-colors whitespace-nowrap shrink-0"
+                className="min-h-[40px] px-4 rounded-full bg-[#09090B] dark:bg-white text-white dark:text-[#09090B] font-label text-xs font-semibold inline-flex items-center justify-center gap-1.5 hover:opacity-90 transition-opacity whitespace-nowrap shrink-0"
               >
                 <span>Continue to Dashboard</span>
                 <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
@@ -774,9 +735,9 @@ export function ApexLandingPage({
               initial={prefersReducedMotion ? false : { opacity: 0, y: 8 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.4, ease: [0.16, 1, 0.3, 1] }}
-              className="mb-5 inline-flex items-center gap-2 rounded-full border border-[#2563EB]/25 dark:border-[#3B82F6]/35 bg-white/90 dark:bg-[#0E0E10]/90 backdrop-blur-md px-4 py-1.5 font-label text-xs font-medium text-[#2563EB] dark:text-[#3B82F6]"
+              className="mb-5 inline-flex items-center gap-2 rounded-full border border-[#09090B]/15 dark:border-white/20 bg-white/90 dark:bg-[#0E0E10]/90 backdrop-blur-md px-4 py-1.5 font-label text-xs font-medium text-[#09090B] dark:text-white"
             >
-              <span className="material-symbols-outlined text-[15px]" aria-hidden="true">
+              <span className="material-symbols-outlined text-[15px] text-[#F59E0B] dark:text-[#FBBF24]" aria-hidden="true">
                 verified
               </span>
               <span>
@@ -828,7 +789,7 @@ export function ApexLandingPage({
               onClick={handlePrimaryAction}
               whileHover={prefersReducedMotion ? undefined : { scale: 1.02 }}
               whileTap={prefersReducedMotion ? undefined : { scale: 0.98 }}
-              className="min-h-[48px] px-7 rounded-full bg-[#2563EB] dark:bg-[#3B82F6] text-white font-label text-[15px] font-semibold inline-flex items-center justify-center gap-2 shadow-[0_14px_34px_-12px_rgba(37,99,235,0.45)] dark:shadow-[0_14px_34px_-12px_rgba(59,130,246,0.35)] hover:bg-[#1D4ED8] dark:hover:bg-[#2563EB] transition-colors whitespace-nowrap"
+              className="min-h-[48px] px-7 rounded-full bg-[#09090B] dark:bg-white text-white dark:text-[#09090B] font-label text-[15px] font-semibold inline-flex items-center justify-center gap-2 shadow-[0_14px_34px_-12px_rgba(9,9,11,0.35)] dark:shadow-[0_14px_34px_-12px_rgba(255,255,255,0.2)] hover:opacity-90 transition-opacity whitespace-nowrap"
             >
               <span>{returningUser ? 'Continue to Dashboard' : 'Start studying free'}</span>
               <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
@@ -849,7 +810,7 @@ export function ApexLandingPage({
             )}
           </motion.div>
 
-          {/* Elevated Zero-Crop Real App Window Preview (Tap to expand on any device) */}
+          {/* Elevated Pure Black & White Live App Preview */}
           <motion.div
             initial={prefersReducedMotion ? false : { opacity: 0, y: 28 }}
             animate={{ opacity: 1, y: 0 }}
@@ -857,13 +818,7 @@ export function ApexLandingPage({
             style={prefersReducedMotion || !isDesktopParallaxEnabled ? undefined : { y: heroPreviewY }}
             className="mt-9 sm:mt-14 w-full max-w-[1040px]"
           >
-            <RealScreenshotStage
-              src={SCREENSHOT_HOME_DASHBOARD}
-              alt="ApexStudy AI Home Dashboard displaying active Study Spaces including Database Systems, The Gospel According to Saint Matthew, and MTH 101 Elementary Mathematics"
-              windowLabel="apexstudy.app / home"
-              caption="Live Study Spaces"
-              priority
-            />
+            <HomeDashboardLivePreview />
           </motion.div>
 
           {/* Clean Unboxed All-Subjects & Levels Coverage Strip */}
@@ -912,7 +867,7 @@ export function ApexLandingPage({
                 <div className="relative pl-5 py-1">
                   <span
                     aria-hidden="true"
-                    className="absolute left-0 top-1 bottom-1 w-[2px] rounded-full bg-gradient-to-b from-[#2563EB] to-[#F59E0B] dark:from-[#3B82F6] dark:to-[#FBBF24]"
+                    className="absolute left-0 top-1 bottom-1 w-[2px] rounded-full bg-gradient-to-b from-[#09090B] to-[#F59E0B] dark:from-white dark:to-[#FBBF24]"
                   />
                   <div className="flex flex-col gap-2">
                     <div className="flex items-center gap-2.5">
@@ -1017,7 +972,7 @@ export function ApexLandingPage({
                         scaleY: showcaseScrollProgress,
                         transformOrigin: 'top',
                       }}
-                      className="w-full h-full bg-gradient-to-b from-[#3B82F6] via-[#3B82F6] to-[#FBBF24]"
+                      className="w-full h-full bg-gradient-to-b from-white via-white/80 to-[#FBBF24]"
                     />
                   </div>
 
@@ -1072,7 +1027,7 @@ export function ApexLandingPage({
                           {activeChapter.points.map((point) => (
                             <li key={point} className="flex items-start gap-2">
                               <span
-                                className="material-symbols-outlined text-[16px] text-[#3B82F6] shrink-0 mt-0.5"
+                                className="material-symbols-outlined text-[16px] text-white shrink-0 mt-0.5"
                                 aria-hidden="true"
                               >
                                 check_circle
@@ -1151,7 +1106,7 @@ export function ApexLandingPage({
                       {chapter.points.map((point) => (
                         <li key={point} className="flex items-start gap-2">
                           <span
-                            className="material-symbols-outlined text-[15px] text-[#3B82F6] shrink-0 mt-0.5"
+                            className="material-symbols-outlined text-[15px] text-white shrink-0 mt-0.5"
                             aria-hidden="true"
                           >
                             check_circle
@@ -1199,7 +1154,7 @@ export function ApexLandingPage({
                     ? { scaleY: 1, transformOrigin: 'top' }
                     : { scaleY: editorialRailProgress, transformOrigin: 'top' }
                 }
-                className="w-[2px] -ml-[0.5px] h-full bg-gradient-to-b from-[#2563EB] via-[#3B82F6] to-[#F59E0B] dark:from-[#3B82F6] dark:via-[#60A5FA] dark:to-[#FBBF24] shadow-[0_0_12px_rgba(37,99,235,0.45)]"
+                className="w-[2px] -ml-[0.5px] h-full bg-gradient-to-b from-[#09090B] via-[#52525B] to-[#F59E0B] dark:from-white dark:via-[#D4D4D8] dark:to-[#FBBF24]"
               />
               {!prefersReducedMotion && (
                 <motion.span
@@ -1264,7 +1219,7 @@ export function ApexLandingPage({
                         ease: [0.16, 1, 0.3, 1],
                       }}
                       style={{ transformOrigin: 'left' }}
-                      className="block h-[2px] w-10 rounded-full bg-gradient-to-r from-[#2563EB] to-[#F59E0B] dark:from-[#3B82F6] dark:to-[#FBBF24]"
+                      className="block h-[2px] w-10 rounded-full bg-gradient-to-r from-[#09090B] to-[#F59E0B] dark:from-white dark:to-[#FBBF24]"
                     />
                     <p className="font-landing-display text-sm font-bold text-light-on-surface dark:text-dark-on-surface pt-0.5">
                       {pillar.title}
@@ -1307,7 +1262,7 @@ export function ApexLandingPage({
                     viewport={{ once: true, amount: 0.4 }}
                     transition={{ duration: 0.65, ease: [0.16, 1, 0.3, 1] }}
                     style={{ transformOrigin: 'left' }}
-                    className="h-px flex-1 bg-gradient-to-r from-[#F59E0B]/70 via-[#2563EB]/55 to-[#2563EB] dark:from-[#FBBF24]/70 dark:via-[#3B82F6]/60 dark:to-[#3B82F6]"
+                    className="h-px flex-1 bg-gradient-to-r from-[#F59E0B]/70 via-[#71717A]/55 to-[#09090B] dark:from-[#FBBF24]/70 dark:via-[#A1A1AA]/60 dark:to-white"
                   />
                   <motion.span
                     aria-hidden="true"
@@ -1409,7 +1364,7 @@ export function ApexLandingPage({
                     onClick={() => setBillingCycle(cycle.id)}
                     className={`relative min-h-[42px] sm:min-h-[38px] px-4 rounded-full font-label text-xs sm:text-[13px] font-semibold transition-colors whitespace-nowrap shrink-0 ${
                       isSelected
-                        ? 'text-white'
+                        ? 'text-white dark:text-[#09090B]'
                         : 'text-light-on-surface-variant dark:text-[#A1A1AA] hover:text-light-on-surface dark:hover:text-white'
                     }`}
                   >
@@ -1417,7 +1372,7 @@ export function ApexLandingPage({
                       <motion.span
                         layoutId="pricing-cycle-pill"
                         transition={{ type: 'spring', stiffness: 420, damping: 32 }}
-                        className="absolute inset-0 rounded-full bg-[#2563EB] dark:bg-[#3B82F6]"
+                        className="absolute inset-0 rounded-full bg-[#09090B] dark:bg-white"
                       />
                     )}
                     <span className="relative z-10">{cycle.label}</span>
@@ -1441,7 +1396,7 @@ export function ApexLandingPage({
                   transition={{ duration: 0.45, delay: idx * 0.06, ease: [0.16, 1, 0.3, 1] }}
                   className={`${isLastOnTablet ? 'md:col-span-2 lg:col-span-1' : ''} ${
                     isPro
-                      ? 'rounded-[24px] bg-[#09090B] dark:bg-[#141416] text-white p-6 sm:p-7 flex flex-col justify-between gap-6 border-2 border-[#2563EB] dark:border-[#3B82F6] shadow-[0_24px_60px_-24px_rgba(37,99,235,0.32)] dark:shadow-[0_24px_60px_-24px_rgba(0,0,0,0.85)]'
+                      ? 'rounded-[24px] bg-[#09090B] dark:bg-[#141416] text-white p-6 sm:p-7 flex flex-col justify-between gap-6 border-2 border-[#09090B] dark:border-white shadow-[0_24px_60px_-24px_rgba(9,9,11,0.32)] dark:shadow-[0_24px_60px_-24px_rgba(0,0,0,0.85)]'
                       : 'rounded-[24px] bg-white dark:bg-[#0E0E10] text-light-on-surface dark:text-white p-6 sm:p-7 flex flex-col justify-between gap-6 border border-light-outline-variant dark:border-[#242428]'
                   }`}
                 >
@@ -1496,7 +1451,7 @@ export function ApexLandingPage({
                         <p
                           className={
                             isPro
-                              ? 'font-label text-xs text-[#3B82F6]'
+                              ? 'font-label text-xs text-[#FBBF24]'
                               : 'font-label text-xs text-light-on-surface-variant dark:text-[#A1A1AA]'
                           }
                         >
@@ -1517,7 +1472,7 @@ export function ApexLandingPage({
                           <span
                             className={
                               isPro
-                                ? 'material-symbols-outlined text-[18px] text-[#3B82F6] shrink-0 mt-0.5'
+                                ? 'material-symbols-outlined text-[18px] text-white shrink-0 mt-0.5'
                                 : 'material-symbols-outlined text-[18px] text-light-primary dark:text-dark-primary shrink-0 mt-0.5'
                             }
                             aria-hidden="true"
@@ -1535,7 +1490,7 @@ export function ApexLandingPage({
                     onClick={handlePrimaryAction}
                     className={
                       isPro
-                        ? 'min-h-[48px] w-full rounded-full bg-[#2563EB] dark:bg-[#3B82F6] text-white font-label text-sm font-semibold hover:bg-[#1D4ED8] dark:hover:bg-[#2563EB] transition-colors whitespace-nowrap'
+                        ? 'min-h-[48px] w-full rounded-full bg-white text-[#09090B] font-label text-sm font-semibold hover:opacity-90 transition-opacity whitespace-nowrap'
                         : 'min-h-[48px] w-full rounded-full border border-light-outline-variant dark:border-[#242428] bg-transparent hover:bg-light-surface-container-low dark:hover:bg-[#1C1C20] font-label text-sm font-semibold transition-colors whitespace-nowrap'
                     }
                   >
@@ -1623,7 +1578,7 @@ export function ApexLandingPage({
                 <button
                   type="button"
                   onClick={handlePrimaryAction}
-                  className="min-h-[48px] px-7 rounded-full bg-[#2563EB] dark:bg-[#3B82F6] text-white font-label text-[15px] font-semibold inline-flex items-center justify-center gap-2 hover:bg-[#1D4ED8] dark:hover:bg-[#2563EB] transition-colors whitespace-nowrap"
+                  className="min-h-[48px] px-7 rounded-full bg-white text-[#09090B] font-label text-[15px] font-semibold inline-flex items-center justify-center gap-2 hover:opacity-90 transition-opacity whitespace-nowrap"
                 >
                   <span>{returningUser ? 'Continue to Dashboard' : 'Start studying free'}</span>
                   <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
@@ -1636,7 +1591,7 @@ export function ApexLandingPage({
                   rel="noopener noreferrer"
                   className="min-h-[48px] px-6 rounded-full border border-white/20 bg-white/8 text-white font-label text-[15px] font-semibold inline-flex items-center justify-center gap-2 hover:bg-white/15 transition-colors whitespace-nowrap"
                 >
-                  <span className="material-symbols-outlined text-[18px] text-[#3B82F6]" aria-hidden="true">
+                  <span className="material-symbols-outlined text-[18px] text-[#FBBF24]" aria-hidden="true">
                     support_agent
                   </span>
                   <span>Chat on WhatsApp</span>

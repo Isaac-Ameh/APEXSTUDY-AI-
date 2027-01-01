@@ -180,12 +180,12 @@ export function VerifiedCheckBadge({
     >
       <svg width={px} height={px} viewBox="0 0 24 24" aria-hidden="true">
         <path
-          fill="#3897F0"
+          fill="#F59E0B"
           d="M12 1.75l2.37 1.88 3.01-.31 1.24 2.76 2.76 1.24-.31 3.01L22.95 12l-1.88 2.37.31 3.01-2.76 1.24-1.24 2.76-3.01-.31L12 22.95l-2.37-1.88-3.01.31-1.24-2.76-2.76-1.24.31-3.01L1.05 12l1.88-2.37-.31-3.01 2.76-1.24 1.24-2.76 3.01.31L12 1.75z"
         />
         <path
           fill="none"
-          stroke="#FFFFFF"
+          stroke="#09090B"
           strokeWidth="2.3"
           strokeLinecap="round"
           strokeLinejoin="round"

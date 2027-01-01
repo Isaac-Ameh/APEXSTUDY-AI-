@@ -3841,7 +3841,7 @@ export function LearningWorkspaceView({
             <button
               type="button"
               onClick={() => onOpenExamSetup()}
-              className="w-full sm:w-auto rounded-full bg-light-primary text-light-on-primary px-5 py-2 font-label text-label-lg hover:bg-light-primary-container"
+              className="w-full sm:w-auto rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary px-5 py-2 font-label text-label-lg hover:opacity-90 transition-opacity"
             >
               Take Practice Exam →
             </button>
@@ -3863,7 +3863,7 @@ export function LearningWorkspaceView({
       <div className="fixed bottom-0 inset-x-0 z-30 pointer-events-none pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:pb-6 px-3 sm:px-6">
         <div className="max-w-[780px] mx-auto pointer-events-auto flex flex-col gap-2">
           {userScrolledUp && workspace.messages.length > 0 && (
-            <div className="flex justify-center">
+            <div className="flex justify-end pr-1">
               <button
                 type="button"
                 onClick={() => {
@@ -3877,12 +3877,13 @@ export function LearningWorkspaceView({
                     behavior: 'smooth',
                   });
                 }}
-                className="min-h-[38px] inline-flex items-center gap-1.5 rounded-full bg-light-surface-container-lowest dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant shadow-md px-4 py-1.5 font-label text-label-md text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container-low whitespace-nowrap"
+                aria-label="Jump to latest message"
+                className="min-h-[34px] inline-flex items-center gap-1 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary shadow-md px-3 py-1 font-label text-xs hover:opacity-90 transition-opacity whitespace-nowrap"
               >
-                <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
+                <span className="material-symbols-outlined text-[15px]" aria-hidden="true">
                   arrow_downward
                 </span>
-                <span>Jump to latest</span>
+                <span>Latest</span>
               </button>
             </div>
           )}
@@ -3969,7 +3970,7 @@ export function LearningWorkspaceView({
                   ? 'Answer the understanding check or ask a follow-up question...'
                   : 'Ask a question, say hello, or discuss the current topic...'
               }
-              className="w-full resize-none border-0 bg-transparent p-1 font-body text-body-md text-light-on-surface dark:text-dark-on-surface placeholder:text-light-outline focus:ring-0 focus:outline-none"
+              className="w-full max-h-36 overflow-y-auto no-scrollbar resize-none border-0 bg-transparent p-1 font-body text-body-md text-light-on-surface dark:text-dark-on-surface placeholder:text-light-outline focus:ring-0 focus:outline-none"
             />
             <div className="flex items-center justify-between gap-3 pt-1">
               <div className="flex items-center gap-1">
@@ -4050,7 +4051,7 @@ export function LearningWorkspaceView({
                   type="submit"
                   disabled={!composerText.trim() && !attachedImage}
                   aria-label="Send response"
-                  className="inline-flex items-center justify-center gap-1.5 md:gap-2 min-h-[40px] rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary px-4 md:px-5 py-2 font-label text-label-md md:text-label-lg transition-colors duration-state-change ease-state-change hover:bg-light-primary-container disabled:opacity-50"
+                  className="inline-flex items-center justify-center gap-1.5 md:gap-2 min-h-[40px] rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary px-4 md:px-5 py-2 font-label text-label-md md:text-label-lg transition-opacity hover:opacity-90 disabled:opacity-50"
                 >
                   <span>Send</span>
                   <span className="material-symbols-outlined text-[16px] md:text-[18px]" aria-hidden="true">

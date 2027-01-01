@@ -144,7 +144,7 @@ export function SharedSpaceImportModal({
               type="button"
               disabled={isCloning}
               onClick={() => void onConfirmClone(space)}
-              className="inline-flex items-center gap-2 rounded-full bg-light-primary dark:bg-dark-primary text-white px-5 py-2.5 font-label text-label-md hover:opacity-95 disabled:opacity-60"
+              className="inline-flex items-center gap-2 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary px-5 py-2.5 font-label text-label-md hover:opacity-95 disabled:opacity-60"
             >
               <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
                 {isCloning ? 'progress_activity' : 'library_add'}

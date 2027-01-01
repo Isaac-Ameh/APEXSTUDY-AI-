@@ -785,6 +785,7 @@ export class GroqProvider implements AIProvider {
         this.credentialManager.recordFailure(cred.id, {
           category: normalized.category,
           code: normalized.code,
+          model,
         });
         this.healthManager.recordFailure(this.name, {
           category: normalized.category,
@@ -1122,6 +1123,7 @@ export class GroqProvider implements AIProvider {
         this.credentialManager.recordFailure(cred.id, {
           category: normalized.category,
           code: normalized.code,
+          model,
         });
         this.healthManager.recordFailure(this.name, {
           category: normalized.category,

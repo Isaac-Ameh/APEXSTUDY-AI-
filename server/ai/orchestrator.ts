@@ -14,6 +14,7 @@ import { GrokProvider } from './grokProvider.js';
 import { GroqProvider } from './groqProvider.js';
 import { ProviderHealthManager } from './healthManager.js';
 import {
+  AIMessageInput,
   AIProvider,
   AIProviderGenerateRequest,
   AIProviderGenerateResponse,
@@ -192,6 +193,48 @@ export class AIOrchestrator implements AIProvider {
     return GEMINI_CONFIG.primaryModel;
   }
 
+  private hasImageOrFileInput(input: string | AIMessageInput[]): boolean {
+    if (typeof input === 'string') return false;
+    return input.some(
+      (msg) =>
+        Array.isArray(msg.content) &&
+        msg.content.some((part) => part.type === 'input_image' || part.type === 'input_file')
+    );
+  }
+
+  private shouldTryGroqOverflowModel(err: NormalizedProviderError): boolean {
+    return (
+      err.category === 'RATE_LIMIT' ||
+      err.category === 'QUOTA_EXHAUSTED' ||
+      err.category === 'INVALID_MODEL' ||
+      err.category === 'PROVIDER_OUTAGE' ||
+      err.code === 'tpm_limit_exceeded'
+    );
+  }
+
+  private getGroqOverflowModels(
+    request: Pick<AIProviderGenerateRequest, 'studentPlan' | 'model' | 'input'>,
+    failedModel?: string
+  ): string[] {
+    const overflowPool =
+      (request.studentPlan === 'pro' || request.studentPlan === 'plus') &&
+      this.credentialManager.hasPaidCredentials()
+        ? 'paid'
+        : 'free';
+    if (this.credentialManager.getCount(overflowPool) === 0) return [];
+    if (this.hasImageOrFileInput(request.input)) return [];
+
+    const excluded = new Set([failedModel, request.model].filter((m): m is string => Boolean(m)));
+    const orderedCandidates = [GROQ_CONFIG.secondaryModel, GROQ_CONFIG.overflowModel];
+    const unique: string[] = [];
+    for (const candidate of orderedCandidates) {
+      if (candidate && !excluded.has(candidate) && !unique.includes(candidate)) {
+        unique.push(candidate);
+      }
+    }
+    return unique;
+  }
+
   async generateResponse(request: AIProviderGenerateRequest): Promise<AIProviderGenerateResponse> {
     if (request.idempotencyKey) {
       const existing = this.inFlightGenerate.get(request.idempotencyKey);
@@ -224,27 +267,21 @@ export class AIOrchestrator implements AIProvider {
         const normalized = this.handleProviderError(err);
         const errMeta0 = err as { model?: string };
 
-        // Fast in-Groq model failover: when 120B hits its TPM ceiling, try Groq's secondary
-        // fast model (20B, separate TPM pool, ~1.5s) within the student's isolated key pool
-        // BEFORE leaving Groq for Gemini (Pro/Plus only).
-        const overflowPool =
-          (request.studentPlan === 'pro' || request.studentPlan === 'plus') &&
-          this.credentialManager.hasPaidCredentials()
-            ? 'paid'
-            : 'free';
-        if (
-          (normalized.category === 'RATE_LIMIT' || normalized.code === 'tpm_limit_exceeded') &&
-          errMeta0?.model !== GROQ_CONFIG.secondaryModel &&
-          request.model !== GROQ_CONFIG.secondaryModel &&
-          this.credentialManager.getCount(overflowPool) > 0
-        ) {
-          try {
-            return await this.primaryProvider.generateResponse({
-              ...request,
-              model: GROQ_CONFIG.secondaryModel,
-            });
-          } catch {
-            // Fall through to independent fallback providers (Pro & Plus only)
+        // Fast in-Groq multi-model failover: when 120B hits its TPM/RPM bucket, try Groq's
+        // independent overflow models (20B -> llama-3.3-70b-versatile) within the student's
+        // isolated key pool BEFORE leaving Groq for Gemini/xAI (Pro/Plus only).
+        if (this.shouldTryGroqOverflowModel(normalized)) {
+          const overflowModels = this.getGroqOverflowModels(request, errMeta0?.model);
+          for (const candidateModel of overflowModels) {
+            try {
+              return await this.primaryProvider.generateResponse({
+                ...request,
+                model: candidateModel,
+              });
+            } catch (overflowErr) {
+              const overflowNorm = this.handleProviderError(overflowErr);
+              if (overflowNorm.category === 'ABORTED') throw overflowErr;
+            }
           }
         }
 
@@ -390,8 +427,42 @@ export class AIOrchestrator implements AIProvider {
       }
       return await this.primaryProvider.streamResponse(request, callbacks);
     } catch (err) {
-      const anyErr = err as { afterFirstToken?: boolean };
+      const anyErr = err as { afterFirstToken?: boolean; model?: string };
       const normalized = this.handleProviderError(err);
+
+      // Fast in-Groq multi-model streaming failover ONLY before the first token is emitted:
+      // Each Groq model has its own independent rate-limit bucket per key (120B -> 20B -> llama-3.3-70b-versatile).
+      if (!anyErr?.afterFirstToken && this.shouldTryGroqOverflowModel(normalized)) {
+        const overflowModels = this.getGroqOverflowModels(request, anyErr?.model);
+        for (const candidateModel of overflowModels) {
+          let overflowEmittedToken = false;
+          try {
+            return await this.primaryProvider.streamResponse(
+              {
+                ...request,
+                model: candidateModel,
+              },
+              {
+                ...callbacks,
+                onDelta: (delta) => {
+                  if (delta) overflowEmittedToken = true;
+                  callbacks.onDelta(delta);
+                },
+              }
+            );
+          } catch (overflowErr) {
+            const overflowAnyErr = overflowErr as { afterFirstToken?: boolean };
+            const overflowNorm = this.handleProviderError(overflowErr);
+            if (
+              overflowEmittedToken ||
+              overflowAnyErr?.afterFirstToken ||
+              overflowNorm.category === 'ABORTED'
+            ) {
+              throw overflowErr;
+            }
+          }
+        }
+      }
 
       // Failover to independent provider ONLY before the first token is emitted and within fallback budget
       if (!anyErr?.afterFirstToken && this.canFallbackToIndependentProvider(normalized, request)) {

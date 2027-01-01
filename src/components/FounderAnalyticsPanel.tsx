@@ -1386,6 +1386,12 @@ export function FounderAnalyticsPanel({ founderEmail }: FounderAnalyticsPanelPro
               </div>
             </div>
 
+            {v2BroadcastStatus && !v2BroadcastStatus.resendConfigured && (
+              <p className="rounded-lg border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900/70 px-3 py-2 font-body text-xs text-zinc-600 dark:text-zinc-400">
+                Email sending is paused in preview because <code className="font-mono text-[11px]">RESEND_API_KEY</code> is not set here. Once deployed on Vercel with your Resend key, this button activates automatically and emails every student who has not received the update yet.
+              </p>
+            )}
+
             {v2BroadcastNotice && (
               <p role="status" className="font-body text-xs text-emerald-700 dark:text-emerald-400">
                 {v2BroadcastNotice}

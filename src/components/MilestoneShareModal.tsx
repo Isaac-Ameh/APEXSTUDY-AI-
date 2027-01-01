@@ -55,7 +55,7 @@ function roundRectPath(
 
 function drawVerifiedBadge(ctx: CanvasRenderingContext2D, cx: number, cy: number, r: number) {
   ctx.save();
-  ctx.fillStyle = '#3897F0';
+  ctx.fillStyle = '#F59E0B';
   ctx.beginPath();
   const spikes = 12;
   for (let i = 0; i < spikes * 2; i++) {
@@ -69,7 +69,7 @@ function drawVerifiedBadge(ctx: CanvasRenderingContext2D, cx: number, cy: number
   ctx.closePath();
   ctx.fill();
 
-  ctx.strokeStyle = '#FFFFFF';
+  ctx.strokeStyle = '#09090B';
   ctx.lineWidth = r * 0.22;
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
@@ -119,17 +119,17 @@ export function MilestoneShareModal({
     ctx.fillStyle = bgGrad;
     ctx.fillRect(0, 0, width, height);
 
-    // Subtle Royal Blue + Amber/Emerald ambient glow orbs
-    const cobaltGlow = ctx.createRadialGradient(width * 0.2, height * 0.16, 40, width * 0.2, height * 0.16, 540);
-    cobaltGlow.addColorStop(0, 'rgba(59, 130, 246, 0.18)');
-    cobaltGlow.addColorStop(1, 'rgba(59, 130, 246, 0)');
-    ctx.fillStyle = cobaltGlow;
+    // Subtle monochrome white + gold/emerald ambient glow orbs
+    const silverGlow = ctx.createRadialGradient(width * 0.2, height * 0.16, 40, width * 0.2, height * 0.16, 540);
+    silverGlow.addColorStop(0, 'rgba(255, 255, 255, 0.08)');
+    silverGlow.addColorStop(1, 'rgba(255, 255, 255, 0)');
+    ctx.fillStyle = silverGlow;
     ctx.fillRect(0, 0, width, height);
 
     const accentGlow = ctx.createRadialGradient(width * 0.85, height * 0.82, 30, width * 0.85, height * 0.82, 480);
     accentGlow.addColorStop(
       0,
-      payload.kind === 'exam' ? 'rgba(16, 185, 129, 0.16)' : 'rgba(245, 158, 11, 0.16)'
+      payload.kind === 'exam' ? 'rgba(16, 185, 129, 0.16)' : 'rgba(245, 158, 11, 0.18)'
     );
     accentGlow.addColorStop(1, 'rgba(0, 0, 0, 0)');
     ctx.fillStyle = accentGlow;
@@ -143,7 +143,7 @@ export function MilestoneShareModal({
 
     // Top Brand Header
     const topY = isTall ? 150 : 124;
-    ctx.fillStyle = '#3B82F6';
+    ctx.fillStyle = '#FFFFFF';
     ctx.font = '700 32px "Plus Jakarta Sans", system-ui, sans-serif';
     ctx.textAlign = 'center';
     ctx.fillText('APEXSTUDY AI', width / 2, topY);
@@ -378,7 +378,7 @@ export function MilestoneShareModal({
     ctx.font = `600 ${isTall ? 30 : 23}px "Plus Jakarta Sans", system-ui, sans-serif`;
     ctx.fillText('Study smarter. Master every exam.', width / 2, footerY);
 
-    ctx.fillStyle = '#3B82F6';
+    ctx.fillStyle = '#F59E0B';
     ctx.font = `600 ${isTall ? 28 : 22}px "Space Mono", monospace`;
     ctx.fillText('apexstudyai.com.ng', width / 2, footerY + (isTall ? 46 : 34));
   }, [badgeStatus.verified, format, habitProfile, identity, levelInfo, payload, user]);
@@ -478,7 +478,7 @@ export function MilestoneShareModal({
                   onClick={() => setFormat('status')}
                   className={`px-3.5 py-1.5 rounded-full font-label text-xs transition-colors ${
                     format === 'status'
-                      ? 'bg-light-primary dark:bg-dark-primary text-white'
+                      ? 'bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary'
                       : 'text-light-on-surface-variant dark:text-dark-on-surface-variant'
                   }`}
                 >
@@ -489,7 +489,7 @@ export function MilestoneShareModal({
                   onClick={() => setFormat('square')}
                   className={`px-3.5 py-1.5 rounded-full font-label text-xs transition-colors ${
                     format === 'square'
-                      ? 'bg-light-primary dark:bg-dark-primary text-white'
+                      ? 'bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary'
                       : 'text-light-on-surface-variant dark:text-dark-on-surface-variant'
                   }`}
                 >

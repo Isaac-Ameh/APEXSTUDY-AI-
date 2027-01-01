@@ -917,7 +917,7 @@ export function ExamActiveView({
                   <button
                     type="button"
                     onClick={() => setQuestionIdx((i) => i + 1)}
-                    className="inline-flex items-center gap-2 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary px-5 py-2 font-label text-label-lg hover:bg-light-primary-container"
+                    className="inline-flex items-center gap-2 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary px-5 py-2 font-label text-label-lg hover:opacity-90 transition-opacity"
                   >
                     <span>Next question</span>
                     <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
@@ -931,7 +931,7 @@ export function ExamActiveView({
                     onClick={() =>
                       unansweredCount > 0 ? setShowSubmitConfirm(true) : void handleFinalizeExam(false)
                     }
-                    className="inline-flex items-center gap-2 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary px-5 py-2 font-label text-label-lg hover:bg-light-primary-container"
+                    className="inline-flex items-center gap-2 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary px-5 py-2 font-label text-label-lg hover:opacity-90 transition-opacity"
                   >
                     <span>{isSubmitting ? 'Grading...' : 'Submit exam'}</span>
                   </button>
@@ -952,7 +952,7 @@ export function ExamActiveView({
             </div>
 
             {section === 'objective' ? (
-              <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
+              <div className="flex items-center gap-2 overflow-x-auto no-scrollbar py-1.5 px-1">
                 {attempt.objectiveQuestions.map((q, idx) => {
                   const answered = isObjAnswered(q.id);
                   const flagged = attempt.flaggedIds.includes(q.id);
@@ -989,7 +989,7 @@ export function ExamActiveView({
                 })}
               </div>
             ) : (
-              <div className="grid grid-cols-4 sm:grid-cols-5 gap-2">
+              <div className="grid grid-cols-4 sm:grid-cols-5 gap-2 py-1 px-0.5">
                 {attempt.theoryQuestions.map((q, idx) => {
                   const answered = isTheoryAnswered(q.id);
                   const flagged = attempt.flaggedIds.includes(q.id);

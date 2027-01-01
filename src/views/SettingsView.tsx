@@ -1274,7 +1274,7 @@ export function SettingsView({
                 }}
                 className={`min-h-[40px] rounded-full px-3.5 py-1.5 font-label text-xs sm:text-label-md whitespace-nowrap ${
                   getStoredThemePreference() === null
-                    ? 'bg-light-primary dark:bg-dark-primary text-white'
+                    ? 'bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary'
                     : 'border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface-variant dark:text-dark-on-surface-variant'
                 }`}
               >

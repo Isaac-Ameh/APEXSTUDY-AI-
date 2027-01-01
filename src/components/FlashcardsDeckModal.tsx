@@ -330,9 +330,9 @@ export function FlashcardsDeckModal({
             </button>
           </header>
 
-          {/* Top Toolbar: Mode Switch + AI Generator */}
-          <div className="shrink-0 px-4 sm:px-6 py-3 border-b border-light-outline-variant/70 dark:border-dark-outline-variant/70 bg-light-surface-container-low/60 dark:bg-black flex flex-wrap items-center justify-between gap-2.5">
-            <div className="inline-flex items-center rounded-full border border-light-outline-variant dark:border-dark-outline-variant bg-white dark:bg-[#111114] p-0.5">
+          {/* Top Toolbar: Mode Switch + Card Generator (stacks cleanly on mobile) */}
+          <div className="shrink-0 px-4 sm:px-6 py-3 border-b border-light-outline-variant/70 dark:border-dark-outline-variant/70 bg-light-surface-container-low/60 dark:bg-black flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+            <div className="inline-flex items-center self-start rounded-full border border-light-outline-variant dark:border-dark-outline-variant bg-white dark:bg-[#111114] p-0.5 shrink-0">
               {(
                 [
                   { id: 'review', label: 'Review' },
@@ -344,9 +344,9 @@ export function FlashcardsDeckModal({
                   key={tab.id}
                   type="button"
                   onClick={() => setMode(tab.id)}
-                  className={`px-3 py-1.5 rounded-full font-label text-xs transition-colors ${
+                  className={`px-3 py-1.5 rounded-full font-label text-xs transition-colors whitespace-nowrap ${
                     mode === tab.id
-                      ? 'bg-light-primary dark:bg-dark-primary text-white'
+                      ? 'bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary'
                       : 'text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface'
                   }`}
                 >
@@ -355,13 +355,13 @@ export function FlashcardsDeckModal({
               ))}
             </div>
 
-            <div className="flex items-center gap-2 min-w-0 flex-1 sm:flex-initial justify-end">
+            <div className="flex items-center gap-2 min-w-0 w-full sm:w-auto sm:justify-end">
               {workspace.topics.length > 0 && (
                 <select
-                  aria-label="Topic for AI flashcards"
+                  aria-label="Topic for flashcards"
                   value={selectedTopicId}
                   onChange={(e) => setSelectedTopicId(e.target.value)}
-                  className="max-w-[165px] sm:max-w-[200px] truncate rounded-full border border-light-outline-variant dark:border-dark-outline-variant bg-white dark:bg-[#111114] px-3 py-1.5 font-body text-xs text-light-on-surface dark:text-dark-on-surface"
+                  className="flex-1 min-w-0 sm:flex-initial sm:max-w-[200px] truncate rounded-full border border-light-outline-variant dark:border-dark-outline-variant bg-white dark:bg-[#111114] px-3 py-1.5 font-body text-xs text-light-on-surface dark:text-dark-on-surface"
                 >
                   {workspace.topics.map((t) => (
                     <option key={t.id} value={t.id}>
@@ -375,7 +375,7 @@ export function FlashcardsDeckModal({
                 type="button"
                 disabled={isGenerating}
                 onClick={handleGenerateAiCards}
-                className="inline-flex items-center gap-1.5 rounded-full bg-light-primary dark:bg-dark-primary text-white px-3.5 py-1.5 font-label text-xs hover:opacity-95 disabled:opacity-60 whitespace-nowrap shrink-0"
+                className="inline-flex items-center gap-1.5 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary px-3.5 py-1.5 font-label text-xs hover:opacity-95 disabled:opacity-60 whitespace-nowrap shrink-0"
               >
                 <span
                   className={`material-symbols-outlined text-[15px] ${isGenerating ? 'animate-spin' : ''}`}
@@ -383,7 +383,7 @@ export function FlashcardsDeckModal({
                 >
                   {isGenerating ? 'progress_activity' : 'style'}
                 </span>
-                <span>{isGenerating ? 'Generating...' : 'AI Generate'}</span>
+                <span>{isGenerating ? 'Generating...' : 'Generate'}</span>
               </button>
             </div>
           </div>
@@ -417,11 +417,11 @@ export function FlashcardsDeckModal({
           )}
 
           {/* Main Scrollable Body */}
-          <div className="flex-1 overflow-y-auto px-4 sm:px-6 py-5">
+          <div className="flex-1 overflow-y-auto px-4 sm:px-6 pt-5 pb-8 sm:pb-6">
             {mode === 'review' && (
               <>
                 {allCards.length === 0 ? (
-                  <div className="py-10 flex flex-col items-center text-center gap-4">
+                  <div className="py-8 flex flex-col items-center text-center gap-4">
                     <div className="w-14 h-14 rounded-2xl bg-light-primary/10 dark:bg-dark-primary/15 text-light-primary dark:text-dark-primary inline-flex items-center justify-center">
                       <span className="material-symbols-outlined text-[28px]" aria-hidden="true">
                         style
@@ -440,12 +440,12 @@ export function FlashcardsDeckModal({
                         type="button"
                         disabled={isGenerating}
                         onClick={handleGenerateAiCards}
-                        className="inline-flex items-center gap-2 rounded-full bg-light-primary dark:bg-dark-primary text-white px-5 py-2.5 font-label text-label-md hover:opacity-95 disabled:opacity-60"
+                        className="inline-flex items-center gap-2 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary px-5 py-2.5 font-label text-label-md hover:opacity-95 disabled:opacity-60"
                       >
                         <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
                           style
                         </span>
-                        <span>{isGenerating ? 'Generating 8 cards...' : 'Generate 8 AI Flashcards'}</span>
+                        <span>{isGenerating ? 'Generating 8 cards...' : 'Generate 8 Flashcards'}</span>
                       </button>
                       <button
                         type="button"
@@ -492,7 +492,7 @@ export function FlashcardsDeckModal({
                         type="button"
                         disabled={isGenerating}
                         onClick={handleGenerateAiCards}
-                        className="inline-flex items-center gap-1.5 rounded-full bg-light-primary dark:bg-dark-primary text-white px-5 py-2.5 font-label text-label-md hover:opacity-95 disabled:opacity-60"
+                        className="inline-flex items-center gap-1.5 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary px-5 py-2.5 font-label text-label-md hover:opacity-95 disabled:opacity-60"
                       >
                         <span className="material-symbols-outlined text-[17px]" aria-hidden="true">
                           add
@@ -611,7 +611,7 @@ export function FlashcardsDeckModal({
                       <button
                         type="button"
                         onClick={() => setIsFlipped(true)}
-                        className="w-full min-h-[48px] rounded-full bg-light-primary dark:bg-dark-primary text-white font-label text-label-lg hover:opacity-95 transition-opacity"
+                        className="w-full min-h-[48px] rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-lg hover:opacity-95 transition-opacity"
                       >
                         Reveal Answer
                       </button>
@@ -625,7 +625,7 @@ export function FlashcardsDeckModal({
               <div className="flex flex-col gap-2.5">
                 {allCards.length === 0 ? (
                   <p className="py-8 text-center font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                    No flashcards in this Study Space yet. Tap AI Generate or + Card above to start.
+                    No flashcards in this Study Space yet. Tap Generate or + Card above to start.
                   </p>
                 ) : (
                   allCards.map((card) => {
@@ -740,7 +740,7 @@ export function FlashcardsDeckModal({
                   </button>
                   <button
                     type="submit"
-                    className="rounded-full bg-light-primary dark:bg-dark-primary text-white px-5 py-2 font-label text-sm hover:opacity-95"
+                    className="rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary px-5 py-2 font-label text-sm hover:opacity-95"
                   >
                     Save Flashcard
                   </button>

@@ -2,15 +2,15 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 @theme {
-  /* Core Brand & Semantic Colors — Pure White / Pure Black + Royal Blue & Amber */
+  /* Core Brand & Semantic Colors — Pure White / Pure Black + Gold for Streaks & Ranks */
   --color-accent: #F59E0B;
   --color-success: #059669;
   --color-warning: #D97706;
 
   /* Light Palette — Pure White Day Mode */
-  --color-light-primary: #2563EB;
+  --color-light-primary: #09090B;
   --color-light-on-primary: #FFFFFF;
-  --color-light-primary-container: #1D4ED8;
+  --color-light-primary-container: #18181B;
   --color-light-on-primary-container: #FFFFFF;
   --color-light-secondary: #D97706;
   --color-light-on-secondary: #FFFFFF;
@@ -35,19 +35,19 @@
   --color-light-surface-container-high: #E4E4E7;
   --color-light-surface-container-highest: #D4D4D8;
   --color-light-on-surface: #09090B;
-  --color-light-surface-variant: #EFF6FF;
+  --color-light-surface-variant: #F4F4F5;
   --color-light-on-surface-variant: #52525B;
   --color-light-outline: #71717A;
   --color-light-outline-variant: #E4E4E7;
   --color-light-inverse-surface: #09090B;
   --color-light-inverse-on-surface: #FFFFFF;
-  --color-light-inverse-primary: #3B82F6;
+  --color-light-inverse-primary: #FFFFFF;
 
   /* Dark Palette — True OLED Pure Black Night Mode */
-  --color-dark-primary: #3B82F6;
-  --color-dark-on-primary: #FFFFFF;
-  --color-dark-primary-container: #1E3A8A;
-  --color-dark-on-primary-container: #DBEAFE;
+  --color-dark-primary: #FFFFFF;
+  --color-dark-on-primary: #09090B;
+  --color-dark-primary-container: #27272A;
+  --color-dark-on-primary-container: #FAFAFA;
   --color-dark-secondary: #FBBF24;
   --color-dark-on-secondary: #18181B;
   --color-dark-secondary-container: #451A03;
@@ -77,7 +77,7 @@
   --color-dark-outline-variant: #242428;
   --color-dark-inverse-surface: #FFFFFF;
   --color-dark-inverse-on-surface: #09090B;
-  --color-dark-inverse-primary: #2563EB;
+  --color-dark-inverse-primary: #09090B;
 
   /* Typography */
   --font-display: "Plus Jakarta Sans", "Space Grotesk", sans-serif;
@@ -300,3 +300,8 @@ body {
     font-size: 16px;
   }
 }
+
+.dark .dark\:bg-dark-primary.hover\:bg-light-primary-container:hover {
+  background-color: #E4E4E7;
+}
+

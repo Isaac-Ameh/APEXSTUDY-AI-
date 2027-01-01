@@ -1158,7 +1158,7 @@ export function TargetedRevisionView({
                   <button
                     type="button"
                     onClick={onRetakeExam}
-                    className="inline-flex items-center justify-center gap-1.5 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary px-5 py-2.5 font-label text-label-md hover:bg-light-primary-container whitespace-nowrap shrink-0"
+                    className="inline-flex items-center justify-center gap-1.5 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary px-5 py-2.5 font-label text-label-md hover:opacity-90 transition-opacity whitespace-nowrap shrink-0"
                   >
                     <span className="material-symbols-outlined text-[18px]">quiz</span>
                     <span>Retake Practice Exam</span>
@@ -1172,21 +1172,21 @@ export function TargetedRevisionView({
 
           {/* Quick Revision Prompts & Composer */}
           <div className="relative shrink-0 border-t border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface px-3 md:px-6 pt-2.5 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
-            {userScrolledUp && messages.length > 0 && (
-              <div className="absolute -top-12 inset-x-0 flex justify-center pointer-events-none">
-                <button
-                  type="button"
-                  onClick={() => scrollToBottom(true)}
-                  className="pointer-events-auto min-h-[38px] inline-flex items-center gap-1.5 rounded-full bg-light-surface-container-lowest dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant shadow-md px-4 py-1.5 font-label text-label-md text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container-low whitespace-nowrap"
-                >
-                  <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
-                    arrow_downward
-                  </span>
-                  <span>Jump to latest</span>
-                </button>
-              </div>
-            )}
             <div className="max-w-3xl mx-auto flex flex-col gap-2">
+              {userScrolledUp && messages.length > 0 && (
+                <div className="flex justify-end">
+                  <button
+                    type="button"
+                    onClick={() => scrollToBottom(true)}
+                    className="min-h-[32px] inline-flex items-center gap-1 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary shadow-sm px-3 py-1 font-label text-xs hover:opacity-90 transition-opacity whitespace-nowrap"
+                  >
+                    <span className="material-symbols-outlined text-[15px]" aria-hidden="true">
+                      arrow_downward
+                    </span>
+                    <span>Latest</span>
+                  </button>
+                </div>
+              )}
               {/* Focused Quick Actions */}
               <div className="flex items-center gap-2 overflow-x-auto pb-0.5 no-scrollbar">
                 <button
@@ -1312,7 +1312,7 @@ export function TargetedRevisionView({
                       ? `Listening (${recordingSeconds}s)...`
                       : `Ask about ${activePriority?.topicTitle || 'this priority'} or paste your answer...`
                   }
-                  className="flex-1 min-w-0 max-h-32 resize-none bg-transparent py-1.5 font-body text-body-md text-light-on-surface dark:text-dark-on-surface placeholder:text-light-on-surface-variant/70 dark:placeholder:text-dark-on-surface-variant/70 focus:outline-none"
+                  className="flex-1 min-w-0 max-h-32 overflow-y-auto no-scrollbar resize-none bg-transparent py-1.5 font-body text-body-md text-light-on-surface dark:text-dark-on-surface placeholder:text-light-on-surface-variant/70 dark:placeholder:text-dark-on-surface-variant/70 focus:outline-none"
                 />
 
                 {isStreaming ? (
@@ -1329,7 +1329,7 @@ export function TargetedRevisionView({
                     type="submit"
                     disabled={!inputValue.trim() && !attachedImage}
                     aria-label="Send message"
-                    className="w-9 h-9 inline-flex items-center justify-center rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary disabled:opacity-40 hover:bg-light-primary-container shrink-0"
+                    className="w-9 h-9 inline-flex items-center justify-center rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary disabled:opacity-40 hover:opacity-90 transition-opacity shrink-0"
                   >
                     <span className="material-symbols-outlined text-[19px]">arrow_upward</span>
                   </button>

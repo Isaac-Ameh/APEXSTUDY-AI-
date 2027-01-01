@@ -19,7 +19,7 @@ export default defineConfig(() => {
           short_name: 'ApexStudy',
           description:
             'Personalized step-by-step AI tutor, lecture handout study spaces, and timed university practice exams.',
-          theme_color: '#2563EB',
+          theme_color: '#000000',
           background_color: '#000000',
           display: 'standalone',
           start_url: '/',

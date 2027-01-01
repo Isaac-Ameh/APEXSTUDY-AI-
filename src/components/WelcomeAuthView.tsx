@@ -77,9 +77,9 @@ export function WelcomeAuthView() {
           colorText: '#FFFFFF',
           colorTextSecondary: '#A1A1AA',
           colorInputText: '#FFFFFF',
-          colorPrimary: '#3B82F6',
-          colorTextOnPrimaryBackground: '#FFFFFF',
-          colorNeutral: '#3B82F6',
+          colorPrimary: '#FFFFFF',
+          colorTextOnPrimaryBackground: '#09090B',
+          colorNeutral: '#FFFFFF',
         }
       : {
           colorBackground: '#FFFFFF',
@@ -87,8 +87,9 @@ export function WelcomeAuthView() {
           colorText: '#09090B',
           colorTextSecondary: '#52525B',
           colorInputText: '#09090B',
-          colorPrimary: '#2563EB',
+          colorPrimary: '#09090B',
           colorTextOnPrimaryBackground: '#FFFFFF',
+          colorNeutral: '#09090B',
         },
     elements: {
       rootBox: 'w-full max-w-[420px] flex justify-center',

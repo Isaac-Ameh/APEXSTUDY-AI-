@@ -22,7 +22,6 @@ import {
 } from '../lib/onboarding';
 import { CourseRequestCard } from '../components/CourseRequestCard';
 import {
-  SCHOLAR_BADGES,
   computeNextBestStudyAction,
   getDaysUntilExam,
   getMonSunWeekStatus,
@@ -55,17 +54,6 @@ function getTimeOfDayGreeting(): { greeting: string; isEvening: boolean } {
   if (hour < 12) return { greeting: 'Good morning', isEvening: false };
   if (hour < 17) return { greeting: 'Good afternoon', isEvening: false };
   return { greeting: 'Good evening', isEvening: true };
-}
-
-function formatRelativeActivityTime(iso: string): string {
-  const diffMs = Date.now() - new Date(iso).getTime();
-  const mins = Math.max(0, Math.floor(diffMs / 60000));
-  if (mins < 1) return 'Just now';
-  if (mins < 60) return `${mins}m ago`;
-  const hrs = Math.floor(mins / 60);
-  if (hrs < 24) return `${hrs}h ago`;
-  const days = Math.floor(hrs / 24);
-  return `${days}d ago`;
 }
 
 function rankCoursesForUser(faculty?: string): PreparedCourse[] {
@@ -546,7 +534,7 @@ export function HomeView({
                         }}
                         className={`px-2.5 py-1 rounded-full text-xs font-label border transition-colors ${
                           habitProfile.dailyGoalMinutes === opt.minutes
-                            ? 'bg-light-primary dark:bg-dark-primary text-white border-transparent'
+                            ? 'bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary border-transparent'
                             : 'border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface'
                         }`}
                       >
@@ -634,7 +622,7 @@ export function HomeView({
       {/* "Your Next 10-Minute Win" Focal Card (Home mode) */}
       {!isWorkspacesOnly && (
         <section aria-label="Recommended next study session">
-          <div className="rounded-md border border-light-primary/25 dark:border-dark-primary/30 bg-white dark:bg-[#0E0E10] shadow-[0_6px_24px_-12px_rgba(29,78,216,0.18)] overflow-hidden">
+          <div className="rounded-md border border-light-primary/20 dark:border-dark-primary/25 bg-white dark:bg-[#0E0E10] shadow-[0_6px_24px_-12px_rgba(9,9,11,0.14)] overflow-hidden">
             <div className="h-1 w-full bg-light-primary dark:bg-dark-primary" aria-hidden="true" />
             <div className="p-5 sm:p-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
               <div className="flex flex-col gap-1.5 min-w-0">
@@ -700,7 +688,7 @@ export function HomeView({
                     key={q.workspace.id}
                     type="button"
                     onClick={() => onOpenFlashcards(q.workspace.id)}
-                    className="min-h-[40px] inline-flex items-center gap-1.5 rounded-full bg-light-primary dark:bg-dark-primary text-white px-4 py-2 font-label text-xs hover:opacity-95 transition-opacity whitespace-nowrap"
+                    className="min-h-[40px] inline-flex items-center gap-1.5 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary px-4 py-2 font-label text-xs hover:opacity-95 transition-opacity whitespace-nowrap"
                   >
                     <span>Review {q.workspace.courseCode || q.workspace.title}</span>
                     <span className="font-mono opacity-90">({q.dueCount})</span>
@@ -881,7 +869,7 @@ export function HomeView({
                         <button
                           type="button"
                           onClick={() => onQuickQuizWorkspace(matchedWs.id)}
-                          className="min-h-[34px] px-3 py-1 rounded-full bg-light-primary/10 dark:bg-dark-primary/15 text-light-primary dark:text-dark-primary font-label text-xs hover:bg-light-primary hover:text-white dark:hover:bg-dark-primary dark:hover:text-white transition-colors"
+                          className="min-h-[34px] px-3 py-1 rounded-full bg-light-primary/10 dark:bg-dark-primary/15 text-light-primary dark:text-dark-primary font-label text-xs hover:bg-light-primary hover:text-light-on-primary dark:hover:bg-dark-primary dark:hover:text-dark-on-primary transition-colors"
                         >
                           Drill
                         </button>
@@ -988,108 +976,43 @@ export function HomeView({
         )}
       </section>
 
-      {/* Home Mode: Recent Activity & Badges + Optional WhatsApp Community Invite */}
-      {!isWorkspacesOnly && (
-        <section className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-          <div
-            className={`${
-              showWhatsAppCard ? 'lg:col-span-2' : 'lg:col-span-3'
-            } rounded-md border border-light-outline-variant/90 dark:border-dark-outline-variant bg-white dark:bg-[#0E0E10] p-5 flex flex-col gap-4`}
-          >
-            <div className="flex items-center justify-between gap-2">
-              <h2 className="font-headline text-title-md text-light-on-surface dark:text-dark-on-surface">
-                Milestones &amp; recent progress
-              </h2>
-              <span className="font-mono text-xs tabular-nums text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                {habitProfile.unlockedBadgeIds.length}/{SCHOLAR_BADGES.length} badges
+      {/* Home Mode: Optional, Dismissible Campus WhatsApp Community Card */}
+      {!isWorkspacesOnly && showWhatsAppCard && (
+        <section aria-label="Student study group">
+          <div className="rounded-md border border-light-outline-variant/90 dark:border-dark-outline-variant bg-white dark:bg-[#0E0E10] p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="flex items-start gap-3.5 min-w-0">
+              <span className="w-10 h-10 rounded-full bg-emerald-500/12 text-emerald-600 dark:text-emerald-400 inline-flex items-center justify-center shrink-0">
+                <span className="material-symbols-outlined text-[20px]">forum</span>
               </span>
-            </div>
-
-            {/* Compact Scholar Badges Strip */}
-            <div className="flex flex-wrap gap-2">
-              {SCHOLAR_BADGES.map((badge) => {
-                const earned = habitProfile.unlockedBadgeIds.includes(badge.id);
-                return (
-                  <div
-                    key={badge.id}
-                    title={badge.description}
-                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-xs font-label ${
-                      earned
-                        ? 'border-emerald-500/35 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
-                        : 'border-light-outline-variant/80 dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface-container/60 text-light-on-surface-variant/70 dark:text-dark-on-surface-variant/65'
-                    }`}
-                  >
-                    <span className="material-symbols-outlined text-[15px]" aria-hidden="true">
-                      {earned ? badge.icon : 'lock'}
-                    </span>
-                    <span>{badge.title}</span>
-                  </div>
-                );
-              })}
-            </div>
-
-            {/* Last 3 Study Activity Events */}
-            {habitProfile.recentActivity.length > 0 ? (
-              <ul className="divide-y divide-light-outline-variant/60 dark:divide-dark-outline-variant/60">
-                {habitProfile.recentActivity.slice(0, 3).map((evt) => (
-                  <li key={evt.id} className="py-2.5 flex items-center justify-between gap-3">
-                    <div className="min-w-0">
-                      <p className="font-body text-body-sm text-light-on-surface dark:text-dark-on-surface truncate">
-                        {evt.label}
-                      </p>
-                      <p className="font-body text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">
-                        {evt.courseCode ? `${evt.courseCode} · ` : ''}
-                        {formatRelativeActivityTime(evt.createdAt)}
-                      </p>
-                    </div>
-                    <span className="font-mono text-xs font-semibold tabular-nums text-amber-600 dark:text-amber-400 shrink-0">
-                      +{evt.xpEarned} XP
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                Complete a topic check, quick quiz, or practice exam to start logging your study milestones and earning XP.
-              </p>
-            )}
-          </div>
-
-          {/* Optional, Dismissible Campus WhatsApp Community Card (replaces old mandatory gate) */}
-          {showWhatsAppCard && (
-            <div className="rounded-md border border-light-outline-variant/90 dark:border-dark-outline-variant bg-white dark:bg-[#0E0E10] p-5 flex flex-col justify-between gap-4">
-              <div className="flex flex-col gap-2">
-                <div className="flex items-start justify-between gap-2">
-                  <span className="w-10 h-10 rounded-full bg-emerald-500/12 text-emerald-600 dark:text-emerald-400 inline-flex items-center justify-center">
-                    <span className="material-symbols-outlined text-[20px]">forum</span>
-                  </span>
-                  <button
-                    type="button"
-                    onClick={onDismissWhatsAppCard}
-                    aria-label="Dismiss WhatsApp invite"
-                    className="w-8 h-8 rounded-full inline-flex items-center justify-center text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container dark:hover:bg-dark-surface-container"
-                  >
-                    <span className="material-symbols-outlined text-[16px]">close</span>
-                  </button>
-                </div>
+              <div className="min-w-0">
                 <h3 className="font-headline text-title-md text-light-on-surface dark:text-dark-on-surface">
                   Join the student study group
                 </h3>
-                <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant mt-0.5">
                   Optional WhatsApp group for course requests, past-question drops, and direct support from the ApexStudy team.
                 </p>
               </div>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
               <a
                 href={APEXSTUDY_SUPPORT_WHATSAPP_URL}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="min-h-[42px] w-full inline-flex items-center justify-center gap-2 rounded-full border border-light-primary/50 dark:border-dark-primary/50 text-light-primary dark:text-dark-primary hover:bg-light-primary hover:text-white dark:hover:bg-dark-primary dark:hover:text-white px-4 py-2 font-label text-label-md transition-colors"
+                className="min-h-[42px] inline-flex items-center justify-center gap-2 rounded-full border border-light-primary/50 dark:border-dark-primary/50 text-light-primary dark:text-dark-primary hover:bg-light-primary hover:text-light-on-primary dark:hover:bg-dark-primary dark:hover:text-dark-on-primary px-4 py-2 font-label text-label-md transition-colors whitespace-nowrap"
               >
                 <span>Join WhatsApp Group</span>
                 <span className="material-symbols-outlined text-[17px]">open_in_new</span>
               </a>
+              <button
+                type="button"
+                onClick={onDismissWhatsAppCard}
+                aria-label="Dismiss WhatsApp invite"
+                className="w-9 h-9 rounded-full inline-flex items-center justify-center text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container dark:hover:bg-dark-surface-container shrink-0"
+              >
+                <span className="material-symbols-outlined text-[18px]">close</span>
+              </button>
             </div>
-          )}
+          </div>
         </section>
       )}
 

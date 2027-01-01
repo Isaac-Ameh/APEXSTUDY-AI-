@@ -500,7 +500,7 @@ export function OnboardingView({ user, onComplete }: OnboardingViewProps) {
                         onClick={() => setLevel(lvl)}
                         className={`min-h-[52px] px-3 py-2.5 rounded-xl border-2 font-headline text-base transition-colors whitespace-nowrap ${
                           active
-                            ? 'border-light-primary dark:border-dark-primary bg-light-primary dark:bg-dark-primary text-white'
+                            ? 'border-light-primary dark:border-dark-primary bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary'
                             : 'border-light-outline-variant dark:border-dark-outline-variant bg-white dark:bg-[#0B0B0E] text-light-on-surface dark:text-dark-on-surface hover:border-light-outline'
                         }`}
                       >
@@ -615,7 +615,7 @@ export function OnboardingView({ user, onComplete }: OnboardingViewProps) {
                       <span
                         className={`w-11 h-11 rounded-xl inline-flex items-center justify-center shrink-0 transition-colors ${
                           active
-                            ? 'bg-light-primary dark:bg-dark-primary text-white'
+                            ? 'bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary'
                             : 'bg-light-surface-container dark:bg-[#16161A] text-light-primary dark:text-dark-primary'
                         }`}
                       >
@@ -675,7 +675,7 @@ export function OnboardingView({ user, onComplete }: OnboardingViewProps) {
                       <span
                         className={`w-11 h-11 rounded-xl inline-flex items-center justify-center shrink-0 transition-colors ${
                           active
-                            ? 'bg-light-primary dark:bg-dark-primary text-white'
+                            ? 'bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary'
                             : 'bg-light-surface-container dark:bg-[#16161A] text-light-primary dark:text-dark-primary'
                         }`}
                       >
@@ -731,7 +731,7 @@ export function OnboardingView({ user, onComplete }: OnboardingViewProps) {
                         onClick={() => setDailyGoalMinutes(opt.minutes)}
                         className={`min-h-[76px] p-4 rounded-2xl border-2 text-left transition-colors ${
                           active
-                            ? 'border-light-primary dark:border-dark-primary bg-light-primary dark:bg-dark-primary text-white'
+                            ? 'border-light-primary dark:border-dark-primary bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary'
                             : 'border-light-outline-variant dark:border-dark-outline-variant bg-white dark:bg-[#0B0B0E] text-light-on-surface dark:text-dark-on-surface hover:border-light-outline'
                         }`}
                       >
@@ -739,7 +739,7 @@ export function OnboardingView({ user, onComplete }: OnboardingViewProps) {
                         <div
                           className={`font-body text-xs mt-1 ${
                             active
-                              ? 'text-white/85'
+                              ? 'text-light-on-primary/80 dark:text-dark-on-primary/80'
                               : 'text-light-on-surface-variant dark:text-dark-on-surface-variant'
                           }`}
                         >
@@ -953,7 +953,7 @@ export function OnboardingView({ user, onComplete }: OnboardingViewProps) {
                       setAgreedToLegal(e.target.checked);
                       if (stepError) setStepError(null);
                     }}
-                    className="mt-0.5 h-5 w-5 rounded border-light-outline text-light-primary focus:ring-light-primary shrink-0 accent-[#2563EB]"
+                    className="mt-0.5 h-5 w-5 rounded border-light-outline text-light-primary focus:ring-light-primary shrink-0 accent-light-primary dark:accent-dark-primary"
                   />
                   <span className="font-body text-xs sm:text-sm text-light-on-surface dark:text-dark-on-surface leading-relaxed">
                     I agree to the{' '}
@@ -1038,7 +1038,7 @@ export function OnboardingView({ user, onComplete }: OnboardingViewProps) {
                         item.done
                           ? 'bg-emerald-500 text-white'
                           : item.active
-                            ? 'bg-light-primary dark:bg-dark-primary text-white animate-pulse'
+                            ? 'bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary animate-pulse'
                             : 'bg-light-surface-container-high dark:bg-[#1C1C22] text-light-on-surface-variant'
                       }`}
                     >
@@ -1087,7 +1087,7 @@ export function OnboardingView({ user, onComplete }: OnboardingViewProps) {
                 type="button"
                 whileTap={prefersReducedMotion ? undefined : { scale: 0.98 }}
                 onClick={goNext}
-                className="flex-1 sm:flex-initial sm:min-w-[210px] min-h-[48px] px-6 rounded-full bg-light-primary dark:bg-dark-primary text-white font-label text-sm sm:text-base inline-flex items-center justify-center gap-2 hover:opacity-95 transition-opacity"
+                className="flex-1 sm:flex-initial sm:min-w-[210px] min-h-[48px] px-6 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-sm sm:text-base inline-flex items-center justify-center gap-2 hover:opacity-95 transition-opacity"
               >
                 <span>Continue</span>
                 <span className="material-symbols-outlined text-[19px]">arrow_forward</span>
@@ -1098,7 +1098,7 @@ export function OnboardingView({ user, onComplete }: OnboardingViewProps) {
                 disabled={saving}
                 whileTap={prefersReducedMotion ? undefined : { scale: 0.98 }}
                 onClick={() => void finishAndLaunchPersonalization()}
-                className="flex-1 sm:flex-initial sm:min-w-[230px] min-h-[48px] px-6 rounded-full bg-light-primary dark:bg-dark-primary text-white font-label text-sm sm:text-base inline-flex items-center justify-center gap-2 hover:opacity-95 transition-opacity disabled:opacity-60"
+                className="flex-1 sm:flex-initial sm:min-w-[230px] min-h-[48px] px-6 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-sm sm:text-base inline-flex items-center justify-center gap-2 hover:opacity-95 transition-opacity disabled:opacity-60"
               >
                 <span>Build My Study Plan</span>
                 <span className="material-symbols-outlined text-[19px]">arrow_forward</span>
