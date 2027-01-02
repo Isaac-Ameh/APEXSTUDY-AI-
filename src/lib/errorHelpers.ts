@@ -97,10 +97,27 @@ export function classifyAppError(err: unknown, fallbackMessage?: string): Friend
     };
   }
 
+  // 1b. Unsupported image/document modality (do not disguise as "busy")
+  if (code === 'unsupported_modality' || category === 'UNSUPPORTED_MODALITY') {
+    return {
+      kind: 'upload_error',
+      title: 'Could not read this file',
+      message:
+        'Image reading is temporarily unavailable on the server. Try uploading a PDF/DOCX/PPTX or paste your course topics below.',
+      showUpgradeCta: false,
+      upgradeLabel: 'Upgrade Plan',
+      canRetry: true,
+      code: 'unsupported_modality',
+    };
+  }
+
   // 2. High traffic / upstream AI rate-limiting / temporary capacity exhaustion
   if (
     HIGH_TRAFFIC_CODES.has(code) ||
     code.startsWith('provider_outage') ||
+    code === 'cerebras_rate_limit' ||
+    code === 'cerebras_quota_exhausted' ||
+    code === 'cerebras_provider_outage' ||
     category === 'RATE_LIMIT' ||
     category === 'QUOTA_EXHAUSTED' ||
     category === 'PROVIDER_OUTAGE' ||
@@ -112,8 +129,7 @@ export function classifyAppError(err: unknown, fallbackMessage?: string): Friend
     lower.includes('high demand') ||
     lower.includes('peak capacity') ||
     lower.includes('quota is exhausted') ||
-    lower.includes('overloaded') ||
-    lower.includes('groq')
+    lower.includes('overloaded')
   ) {
     return {
       kind: 'high_traffic',

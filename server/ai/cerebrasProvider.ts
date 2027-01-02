@@ -26,6 +26,23 @@ function hasFileContent(input: string | AIMessageInput[]): boolean {
   return input.some((m) => Array.isArray(m.content) && m.content.some((p) => p.type === 'input_file'));
 }
 
+function prependSystemHint(
+  messages: Array<Record<string, unknown>>,
+  hint: string
+): Array<Record<string, unknown>> {
+  if (messages.length > 0 && messages[0].role === 'system' && typeof messages[0].content === 'string') {
+    return [
+      { ...messages[0], content: `${messages[0].content}\n\n${hint}` },
+      ...messages.slice(1),
+    ];
+  }
+  return [{ role: 'system', content: hint }, ...messages];
+}
+
+function normalizeImageDataUrl(url: string): string {
+  return url.replace(/^data:image\/jpg;/i, 'data:image/jpeg;');
+}
+
 function toCerebrasMessages(
   instructions: string | undefined,
   input: string | AIMessageInput[],
@@ -54,7 +71,7 @@ function toCerebrasMessages(
         if (p.type === 'input_text') {
           parts.push({ type: 'text', text: p.text });
         } else if (p.type === 'input_image' && p.imageUrl) {
-          parts.push({ type: 'image_url', image_url: { url: p.imageUrl } });
+          parts.push({ type: 'image_url', image_url: { url: normalizeImageDataUrl(p.imageUrl) } });
         }
       }
       messages.push({ role: msg.role, content: parts });
@@ -309,8 +326,9 @@ export class CerebrasProvider implements AIProvider {
     messages: Array<Record<string, unknown>>;
     maxTokens?: number;
     temperature?: number;
+    reasoningEffort?: 'none' | 'low' | 'medium' | 'high';
     jsonSchema?: AIProviderGenerateRequest['jsonSchema'];
-    useJsonObjectFallback?: boolean;
+    responseFormatMode?: 'json_schema' | 'json_object' | 'none';
     signal?: AbortSignal;
   }): Promise<{ text: string; usage: unknown; responseId?: string }> {
     const body: Record<string, unknown> = {
@@ -320,12 +338,17 @@ export class CerebrasProvider implements AIProvider {
       temperature: typeof params.temperature === 'number' ? params.temperature : params.jsonSchema ? 0.2 : 0.4,
     };
 
+    if (params.reasoningEffort && params.model.toLowerCase().includes('qwen')) {
+      body.reasoning_effort = params.reasoningEffort;
+    }
+
     if (params.maxTokens && params.maxTokens > 0) {
       body.max_completion_tokens = params.maxTokens;
     }
 
-    if (params.jsonSchema) {
-      if (params.useJsonObjectFallback) {
+    const formatMode = params.responseFormatMode ?? (params.jsonSchema ? 'json_schema' : 'none');
+    if (params.jsonSchema && formatMode !== 'none') {
+      if (formatMode === 'json_object') {
         body.response_format = { type: 'json_object' };
       } else {
         body.response_format = {
@@ -405,6 +428,15 @@ export class CerebrasProvider implements AIProvider {
     const startedAt = Date.now();
     let lastError: unknown = null;
 
+    // Disable heavy default reasoning on qwen-3.8-27b for fast OCR/extraction; use low for vision grading
+    const isMaterialExtraction = (request.endpointTag || '').startsWith('materials.extract');
+    const desiredReasoning: 'none' | 'low' | 'medium' | 'high' | undefined =
+      isMaterialExtraction
+        ? 'none'
+        : includeImages
+          ? (request.reasoningEffort || 'low')
+          : request.reasoningEffort;
+
     for (let idx = 0; idx < models.length; idx++) {
       const model = models[idx];
       try {
@@ -416,30 +448,66 @@ export class CerebrasProvider implements AIProvider {
             messages,
             maxTokens: request.maxOutputTokens,
             temperature: request.temperature,
+            reasoningEffort: desiredReasoning,
             jsonSchema: request.jsonSchema,
+            responseFormatMode: request.jsonSchema ? 'json_schema' : 'none',
             signal: request.signal,
           });
         } catch (firstErr) {
-          // If Cerebras rejects strict json_schema with HTTP 400, retry cleanly with json_object
           const status = (firstErr as { status?: number })?.status;
-          if (request.jsonSchema && status === 400) {
-            const schemaHintMessages = [
-              ...messages,
-              {
-                role: 'system',
-                content: `Return ONLY valid JSON matching this schema: ${JSON.stringify(request.jsonSchema.schema)}`,
-              },
-            ];
-            result = await this.executeChatCompletion({
-              apiKey: keyRecord.secret,
-              model,
-              messages: schemaHintMessages,
-              maxTokens: request.maxOutputTokens,
-              temperature: request.temperature,
-              jsonSchema: request.jsonSchema,
-              useJsonObjectFallback: true,
-              signal: request.signal,
-            });
+          const firstMsg = (firstErr instanceof Error ? firstErr.message : '').toLowerCase();
+          const dropReasoning = firstMsg.includes('reasoning_effort') || firstMsg.includes('reasoning');
+
+          if (status === 400 || status === 422) {
+            if (request.jsonSchema) {
+              const schemaHintMessages = prependSystemHint(
+                messages,
+                `Return ONLY valid JSON (no markdown fences or extra prose) matching this exact JSON schema: ${JSON.stringify(request.jsonSchema.schema)}`
+              );
+              try {
+                result = await this.executeChatCompletion({
+                  apiKey: keyRecord.secret,
+                  model,
+                  messages: schemaHintMessages,
+                  maxTokens: request.maxOutputTokens,
+                  temperature: request.temperature,
+                  reasoningEffort: dropReasoning ? undefined : desiredReasoning,
+                  jsonSchema: request.jsonSchema,
+                  responseFormatMode: 'json_object',
+                  signal: request.signal,
+                });
+              } catch (secondErr) {
+                const secondStatus = (secondErr as { status?: number })?.status;
+                if (secondStatus === 400 || secondStatus === 422) {
+                  // Final compatibility retry without response_format constraint (some vision endpoints disallow json_object with images)
+                  result = await this.executeChatCompletion({
+                    apiKey: keyRecord.secret,
+                    model,
+                    messages: schemaHintMessages,
+                    maxTokens: request.maxOutputTokens,
+                    temperature: request.temperature,
+                    reasoningEffort: undefined,
+                    jsonSchema: request.jsonSchema,
+                    responseFormatMode: 'none',
+                    signal: request.signal,
+                  });
+                } else {
+                  throw secondErr;
+                }
+              }
+            } else if (dropReasoning) {
+              result = await this.executeChatCompletion({
+                apiKey: keyRecord.secret,
+                model,
+                messages,
+                maxTokens: request.maxOutputTokens,
+                temperature: request.temperature,
+                reasoningEffort: undefined,
+                signal: request.signal,
+              });
+            } else {
+              throw firstErr;
+            }
           } else {
             throw firstErr;
           }
@@ -552,6 +620,9 @@ export class CerebrasProvider implements AIProvider {
           stream_options: { include_usage: true },
           temperature: 0.45,
         };
+        if (includeImages && model.toLowerCase().includes('qwen')) {
+          body.reasoning_effort = request.reasoningEffort || 'low';
+        }
         if (request.maxOutputTokens && request.maxOutputTokens > 0) {
           body.max_completion_tokens = request.maxOutputTokens;
         }

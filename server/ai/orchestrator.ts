@@ -108,16 +108,23 @@ export class AIOrchestrator implements AIProvider {
   }
 
   /**
-   * Paid-tier Cerebras isolation:
-   * - Pro & Plus requests route directly to Cerebras (gpt-oss-120b -> instant qwen-3.8-27b 450 RPM/vision)
-   *   whenever CEREBRAS_API_KEY is configured.
-   * - Free-tier requests stay strictly on Free Groq keys (₦0 cost) unless CEREBRAS_USE_FOR_FREE=true
-   *   or zero Groq keys are configured.
+   * Paid-tier & Vision Cerebras routing:
+   * - ALL photo/image requests (Free within weekly media cap + Pro/Plus) route directly
+   *   to Cerebras qwen-3.8-27b (native vision + 450 RPM) so photos never fail on Groq's
+   *   disabled vision org or burn Gemini's low RPM ceiling.
+   * - Text turns for Pro & Plus route directly to Cerebras (gpt-oss-120b -> qwen-3.8-27b).
+   * - Text turns for Free users stay strictly on Free Groq keys (₦0 cost) unless
+   *   CEREBRAS_USE_FOR_FREE=true or zero Groq keys are configured.
    */
   private shouldUseCerebrasFirst(
-    request?: { studentPlan?: 'free' | 'pro' | 'plus'; allowPaidFallback?: boolean }
+    request?: {
+      studentPlan?: 'free' | 'pro' | 'plus';
+      allowPaidFallback?: boolean;
+      input?: string | AIMessageInput[];
+    }
   ): boolean {
     if (!this.cerebrasProvider) return false;
+    if (request?.input && this.hasImageInput(request.input)) return true;
     if (this.isPaidTierRequest(request)) return true;
     const hasAnyGroqKey =
       this.credentialManager.getCount('free') > 0 || this.credentialManager.getCount('paid') > 0;
@@ -129,9 +136,15 @@ export class AIOrchestrator implements AIProvider {
 
   private canFallbackToGemini(
     err: NormalizedProviderError,
-    request?: { studentPlan?: 'free' | 'pro' | 'plus'; allowPaidFallback?: boolean }
+    request?: {
+      studentPlan?: 'free' | 'pro' | 'plus';
+      allowPaidFallback?: boolean;
+      input?: string | AIMessageInput[];
+    }
   ): boolean {
     if (!this.geminiFallbackProvider) return false;
+    // Never route photo/image requests to Gemini (strict RPM protection; photos run on Cerebras 450 RPM)
+    if (request?.input && this.hasImageInput(request.input)) return false;
     if (!this.isPaidTierRequest(request)) return false;
     // Never cross providers on user abort or exceeded token budget
     if (err.category === 'ABORTED' || err.category === 'TOKEN_LIMIT') return false;
@@ -161,9 +174,15 @@ export class AIOrchestrator implements AIProvider {
 
   private canFallbackToIndependentProvider(
     err: NormalizedProviderError,
-    request?: { studentPlan?: 'free' | 'pro' | 'plus'; allowPaidFallback?: boolean }
+    request?: {
+      studentPlan?: 'free' | 'pro' | 'plus';
+      allowPaidFallback?: boolean;
+      input?: string | AIMessageInput[];
+    }
   ): boolean {
     if (!this.hasAnyFallbackProvider()) return false;
+    // Never route photo/image requests to Gemini fallback
+    if (request?.input && this.hasImageInput(request.input)) return false;
     if (!this.isPaidTierRequest(request)) return false;
     if (err.category === 'ABORTED' || err.category === 'TOKEN_LIMIT') return false;
     if (this.canFallbackToGemini(err, request)) return true;
@@ -191,6 +210,15 @@ export class AIOrchestrator implements AIProvider {
       return GEMINI_CONFIG.primaryModel;
     }
     return GEMINI_CONFIG.primaryModel;
+  }
+
+  private hasImageInput(input: string | AIMessageInput[]): boolean {
+    if (typeof input === 'string') return false;
+    return input.some(
+      (msg) =>
+        Array.isArray(msg.content) &&
+        msg.content.some((part) => part.type === 'input_image')
+    );
   }
 
   private hasImageOrFileInput(input: string | AIMessageInput[]): boolean {
@@ -251,6 +279,13 @@ export class AIOrchestrator implements AIProvider {
           } catch (cerebrasErr) {
             const cNorm = this.handleProviderError(cerebrasErr);
             if (cNorm.category === 'ABORTED') throw cerebrasErr;
+            // For image requests, do not fall into Groq's disabled vision model and mask the real Cerebras error
+            if (this.hasImageInput(request.input)) {
+              console.warn(
+                `[AI Orchestrator] Cerebras vision generate failed (${cNorm.code}): ${cNorm.message}`
+              );
+              throw cerebrasErr;
+            }
             console.warn(
               `[AI Orchestrator] Cerebras generate failed (${cNorm.code}); falling back cleanly.`
             );
@@ -412,6 +447,12 @@ export class AIOrchestrator implements AIProvider {
         } catch (cerebrasErr) {
           const cNorm = this.handleProviderError(cerebrasErr);
           if (cerebrasEmittedToken || cNorm.category === 'ABORTED') {
+            throw cerebrasErr;
+          }
+          if (this.hasImageInput(request.input)) {
+            console.warn(
+              `[AI Orchestrator] Cerebras vision stream failed (${cNorm.code}): ${cNorm.message}`
+            );
             throw cerebrasErr;
           }
           console.warn(

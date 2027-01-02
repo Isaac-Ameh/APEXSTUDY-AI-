@@ -836,7 +836,7 @@ app.post('/api/materials/extract', async (req, res) => {
 
       if (validSamples.length > 0) {
         const ocrPrompt = `These are key opening / table-of-contents pages rendered from a scanned academic PDF ("${filename}", ${pageCount ? `${pageCount} pages total, ` : ''}role: ${fileRole || 'notes'}).
-If the pages are blank or completely illegible, set readable=false and give a short reason in reasonIfUnreadable.
+If the pages are blank or completely illegible, set readable=false and give a short reason in reasonIfUnreadable (otherwise set reasonIfUnreadable to "").
 Otherwise set readable=true, set unitSummary (e.g. "${pageCount ? `${pageCount} scanned pages (key pages read)` : `${validSamples.length} scanned pages read`}"), and transcribe/summarize all visible headings, table of contents, topics, definitions, formulas, and questions into extractedText.`;
 
         const ocrSchema = {
@@ -846,8 +846,8 @@ Otherwise set readable=true, set unitSummary (e.g. "${pageCount ? `${pageCount} 
             type: 'object',
             properties: {
               readable: { type: 'boolean' },
-              reasonIfUnreadable: { type: ['string', 'null'] },
-              unitSummary: { type: ['string', 'null'] },
+              reasonIfUnreadable: { type: 'string' },
+              unitSummary: { type: 'string' },
               extractedText: { type: 'string' },
             },
             required: ['readable', 'reasonIfUnreadable', 'unitSummary', 'extractedText'],
@@ -857,7 +857,7 @@ Otherwise set readable=true, set unitSummary (e.g. "${pageCount ? `${pageCount} 
 
         const imageParts: AIContentPart[] = validSamples.map((img) => ({
           type: 'input_image',
-          imageUrl: `data:${img.mimeType || 'image/jpeg'};base64,${img.base64}`,
+          imageUrl: `data:${(img.mimeType || 'image/jpeg').replace(/^image\/jpg$/i, 'image/jpeg')};base64,${img.base64}`,
         }));
         imageParts.push({ type: 'input_text', text: ocrPrompt });
 
@@ -1067,9 +1067,9 @@ Otherwise set readable=true, set unitSummary (e.g. "${pageCount ? `${pageCount} 
       }
     }
 
-    const extractPrompt = `Inspect this uploaded academic material (${filename}, declared role: ${fileRole || 'notes'}).
-If the file is blurry, corrupted, blank, or completely illegible, set readable=false and provide a short reason in reasonIfUnreadable.
-Otherwise set readable=true, estimate unitSummary (e.g., "12 pages" or "15 past questions" or "1 handwritten page"), and extract a thorough structured summary of all topics, formulas, definitions, and questions found in the document into extractedText.`;
+    const extractPrompt = `Inspect this uploaded academic photo/document ("${filename}", declared role: ${fileRole || 'notes'}).
+If the image is completely blurry, blank, or totally illegible, set readable=false and explain briefly in reasonIfUnreadable (otherwise set reasonIfUnreadable to "").
+Otherwise set readable=true, set unitSummary (e.g., "1 outline photo", "1 past-question page", or "1 handwritten page"), and carefully transcribe all visible headings, course outlines, numbered topics, past questions, formulas, and definitions verbatim into extractedText.`;
 
     const extractSchema = {
       name: 'material_extraction',
@@ -1078,14 +1078,16 @@ Otherwise set readable=true, estimate unitSummary (e.g., "12 pages" or "15 past 
         type: 'object',
         properties: {
           readable: { type: 'boolean' },
-          reasonIfUnreadable: { type: ['string', 'null'] },
-          unitSummary: { type: ['string', 'null'] },
+          reasonIfUnreadable: { type: 'string' },
+          unitSummary: { type: 'string' },
           extractedText: { type: 'string' },
         },
         required: ['readable', 'reasonIfUnreadable', 'unitSummary', 'extractedText'],
         additionalProperties: false,
       },
     };
+
+    const normalizedImageMime = (mimeType || 'image/jpeg').replace(/^image\/jpg$/i, 'image/jpeg');
 
     const aiResponse =
       isPdf && provider.extractFileWithUpload
@@ -1114,7 +1116,7 @@ Otherwise set readable=true, estimate unitSummary (e.g., "12 pages" or "15 past 
                 content: [
                   {
                     type: 'input_image',
-                    imageUrl: `data:${mimeType || 'image/jpeg'};base64,${base64Data}`,
+                    imageUrl: `data:${normalizedImageMime};base64,${base64Data}`,
                   },
                   { type: 'input_text', text: extractPrompt },
                 ],
